@@ -50,6 +50,14 @@ INDIAN_API_BASE: str = os.getenv("INDIAN_API_BASE", "https://api.indianapi.in")
 INDIAN_API_KEY: str  = os.getenv("INDIAN_API_KEY", "")
 REQUEST_TIMEOUT: int = 10   # seconds
 
+# GoldAPI.io — primary source for gold prices
+# Endpoint : GET https://www.goldapi.io/api/XAU/INR
+# Auth     : x-access-token header
+# Response : { price_gram_24k, price_gram_22k, price_gram_21k, price_gram_18k, ... }
+# Free key : https://www.goldapi.io
+GOLD_API_BASE: str = os.getenv("GOLD_API_BASE", "https://www.goldapi.io/api")
+GOLD_API_KEY: str  = os.getenv("GOLD_API_KEY", "")
+
 # Cache TTLs — shorter for price data, longer for structural/category data
 PRICE_CACHE_TTL: int  = 3600       # 1 hour — gold price, stock quotes
 STRUCT_CACHE_TTL: int = 604800     # 7 days  — index constituents, MF categories
@@ -351,63 +359,113 @@ def fetch_fd_rates(
 
 def fetch_gold_price() -> dict:
     """
-    Fetch the live 24-karat gold price (per 10g, INR) from IndianAPI.
-    Cached for PRICE_CACHE_TTL (default 1 hour).
+    Fetch the live 24-karat gold price (per gram and per 10g, INR).
+
+    Source waterfall
+    ----------------
+    1. **GoldAPI.io** (primary) — returns purity-specific gram prices in INR
+       directly (price_gram_24k, 22k, 21k, 18k). Set GOLD_API_KEY in .env.
+       Endpoint: GET https://www.goldapi.io/api/XAU/INR
+       Auth    : x-access-token header
+
+    2. **IndianAPI** (secondary fallback) — if GoldAPI key not set or fails.
+       Returns a single price figure that is normalised to per-10g.
+
+    3. **Static fallback** — embedded estimate used when both live sources
+       are unavailable (demo-day safety net).
 
     Returns
     -------
     dict with keys:
-      - price_per_10g_inr : float  — current 24K gold price per 10 grams
-      - price_per_gram_inr: float  — derived (price_per_10g / 10)
-      - unit              : str    — e.g. "INR per 10 grams"
-      - source            : str    — "IndianAPI live" or "static fallback"
-      - as_of             : str    — ISO timestamp or "cached"
+      - price_per_10g_inr  : float  — 24K gold price per 10 grams (INR)
+      - price_per_gram_inr : float  — 24K price per 1 gram (INR)
+      - price_gram_22k     : float | None
+      - price_gram_21k     : float | None
+      - price_gram_18k     : float | None
+      - unit               : str
+      - source             : str    — which source provided the price
+      - as_of              : str    — ISO timestamp or date string
     """
     cache_key = "gold_price_live"
     cached = get_cached(cache_key)
     if cached is not None:
         return cached
 
-    url = f"{INDIAN_API_BASE}/gold_price"
-    try:
-        resp = requests.get(url, headers=_api_headers(), timeout=REQUEST_TIMEOUT)
-        resp.raise_for_status()
-        data = resp.json()
-        # IndianAPI gold_price returns {"price": <float>, "unit": "INR", ...}
-        # Normalise to our standard shape regardless of exact API field names
-        raw_price = (
-            data.get("price")
-            or data.get("gold_price")
-            or data.get("rate")
-            or data.get("data", {}).get("price")
-        )
-        if raw_price is None:
-            raise ValueError(f"Unexpected gold price response shape: {data}")
+    # ── 1. GoldAPI.io (primary) ───────────────────────────────────────────────
+    if GOLD_API_KEY:
+        url = f"{GOLD_API_BASE}/XAU/INR"
+        try:
+            resp = requests.get(
+                url,
+                headers={"x-access-token": GOLD_API_KEY, "Content-Type": "application/json"},
+                timeout=REQUEST_TIMEOUT,
+            )
+            resp.raise_for_status()
+            data = resp.json()
 
-        price_10g = float(raw_price)
-        result = {
-            "price_per_10g_inr": price_10g,
-            "price_per_gram_inr": round(price_10g / 10, 2),
-            "unit": "INR per 10 grams (24K)",
-            "source": "IndianAPI live",
-            "as_of": data.get("timestamp", data.get("date", "latest")),
-        }
-        set_cached(cache_key, result)  # cache uses module-level TTL (7 days default)
-        return result
+            price_gram_24k = float(data["price_gram_24k"])
+            result = {
+                "price_per_gram_inr":  round(price_gram_24k, 2),
+                "price_per_10g_inr":   round(price_gram_24k * 10, 2),
+                "price_gram_22k":      round(float(data["price_gram_22k"]), 2) if data.get("price_gram_22k") else None,
+                "price_gram_21k":      round(float(data["price_gram_21k"]), 2) if data.get("price_gram_21k") else None,
+                "price_gram_18k":      round(float(data["price_gram_18k"]), 2) if data.get("price_gram_18k") else None,
+                "unit":                "INR per gram (24K) — GoldAPI.io",
+                "source":              "GoldAPI.io live",
+                "as_of":               str(data.get("timestamp", "latest")),
+            }
+            set_cached(cache_key, result)
+            return result
 
-    except EnvironmentError:
-        # API key not set — return static fallback silently
-        pass
-    except Exception as exc:
-        print(f"[lookup_instruments] ⚠️  Gold price fetch failed: {exc}")
+        except Exception as exc:
+            print(f"[lookup_instruments] ⚠️  GoldAPI fetch failed: {exc} — trying IndianAPI")
 
-    # Static fallback — approximate MCX gold price as of Q3 2024
+    # ── 2. IndianAPI (secondary) ──────────────────────────────────────────────
+    if INDIAN_API_KEY:
+        url = f"{INDIAN_API_BASE}/gold_price"
+        try:
+            resp = requests.get(url, headers=_api_headers(), timeout=REQUEST_TIMEOUT)
+            resp.raise_for_status()
+            data = resp.json()
+            raw_price = (
+                data.get("price")
+                or data.get("gold_price")
+                or data.get("rate")
+                or data.get("data", {}).get("price")
+            )
+            if raw_price is None:
+                raise ValueError(f"Unexpected IndianAPI gold response: {data}")
+
+            price_10g = float(raw_price)
+            result = {
+                "price_per_10g_inr":  price_10g,
+                "price_per_gram_inr": round(price_10g / 10, 2),
+                "price_gram_22k":     None,
+                "price_gram_21k":     None,
+                "price_gram_18k":     None,
+                "unit":               "INR per 10 grams (24K) — IndianAPI",
+                "source":             "IndianAPI live",
+                "as_of":              data.get("timestamp", data.get("date", "latest")),
+            }
+            set_cached(cache_key, result)
+            return result
+
+        except EnvironmentError:
+            pass
+        except Exception as exc:
+            print(f"[lookup_instruments] ⚠️  IndianAPI gold fetch failed: {exc}")
+
+    # ── 3. Static fallback ────────────────────────────────────────────────────
+    print("[lookup_instruments] ℹ️  Using static gold price fallback.")
     return {
-        "price_per_10g_inr": 73000.0,
-        "price_per_gram_inr": 7300.0,
-        "unit": "INR per 10 grams (24K)",
-        "source": "static fallback — update INDIAN_API_KEY to get live price",
-        "as_of": "2024-09-01 (static)",
+        "price_per_10g_inr":  87000.0,
+        "price_per_gram_inr": 8700.0,
+        "price_gram_22k":     7975.0,
+        "price_gram_21k":     7612.0,
+        "price_gram_18k":     6525.0,
+        "unit":               "INR per gram (24K) — static fallback",
+        "source":             "static fallback — set GOLD_API_KEY or INDIAN_API_KEY for live price",
+        "as_of":              "2026-08-01 (static)",
     }
 
 
