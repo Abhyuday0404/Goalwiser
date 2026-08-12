@@ -1,0 +1,437 @@
+"""
+backend/tools/agent_tools.py
+============================
+Deterministic tool functions for all 8 Lakshya agents.
+These are pure Python — no LLM, no randomness, no external calls.
+Agents bind and call these as LangChain tools via @tool decorator.
+
+Functions:
+  score_risk_questionnaire      — Risk Profiling Agent
+  calculate_surplus             — Affordability Agent
+  aggregate_retirement_assets   — Retirement Aggregation Agent
+  check_insurance_adequacy      — Insurance Adequacy Agent
+  inflate_target                — Goal Planning Agent (step 1)
+  solve_required_return         — Goal Planning Agent (step 2)
+  compute_asset_allocation      — Asset Allocation Agent
+"""
+
+from __future__ import annotations
+import math
+from typing import Any
+from langchain_core.tools import tool
+
+
+# ─── 1. Risk Profiling ────────────────────────────────────────────────────────
+
+@tool
+def score_risk_questionnaire(
+    q1: int, q2: int, q3: int, q4: int,
+    q5: int, q6: int, q7: int, q8: int
+) -> dict:
+    """
+    Scores the 8 Section-A risk questionnaire answers (each 1–5).
+    Returns average score, risk profile, and inconsistency detection.
+    Inconsistency pairs: (Q1,Q6), (Q2,Q8), (Q3,Q7) — flag if diff > 2.
+    """
+    scores = [q1, q2, q3, q4, q5, q6, q7, q8]
+    for i, s in enumerate(scores, 1):
+        if not (1 <= s <= 5):
+            raise ValueError(f"Q{i} score {s} out of range 1–5")
+
+    average_score = round(sum(scores) / 8, 2)
+
+    # Primary profile from average
+    if average_score <= 2.2:
+        raw_profile = "Conservative"
+    elif average_score <= 3.60:
+        raw_profile = "Moderate"
+    else:
+        raw_profile = "Aggressive"
+
+    # Inconsistency check on pairs
+    inconsistent_pairs: list[str] = []
+    pair_checks = [("Q1", q1, "Q6", q6), ("Q2", q2, "Q8", q8), ("Q3", q3, "Q7", q7)]
+    for name_a, val_a, name_b, val_b in pair_checks:
+        if abs(val_a - val_b) > 2:
+            inconsistent_pairs.append(f"{name_a}={val_a} vs {name_b}={val_b}")
+
+    # Conservative lean when inconsistencies found
+    if inconsistent_pairs:
+        profile_order = ["Conservative", "Moderate", "Aggressive"]
+        idx = profile_order.index(raw_profile)
+        adjusted_profile = profile_order[max(0, idx - 1)]
+    else:
+        adjusted_profile = raw_profile
+
+    return {
+        "raw_scores": scores,
+        "average_score": average_score,
+        "risk_profile": raw_profile,
+        "inconsistent_pairs": inconsistent_pairs,
+        "adjusted_profile": adjusted_profile,
+    }
+
+
+# ─── 2. Affordability ─────────────────────────────────────────────────────────
+
+@tool
+def calculate_surplus(
+    monthly_income: float,
+    income_type: str,
+    fixed_expenses: float,
+    discretionary_expenses: float,
+    loans: list,
+    liquid_savings: float,
+    dependents: int,
+) -> dict:
+    """
+    Calculates the real monthly investable surplus from Section B data.
+    Handles emergency fund priority, variable income buffer, and loan EMIs.
+    loans: list of {type, outstanding, rate_pct, emi, tenure_months}
+    """
+    total_emi = sum(float(loan.get("emi", 0)) for loan in loans)
+    raw_surplus = monthly_income - fixed_expenses - discretionary_expenses - total_emi
+
+    buffer_applied = income_type.lower() == "variable"
+    buffered_surplus = raw_surplus * 0.80 if buffer_applied else raw_surplus
+
+    # Emergency fund: 6 months of fixed expenses
+    emergency_fund_target = 6 * fixed_expenses
+    emergency_fund_gap = max(0.0, emergency_fund_target - liquid_savings)
+
+    # Monthly contribution to close gap in 12 months, capped at 30% of surplus
+    if emergency_fund_gap > 0:
+        ideal_monthly = emergency_fund_gap / 12
+        emergency_contribution_monthly = min(
+            buffered_surplus * 0.30, ideal_monthly
+        )
+        emergency_contribution_monthly = max(0.0, emergency_contribution_monthly)
+    else:
+        emergency_contribution_monthly = 0.0
+
+    goal_contribution_monthly = max(
+        0.0, buffered_surplus - emergency_contribution_monthly
+    )
+
+    return {
+        "total_emi": round(total_emi, 2),
+        "raw_surplus": round(raw_surplus, 2),
+        "buffer_applied": buffer_applied,
+        "buffered_surplus": round(buffered_surplus, 2),
+        "emergency_fund_target": round(emergency_fund_target, 2),
+        "emergency_fund_gap": round(emergency_fund_gap, 2),
+        "emergency_contribution_monthly": round(emergency_contribution_monthly, 2),
+        "goal_contribution_monthly": round(goal_contribution_monthly, 2),
+    }
+
+
+# ─── 3. Retirement Asset Aggregation ──────────────────────────────────────────
+
+@tool
+def aggregate_retirement_assets(
+    user_age: int,
+    retirement_age: int,
+    goal_type: str,
+    goal_timeline_years: float,
+    epf: dict,
+    ppf: dict,
+    nps: dict,
+    vpf: dict | None = None,
+    superannuation: dict | None = None,
+    other: dict | None = None,
+) -> dict:
+    """
+    Aggregates EPF/PPF/NPS/VPF/Superannuation into debt and equity corpus buckets.
+    NPS equity split uses PFRDA auto-choice lifecycle rule unless active choice given.
+    epf: {balance, monthly_employee, monthly_employer}
+    ppf: {balance, monthly_contribution}
+    nps: {balance, monthly_contribution, mode, equity_pct_if_active}
+    vpf: {balance, monthly_contribution} — optional
+    superannuation: {balance} — optional
+    other: {description, balance} — optional
+    """
+    # ── NPS equity %
+    nps_mode = nps.get("mode", "auto").lower()
+    if nps_mode == "active":
+        nps_equity_pct = float(nps.get("equity_pct_if_active", 50)) / 100
+    else:
+        # PFRDA lifecycle auto-choice
+        if user_age < 35:
+            nps_equity_pct = 0.50
+        elif user_age <= 44:
+            nps_equity_pct = 0.40
+        elif user_age <= 54:
+            nps_equity_pct = 0.30
+        else:
+            nps_equity_pct = 0.20
+
+    nps_balance = float(nps.get("balance", 0))
+    nps_monthly = float(nps.get("monthly_contribution", 0))
+    nps_equity_balance = nps_balance * nps_equity_pct
+    nps_debt_balance = nps_balance * (1 - nps_equity_pct)
+    nps_equity_monthly = nps_monthly * nps_equity_pct
+    nps_debt_monthly = nps_monthly * (1 - nps_equity_pct)
+
+    # ── All-debt instruments
+    epf_balance = float(epf.get("balance", 0))
+    epf_employee = float(epf.get("monthly_employee", 0))
+    epf_employer = float(epf.get("monthly_employer", 0))
+
+    ppf_balance = float(ppf.get("balance", 0))
+    ppf_monthly = float(ppf.get("monthly_contribution", 0))
+
+    vpf_balance = float((vpf or {}).get("balance", 0))
+    vpf_monthly = float((vpf or {}).get("monthly_contribution", 0))
+
+    super_balance = float((superannuation or {}).get("balance", 0))
+    other_balance = float((other or {}).get("balance", 0))
+
+    existing_debt_corpus = (
+        epf_balance + ppf_balance + vpf_balance +
+        super_balance + other_balance + nps_debt_balance
+    )
+    existing_equity_corpus = nps_equity_balance
+
+    existing_monthly_debt_contribution = (
+        epf_employee + epf_employer + ppf_monthly + vpf_monthly + nps_debt_monthly
+    )
+    existing_monthly_equity_contribution = nps_equity_monthly
+
+    return {
+        "existing_debt_corpus": round(existing_debt_corpus, 2),
+        "existing_equity_corpus": round(existing_equity_corpus, 2),
+        "existing_monthly_debt_contribution": round(existing_monthly_debt_contribution, 2),
+        "existing_monthly_equity_contribution": round(existing_monthly_equity_contribution, 2),
+        "nps_equity_pct_used": round(nps_equity_pct, 2),
+        "nps_balance": round(nps_balance, 2),
+    }
+
+
+# ─── 4. Insurance Adequacy ────────────────────────────────────────────────────
+
+@tool
+def check_insurance_adequacy(
+    has_life_insurance: bool,
+    life_sum_assured: float,
+    has_health_insurance: bool,
+    health_sum_insured: float,
+    covers_all_dependents: bool,
+    dependents: int,
+    monthly_income: float,
+) -> dict:
+    """
+    Checks life and health insurance against Indian practice rule-of-thumb multiples.
+    Life cover: base 10x annual income + 1x per dependent (max 15x).
+    Health cover: ₹5 lakh per family member (user + dependents).
+    """
+    annual_income = monthly_income * 12
+
+    life_multiple = min(15, 10 + dependents)
+    life_cover_needed = annual_income * life_multiple
+    life_sum = life_sum_assured if has_life_insurance else 0.0
+    life_cover_adequate = life_sum >= life_cover_needed
+    life_gap = max(0.0, life_cover_needed - life_sum)
+
+    # Health: ₹5 lakh per person (user + dependents)
+    total_members = 1 + dependents
+    health_cover_per_member_needed = 500_000.0  # ₹5 lakh
+    health_cover_total_needed = health_cover_per_member_needed * total_members
+    health_sum = health_sum_insured if has_health_insurance else 0.0
+    health_cover_adequate = (
+        has_health_insurance and
+        covers_all_dependents and
+        health_sum >= health_cover_total_needed
+    )
+    health_gap = max(0.0, health_cover_total_needed - health_sum)
+
+    return {
+        "annual_income": round(annual_income, 2),
+        "life_cover_multiple_needed": life_multiple,
+        "life_cover_needed": round(life_cover_needed, 2),
+        "life_cover_adequate": life_cover_adequate,
+        "health_cover_per_member_needed": health_cover_per_member_needed,
+        "health_cover_adequate": health_cover_adequate,
+        "life_gap": round(life_gap, 2),
+        "health_gap": round(health_gap, 2),
+    }
+
+
+# ─── 5. Goal Planning — Step 1: Inflate Target ────────────────────────────────
+
+@tool
+def inflate_target(
+    goal_amount: float,
+    amount_is_future_value: bool,
+    timeline_years: float,
+    inflation_rate: float,
+    existing_goal_savings: float,
+    lumpsum_inflows: list,
+    loan_financed_pct: float,
+    goal_year: int,
+) -> dict:
+    """
+    Computes inflation-adjusted target and net amount still needed.
+    lumpsum_inflows: list of {amount, expected_year} — only those <= goal_year apply.
+    """
+    if amount_is_future_value:
+        inflated_target = goal_amount
+    else:
+        inflated_target = goal_amount * ((1 + inflation_rate) ** timeline_years)
+
+    import datetime
+    current_year = datetime.date.today().year
+
+    applicable_lumpsum_total = sum(
+        float(inflow.get("amount", 0))
+        for inflow in lumpsum_inflows
+        if int(inflow.get("expected_year", 9999)) <= goal_year
+    )
+
+    loan_offset = goal_amount * loan_financed_pct
+
+    net_amount_needed = max(
+        0.0,
+        inflated_target - existing_goal_savings - applicable_lumpsum_total - loan_offset
+    )
+
+    return {
+        "inflated_target": round(inflated_target, 2),
+        "applicable_lumpsum_total": round(applicable_lumpsum_total, 2),
+        "net_amount_needed": round(net_amount_needed, 2),
+    }
+
+
+# ─── 6. Goal Planning — Step 2: Solve Required Return ─────────────────────────
+
+@tool
+def solve_required_return(
+    net_amount_needed: float,
+    monthly_contribution: float,
+    timeline_years: float,
+    existing_corpus_for_goal: float,
+    risk_profile: str,
+) -> dict:
+    """
+    Solves for the required nominal annual return (via binary search / FV formula).
+    FV formula: FV = P*(1+r)^n + PMT*[((1+r)^n - 1)/r]  where r = monthly rate.
+    Returns required_nominal_return, required_real_return (6% inflation), and feasibility.
+    """
+    INFLATION = 0.06
+    MAX_RETURNS = {"Conservative": 0.08, "Moderate": 0.11, "Aggressive": 0.14}
+    max_return = MAX_RETURNS.get(risk_profile, 0.11)
+
+    n_months = timeline_years * 12
+
+    def future_value_at_rate(annual_rate: float) -> float:
+        if annual_rate < 0.0001:
+            return existing_corpus_for_goal + monthly_contribution * n_months
+        r = annual_rate / 12
+        corpus_fv = existing_corpus_for_goal * ((1 + r) ** n_months)
+        sip_fv = monthly_contribution * (((1 + r) ** n_months - 1) / r) * (1 + r)
+        return corpus_fv + sip_fv
+
+    if net_amount_needed <= 0:
+        return {
+            "required_nominal_return": 0.0,
+            "required_real_return": -INFLATION,
+            "feasible": True,
+            "max_realistic_return": max_return,
+        }
+
+    # Binary search for required rate
+    lo, hi = 0.0, 0.50  # 0% to 50% annual
+    for _ in range(60):
+        mid = (lo + hi) / 2
+        if future_value_at_rate(mid) >= net_amount_needed:
+            hi = mid
+        else:
+            lo = mid
+
+    required_nominal = round((lo + hi) / 2, 4)
+    required_real = round(required_nominal - INFLATION, 4)
+    feasible = required_nominal <= max_return
+
+    return {
+        "required_nominal_return": required_nominal,
+        "required_real_return": required_real,
+        "feasible": feasible,
+        "max_realistic_return": max_return,
+    }
+
+
+# ─── 7. Asset Allocation ──────────────────────────────────────────────────────
+
+@tool
+def compute_asset_allocation(
+    risk_profile: str,
+    user_age: int,
+    timeline_years: float,
+    retirement_cushion_strength: str,
+    goal_type: str,
+    feasible: bool,
+) -> dict:
+    """
+    Computes debt/equity/gold/REIT allocation using age heuristic,
+    risk adjustment, timeline glide path, and automatic diversification.
+    All percentages sum to exactly 100.
+    """
+    # Step 1: Age-based base equity
+    base_equity = max(10.0, min(90.0, 100.0 - user_age))
+
+    # Step 2: Risk profile adjustment
+    risk_adj = {"Conservative": -20, "Moderate": 0, "Aggressive": 15}
+    risk_adjusted = max(10.0, min(90.0, base_equity + risk_adj.get(risk_profile, 0)))
+
+    # Step 3: Glide path factor based on timeline
+    if timeline_years > 7:
+        glide_factor = 1.0
+    elif timeline_years >= 3:
+        glide_factor = 0.7
+    else:
+        glide_factor = 0.4
+
+    equity_after_glide = max(10.0, min(90.0, risk_adjusted * glide_factor))
+
+    # Step 4: Retirement cushion nudge (+5 to equity if strong and not retirement goal)
+    cushion_adj_applied = (
+        goal_type.lower() != "retirement" and
+        retirement_cushion_strength == "strong"
+    )
+    equity_with_cushion = min(90.0, equity_after_glide + (5 if cushion_adj_applied else 0))
+
+    # Step 5: Gold carve-out (skip for house goal)
+    gold_rates = {"Conservative": 8.0, "Moderate": 6.0, "Aggressive": 4.0}
+    gold_pct = 0.0 if goal_type.lower() == "house" else gold_rates.get(risk_profile, 6.0)
+
+    # Step 6: REIT carve-out (only Moderate/Aggressive, timeline > 5yr, not house)
+    reit_pct = 0.0
+    if (
+        timeline_years > 5 and
+        risk_profile in ("Moderate", "Aggressive") and
+        goal_type.lower() not in ("house",)
+    ):
+        reit_pct = 5.0
+
+    # Step 7: Debt = remainder; equity absorbs gold (40%) and REIT (100%) carve-outs
+    gold_from_equity = gold_pct * 0.40
+    gold_from_debt = gold_pct * 0.60
+    final_equity = max(5.0, equity_with_cushion - gold_from_equity - reit_pct)
+    debt_pct = max(0.0, 100.0 - final_equity - gold_pct - reit_pct)
+
+    # Normalize to exactly 100
+    total = final_equity + debt_pct + gold_pct + reit_pct
+    if abs(total - 100.0) > 0.01:
+        debt_pct += (100.0 - total)
+        debt_pct = max(0.0, debt_pct)
+
+    return {
+        "base_equity_pct": round(base_equity, 1),
+        "risk_adjusted_pct": round(risk_adjusted, 1),
+        "glide_factor": glide_factor,
+        "equity_after_glide": round(equity_after_glide, 1),
+        "cushion_adj_applied": cushion_adj_applied,
+        "equity_pct": round(final_equity, 1),
+        "debt_pct": round(debt_pct, 1),
+        "gold_pct": round(gold_pct, 1),
+        "reit_pct": round(reit_pct, 1),
+    }

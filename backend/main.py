@@ -7,19 +7,19 @@ try:
     from dotenv import load_dotenv
     load_dotenv(dotenv_path=_ENV_FILE, override=False)
 except ImportError:
-    pass  # dotenv not installed; env vars must already be in the shell environment
+    pass
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
-from typing import List, Optional
+from pydantic import BaseModel, Field
+from typing import List, Optional, Dict, Any
 
 # ── App ───────────────────────────────────────────────────────────────────────
 APP_ENV: str = os.getenv("APP_ENV", "development")
 
 app = FastAPI(
     title="GoalWiser (Lakshya) — Backend API",
-    version="0.1.0",
+    version="0.2.0",
     description=(
         "Multi-agent AI financial planning system for the Indian market. "
         "Provides goal feasibility analysis, asset allocation, and "
@@ -40,7 +40,129 @@ app.add_middleware(
 )
 
 
-# ── Models ────────────────────────────────────────────────────────────────────
+# ── Pydantic Models ───────────────────────────────────────────────────────────
+
+# Section A — Risk (8 questions, each scored 1-5)
+class SectionA(BaseModel):
+    q1: int = Field(..., ge=1, le=5, description="Box choice under certainty vs risk")
+    q2: int = Field(..., ge=1, le=5, description="Reaction to 20% portfolio drop")
+    q3: int = Field(..., ge=1, le=5, description="Steady vs variable growth plan preference")
+    q4: int = Field(..., ge=1, le=5, description="General risk-taking self-assessment")
+    q5: int = Field(..., ge=1, le=5, description="Reaction to double-or-half opportunity")
+    q6: int = Field(..., ge=1, le=5, description="Comfort with daily unpredictable value changes")
+    q7: int = Field(..., ge=1, le=5, description="Guaranteed small reward vs big uncertain reward")
+    q8: int = Field(..., ge=1, le=5, description="Response to bad outcome from external factors")
+
+
+# Section B — Personal & Income
+class LoanDetail(BaseModel):
+    type: str = Field(..., description="Home / Car / Personal / Education / Gold / Other")
+    outstanding: float = Field(0.0, ge=0)
+    rate_pct: float = Field(0.0, ge=0, description="Annual interest rate %")
+    emi: float = Field(0.0, ge=0, description="Monthly EMI amount")
+    tenure_months: int = Field(0, ge=0, description="Remaining months")
+
+
+class SectionB(BaseModel):
+    age: int = Field(..., ge=18, le=90)
+    retirement_age: int = Field(60, ge=40, le=85)
+    monthly_income: float = Field(..., gt=0)
+    income_type: str = Field("fixed", description="fixed | variable")
+    fixed_expenses: float = Field(..., ge=0)
+    discretionary_expenses: float = Field(..., ge=0)
+    liquid_savings: float = Field(0.0, ge=0)
+    dependents: int = Field(0, ge=0)
+    loans: List[LoanDetail] = Field(default_factory=list)
+
+
+# Section C — Retirement Assets
+class EPFDetail(BaseModel):
+    balance: float = Field(0.0, ge=0)
+    monthly_employee: float = Field(0.0, ge=0)
+    monthly_employer: float = Field(0.0, ge=0)
+
+
+class PPFDetail(BaseModel):
+    balance: float = Field(0.0, ge=0)
+    monthly_contribution: float = Field(0.0, ge=0)
+
+
+class NPSDetail(BaseModel):
+    balance: float = Field(0.0, ge=0)
+    monthly_contribution: float = Field(0.0, ge=0)
+    mode: str = Field("auto", description="auto | active")
+    equity_pct_if_active: float = Field(50.0, ge=0, le=75)
+
+
+class VPFDetail(BaseModel):
+    balance: float = Field(0.0, ge=0)
+    monthly_contribution: float = Field(0.0, ge=0)
+
+
+class SuperannuationDetail(BaseModel):
+    balance: float = Field(0.0, ge=0)
+
+
+class OtherRetirementAsset(BaseModel):
+    description: str = ""
+    balance: float = Field(0.0, ge=0)
+
+
+class SectionC(BaseModel):
+    has_epf: bool = False
+    epf: EPFDetail = Field(default_factory=EPFDetail)
+    has_ppf: bool = False
+    ppf: PPFDetail = Field(default_factory=PPFDetail)
+    has_nps: bool = False
+    nps: NPSDetail = Field(default_factory=NPSDetail)
+    has_vpf: bool = False
+    vpf: Optional[VPFDetail] = None
+    has_superannuation: bool = False
+    superannuation: Optional[SuperannuationDetail] = None
+    other: Optional[OtherRetirementAsset] = None
+
+
+# Section D — Goal Details
+class SectionD(BaseModel):
+    goal_type: str = Field(..., description="retirement|house|education|marriage|car|vacation|emergency|general")
+    goal_amount: float = Field(..., gt=0)
+    amount_is_future_value: bool = Field(False, description="True if amount is in future nominal terms")
+    timeline_years: float = Field(..., gt=0)
+    existing_goal_savings: float = Field(0.0, ge=0)
+    loan_financed_pct: float = Field(0.0, ge=0, le=1.0, description="Fraction to be financed by loan (0.0–1.0)")
+
+
+# Section F — Insurance
+class SectionF(BaseModel):
+    has_life_insurance: bool = False
+    life_sum_assured: float = Field(0.0, ge=0)
+    has_health_insurance: bool = False
+    health_sum_insured: float = Field(0.0, ge=0)
+    covers_all_dependents: bool = False
+
+
+# Section G — Lumpsum Future Inflows
+class LumpsumInflow(BaseModel):
+    amount: float = Field(..., gt=0)
+    expected_year: int = Field(..., description="Calendar year of expected inflow")
+
+
+class SectionG(BaseModel):
+    lumpsum_inflows: List[LumpsumInflow] = Field(default_factory=list)
+
+
+# Full analyze request
+class AnalyzeRequest(BaseModel):
+    section_a: SectionA
+    section_b: SectionB
+    section_c: SectionC
+    section_d: SectionD
+    section_f: SectionF
+    section_g: SectionG = Field(default_factory=SectionG)
+    assumed_inflation_rate: float = Field(0.06, ge=0.01, le=0.20)
+
+
+# Response models
 class ChatMessage(BaseModel):
     message: str
     sender: Optional[str] = "user"
@@ -52,7 +174,7 @@ class ChatResponse(BaseModel):
 
 
 class HealthResponse(BaseModel):
-    status: str                      # "ok" | "degraded" | "error"
+    status: str
     app_env: str
     indian_api_key_set: bool
     ollama_reachable: bool
@@ -60,7 +182,31 @@ class HealthResponse(BaseModel):
     details: dict
 
 
-# ── In-memory chat storage (placeholder until DB wired) ───────────────────────
+class AnalyzeResponse(BaseModel):
+    final_report: str
+    feasible: bool
+    risk_profile: str
+    risk_score: float
+    goal_contribution_monthly: float
+    inflated_target: float
+    required_nominal_return: float
+    equity_pct: float
+    debt_pct: float
+    gold_pct: float
+    reit_pct: float
+    equity_instruments: List[Dict[str, Any]]
+    debt_instruments: List[Dict[str, Any]]
+    gold_instruments: List[Dict[str, Any]]
+    reit_instruments: List[Dict[str, Any]]
+    life_cover_adequate: bool
+    health_cover_adequate: bool
+    coverage_gap_notes: Optional[str]
+    alternatives: List[Dict[str, Any]]
+    emergency_fund_status: str
+    retirement_cushion_strength: str
+
+
+# ── In-memory chat storage ─────────────────────────────────────────────────────
 chat_history: list[ChatMessage] = []
 
 
@@ -72,27 +218,21 @@ def read_root():
         "docs": "/docs",
         "health": "/health",
         "endpoints": {
+            "analyze": "POST /api/analyze",
             "chat_history": "GET /api/chat",
-            "send_message":  "POST /api/chat",
+            "send_message": "POST /api/chat",
         },
     }
 
 
 @app.get("/health", response_model=HealthResponse, tags=["diagnostics"])
 def health_check():
-    """
-    Checks that all external dependencies are reachable:
-      - IndianAPI (INDIAN_API_KEY set, base URL reachable)
-      - Ollama (local LLM runtime)
-    Returns HTTP 200 always; check `status` field in body for overall health.
-    """
     from backend.llm_config import OLLAMA_BASE_URL, OLLAMA_MODEL, check_ollama_connection
 
     indian_api_key = os.getenv("INDIAN_API_KEY", "")
     indian_api_base = os.getenv("INDIAN_API_BASE", "https://api.indianapi.in")
     key_set = bool(indian_api_key and indian_api_key != "your_indianapi_key_here")
 
-    # Quick reachability check for IndianAPI base URL
     indian_api_ok = False
     indian_api_detail = ""
     if key_set:
@@ -103,7 +243,6 @@ def health_check():
                 headers={"X-Api-Key": indian_api_key},
                 timeout=5,
             )
-            # Any 2xx or 4xx response means the server is up (4xx = bad endpoint but reachable)
             indian_api_ok = resp.status_code < 500
             indian_api_detail = f"HTTP {resp.status_code}"
         except Exception as exc:
@@ -112,7 +251,6 @@ def health_check():
         indian_api_detail = "INDIAN_API_KEY not set in .env"
 
     ollama_ok = check_ollama_connection()
-
     overall = "ok" if (key_set and indian_api_ok and ollama_ok) else "degraded"
 
     return HealthResponse(
@@ -130,24 +268,89 @@ def health_check():
     )
 
 
+@app.post("/api/analyze", response_model=AnalyzeResponse, tags=["analysis"])
+async def analyze(payload: AnalyzeRequest):
+    """
+    Run the full 8-agent LangGraph pipeline on the submitted questionnaire.
+    Parallel tier (Risk, Affordability, Retirement, Insurance) runs concurrently.
+    Sequential tier (Goal, Allocation, Instruments, Explanation) follows.
+    Returns the final report + structured data for the dashboard.
+    """
+    from backend.pipeline import run_pipeline
+    import datetime
+
+    current_year = datetime.date.today().year
+
+    # Build pipeline input state from Pydantic models
+    input_state = {
+        "section_a": payload.section_a.model_dump(),
+        "section_b": {
+            **payload.section_b.model_dump(),
+            "loans": [loan.model_dump() for loan in payload.section_b.loans],
+        },
+        "section_c": payload.section_c.model_dump(),
+        "section_d": payload.section_d.model_dump(),
+        "section_f": payload.section_f.model_dump(),
+        "section_g": {
+            "lumpsum_inflows": [
+                {"amount": inflow.amount, "expected_year": inflow.expected_year}
+                for inflow in payload.section_g.lumpsum_inflows
+            ]
+        },
+        "assumed_inflation_rate": payload.assumed_inflation_rate,
+        # Convenience keys extracted for agents
+        "user_age": payload.section_b.age,
+        "retirement_age": payload.section_b.retirement_age,
+        "goal_type": payload.section_d.goal_type,
+        "goal_timeline_years": payload.section_d.timeline_years,
+    }
+
+    try:
+        final_state = await run_pipeline(input_state)
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Pipeline error: {str(e)}. Check Ollama is running with model 'qwen3.5:4b'."
+        )
+
+    return AnalyzeResponse(
+        final_report=final_state.get("final_report", "Report generation failed."),
+        feasible=final_state.get("feasible", True),
+        risk_profile=final_state.get("risk_profile", "Moderate"),
+        risk_score=final_state.get("risk_score", 0.0),
+        goal_contribution_monthly=final_state.get("goal_contribution_monthly", 0.0),
+        inflated_target=final_state.get("inflated_target", 0.0),
+        required_nominal_return=final_state.get("required_nominal_return", 0.0),
+        equity_pct=final_state.get("equity_pct", 60.0),
+        debt_pct=final_state.get("debt_pct", 30.0),
+        gold_pct=final_state.get("gold_pct", 6.0),
+        reit_pct=final_state.get("reit_pct", 4.0),
+        equity_instruments=final_state.get("equity_instruments", []),
+        debt_instruments=final_state.get("debt_instruments", []),
+        gold_instruments=final_state.get("gold_instruments", []),
+        reit_instruments=final_state.get("reit_instruments", []),
+        life_cover_adequate=final_state.get("life_cover_adequate", True),
+        health_cover_adequate=final_state.get("health_cover_adequate", True),
+        coverage_gap_notes=final_state.get("coverage_gap_notes"),
+        alternatives=final_state.get("alternatives", []),
+        emergency_fund_status=final_state.get("emergency_fund_status", "adequate"),
+        retirement_cushion_strength=final_state.get("retirement_cushion_strength", "moderate"),
+    )
+
+
 @app.get("/api/chat", response_model=List[ChatMessage], tags=["chat"])
 def get_chat_history():
-    """Return in-memory chat history (placeholder until DB is wired)."""
     return chat_history
 
 
 @app.post("/api/chat", response_model=ChatResponse, tags=["chat"])
 def post_chat(payload: ChatMessage):
-    """Accept a user message and return a placeholder bot reply."""
     if not payload.message.strip():
         raise HTTPException(status_code=400, detail="Message cannot be empty")
-
     chat_history.append(payload)
-
     bot_reply = (
         f"Thank you for your message: '{payload.message}'. "
         "How can I help you achieve your financial goals?"
     )
     chat_history.append(ChatMessage(message=bot_reply, sender="bot"))
-
     return ChatResponse(response=bot_reply, status="success")

@@ -1,272 +1,766 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
-const Questionnaire = () => {
+// ── Risk question definitions ─────────────────────────────────────────────────
+const RISK_QUESTIONS = [
+  {
+    id: 'q1',
+    text: "You're offered two sealed boxes. Box A definitely contains ₹10,000. Box B has a 50% chance of ₹25,000 and 50% chance of ₹2,000. Which do you pick?",
+    options: [
+      { score: 1, label: 'Definitely Box A — certainty matters most to me.' },
+      { score: 2, label: 'Probably Box A — I lean toward the sure thing.' },
+      { score: 3, label: "I'm genuinely torn between the two." },
+      { score: 4, label: 'Probably Box B — the upside is worth the risk.' },
+      { score: 5, label: 'Definitely Box B — I go for maximum potential.' },
+    ],
+  },
+  {
+    id: 'q2',
+    text: 'Imagine you invested in something and, purely due to market conditions, its value dropped 20% in a month with no change in the underlying reason you invested. What\'s your instinct?',
+    options: [
+      { score: 1, label: 'Sell immediately — I cannot handle watching it fall further.' },
+      { score: 2, label: 'Sell most of it and preserve what I can.' },
+      { score: 3, label: 'Hold and monitor closely before deciding.' },
+      { score: 4, label: 'Hold, and wait for it to recover — I trust the rationale.' },
+      { score: 5, label: 'Buy more — this looks like an opportunity to average down.' },
+    ],
+  },
+  {
+    id: 'q3',
+    text: "You're choosing between two hypothetical 10-year plans: Plan A grows steadily and predictably to a known amount. Plan B could end up much higher or somewhat lower than Plan A, unpredictably. Which appeals more?",
+    options: [
+      { score: 1, label: 'Plan A, strongly — I value predictability above all.' },
+      { score: 2, label: 'Plan A, moderately — some certainty is important.' },
+      { score: 3, label: "I'm roughly indifferent — depends on how much higher B could be." },
+      { score: 4, label: 'Plan B, moderately — the higher potential is worth it.' },
+      { score: 5, label: 'Plan B, strongly — I actively prefer the higher-upside path.' },
+    ],
+  },
+  {
+    id: 'q4',
+    text: 'If you look back at decisions in your life generally (career, purchases, etc.), how would you describe yourself?',
+    options: [
+      { score: 1, label: 'Very cautious — I research extensively and avoid uncertainty.' },
+      { score: 2, label: 'Somewhat cautious — I prefer safer options when available.' },
+      { score: 3, label: 'Balanced — I weigh risks and rewards equally.' },
+      { score: 4, label: 'Somewhat bold — I take calculated risks when odds look good.' },
+      { score: 5, label: 'Bold — I actively seek high-upside opportunities.' },
+    ],
+  },
+  {
+    id: 'q5',
+    text: 'A friend describes an opportunity that could double your money in 2 years, but could also lose half of it. Your first reaction?',
+    options: [
+      { score: 1, label: 'No — the downside is too severe to consider.' },
+      { score: 2, label: "Unlikely — I'd need a lot more information and probably still pass." },
+      { score: 3, label: "Maybe — I'd seriously evaluate it depending on details." },
+      { score: 4, label: "Probably yes — it's an interesting risk-reward profile." },
+      { score: 5, label: 'Excited — I love high-potential asymmetric bets.' },
+    ],
+  },
+  {
+    id: 'q6',
+    text: 'Picture checking on something valuable to you every day and seeing its value change unpredictably — sometimes up a lot, sometimes down a lot. How would that feel over months?',
+    options: [
+      { score: 1, label: "Extremely stressful — I'd struggle to sleep." },
+      { score: 2, label: 'Quite uncomfortable — I\'d feel anxious regularly.' },
+      { score: 3, label: 'Mildly uncomfortable but manageable.' },
+      { score: 4, label: 'Mostly okay — I understand volatility is part of the journey.' },
+      { score: 5, label: 'Fine — I can emotionally detach from short-term swings.' },
+    ],
+  },
+  {
+    id: 'q7',
+    text: "You're given a choice: a guaranteed small reward now, or a chance at a much bigger reward later that isn't guaranteed. Which do you lean toward, generally?",
+    options: [
+      { score: 1, label: 'Guaranteed small reward, always — certainty over waiting.' },
+      { score: 2, label: 'Usually the guaranteed option, unless the bigger reward is compelling.' },
+      { score: 3, label: 'Depends entirely on the gap and the probability.' },
+      { score: 4, label: 'Usually the larger later reward if the odds are reasonable.' },
+      { score: 5, label: 'Larger later reward — I am comfortable waiting and accepting uncertainty.' },
+    ],
+  },
+  {
+    id: 'q8',
+    text: 'If a decision you made turned out badly due to factors outside your control, how would you typically react?',
+    options: [
+      { score: 1, label: "Devastated — I'd regret the decision for a long time." },
+      { score: 2, label: 'Very upset, and I\'d be much more cautious next time.' },
+      { score: 3, label: "Disappointed but I'd reflect, learn, and move on." },
+      { score: 4, label: "I'd accept it — external factors are beyond my control." },
+      { score: 5, label: "I'd stay calm — I expected some losses as part of the process." },
+    ],
+  },
+];
+
+const GOAL_TYPES = [
+  { value: 'retirement', label: 'Retirement Corpus', icon: 'account_balance' },
+  { value: 'house', label: 'Buy a House', icon: 'home' },
+  { value: 'education', label: "Child's Education", icon: 'school' },
+  { value: 'marriage', label: 'Marriage', icon: 'favorite' },
+  { value: 'car', label: 'Buy a Car', icon: 'directions_car' },
+  { value: 'vacation', label: 'Vacation / Travel', icon: 'flight' },
+  { value: 'emergency', label: 'Emergency Fund', icon: 'shield' },
+  { value: 'general', label: 'General Wealth Building', icon: 'trending_up' },
+];
+
+const LOAN_TYPES = ['Home', 'Car', 'Personal', 'Education', 'Gold', 'Loan Against Property', 'Credit Card', 'Other'];
+
+const STEPS = [
+  { id: 1, label: 'Profile', icon: 'person', desc: 'Basic Profile' },
+  { id: 2, label: 'Risk', icon: 'query_stats', desc: 'Risk Tolerance' },
+  { id: 3, label: 'Finances', icon: 'payments', desc: 'Income & Expenses' },
+  { id: 4, label: 'Assets', icon: 'account_balance', desc: 'Retirement Assets' },
+  { id: 5, label: 'Insurance', icon: 'verified_user', desc: 'Insurance' },
+  { id: 6, label: 'Goal', icon: 'flag', desc: 'Your Goal' },
+];
+
+// ── Initial form state ────────────────────────────────────────────────────────
+const initialForm = {
+  // Section B
+  age: '',
+  retirement_age: '60',
+  dependents: '0',
+  monthly_income: '',
+  income_type: 'fixed',
+  fixed_expenses: '',
+  discretionary_expenses: '',
+  liquid_savings: '',
+  loans: [],
+  // Section A
+  section_a: { q1: 0, q2: 0, q3: 0, q4: 0, q5: 0, q6: 0, q7: 0, q8: 0 },
+  // Section C
+  has_epf: false, epf: { balance: '', monthly_employee: '', monthly_employer: '' },
+  has_ppf: false, ppf: { balance: '', monthly_contribution: '' },
+  has_nps: false, nps: { balance: '', monthly_contribution: '', mode: 'auto', equity_pct_if_active: '50' },
+  has_vpf: false, vpf: { balance: '', monthly_contribution: '' },
+  has_superannuation: false, superannuation: { balance: '' },
+  other_retirement: { description: '', balance: '' },
+  // Section F
+  has_life_insurance: false, life_sum_assured: '',
+  has_health_insurance: false, health_sum_insured: '', covers_all_dependents: false,
+  // Section D
+  goal_type: '',
+  goal_amount: '',
+  amount_is_future_value: false,
+  timeline_years: '',
+  existing_goal_savings: '',
+  loan_financed_pct: '0',
+  // Section G
+  lumpsum_inflows: [],
+};
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+const Input = ({ label, name, value, onChange, type = 'number', placeholder = '', hint = '', prefix = '', suffix = '', min, max, required }) => (
+  <div className="space-y-2">
+    <label className="block font-label-md text-[11px] text-on-surface uppercase tracking-wider">{label}</label>
+    <div className="relative">
+      {prefix && <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none"><span className="material-symbols-outlined text-outline text-[18px]">{prefix}</span></div>}
+      {suffix && <div className="absolute inset-y-0 right-0 pr-4 flex items-center pointer-events-none"><span className="font-label-md text-[11px] text-outline">{suffix}</span></div>}
+      <input
+        className={`w-full bg-surface-container-high/50 backdrop-blur-sm border border-outline-variant rounded-xl py-3 ${prefix ? 'pl-11' : 'pl-4'} ${suffix ? 'pr-14' : 'pr-4'} text-on-surface text-[14px] focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all placeholder:text-on-surface-variant/40`}
+        type={type} name={name} value={value} onChange={onChange}
+        placeholder={placeholder} min={min} max={max} required={required}
+      />
+    </div>
+    {hint && <p className="text-[12px] text-on-surface-variant/70 mt-1">{hint}</p>}
+  </div>
+);
+
+const Toggle = ({ label, checked, onChange, hint }) => (
+  <div className="flex items-center justify-between p-3 bg-surface-container-high/30 rounded-xl border border-outline-variant/40">
+    <div>
+      <span className="text-[13px] text-on-surface font-medium">{label}</span>
+      {hint && <p className="text-[11px] text-on-surface-variant/70 mt-0.5">{hint}</p>}
+    </div>
+    <button
+      type="button"
+      onClick={onChange}
+      className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors duration-200 ${checked ? 'bg-primary' : 'bg-surface-variant'}`}
+    >
+      <span className={`inline-block h-4 w-4 rounded-full bg-white shadow transform transition-transform duration-200 ${checked ? 'translate-x-6' : 'translate-x-1'}`} />
+    </button>
+  </div>
+);
+
+export default function Questionnaire() {
   const navigate = useNavigate();
-  const [currentStep, setCurrentStep] = useState(1);
-  const [formData, setFormData] = useState({
-    currentAge: '',
-    monthlyIncome: '',
-    riskTolerance: 'medium',
-    maxLoss: '',
-    monthlySip: '',
-    lumpsum: '',
-    retirementAge: '',
-    retirementCorpus: '',
-    healthInsurance: '',
-    lifeInsurance: '',
-    goalAmount: '',
-    goalYears: ''
-  });
+  const [step, setStep] = useState(1);
+  const [form, setForm] = useState(initialForm);
+  const [currentRiskQ, setCurrentRiskQ] = useState(0);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
+
+  const progressPct = Math.round((step / STEPS.length) * 100);
+
+  // ── Generic handlers ─────────────────────────────────────────────────────
+  const set = (key, val) => setForm(f => ({ ...f, [key]: val }));
+  const setNested = (parent, key, val) => setForm(f => ({ ...f, [parent]: { ...f[parent], [key]: val } }));
+  const setRiskAnswer = (qid, score) => setForm(f => ({ ...f, section_a: { ...f.section_a, [qid]: score } }));
 
   const handleChange = (e) => {
-    setFormData({ ...formData, [e.target.name]: e.target.value });
+    const { name, value, type, checked } = e.target;
+    set(name, type === 'checkbox' ? checked : value);
   };
 
-  const handleNext = (e) => {
+  // ── Loan helpers ─────────────────────────────────────────────────────────
+  const addLoan = () => setForm(f => ({ ...f, loans: [...f.loans, { type: 'Personal', outstanding: '', rate_pct: '', emi: '', tenure_months: '' }] }));
+  const removeLoan = (i) => setForm(f => ({ ...f, loans: f.loans.filter((_, idx) => idx !== i) }));
+  const updateLoan = (i, field, val) => setForm(f => ({ ...f, loans: f.loans.map((l, idx) => idx === i ? { ...l, [field]: val } : l) }));
+
+  // ── Lumpsum helpers ──────────────────────────────────────────────────────
+  const addInflow = () => setForm(f => ({ ...f, lumpsum_inflows: [...f.lumpsum_inflows, { amount: '', expected_year: new Date().getFullYear() + 5 }] }));
+  const removeInflow = (i) => setForm(f => ({ ...f, lumpsum_inflows: f.lumpsum_inflows.filter((_, idx) => idx !== i) }));
+  const updateInflow = (i, field, val) => setForm(f => ({ ...f, lumpsum_inflows: f.lumpsum_inflows.map((l, idx) => idx === i ? { ...l, [field]: val } : l) }));
+
+  // ── Navigation ────────────────────────────────────────────────────────────
+  const handleNext = async (e) => {
     e.preventDefault();
-    if (currentStep < 6) {
-      setCurrentStep(currentStep + 1);
-    } else {
-      console.log('Submitting Form', formData);
-      navigate('/dashboard');
+    
+    if (step === 1 && (!form.age || !form.retirement_age)) {
+      setError('Please fill in your age and retirement age.');
+      return;
     }
+    if (step === 3 && !form.monthly_income) {
+      setError('Please enter your monthly income.');
+      return;
+    }
+    if (step === 6 && (!form.goal_type || !form.goal_amount)) {
+      setError('Please select a goal type and enter a target amount.');
+      return;
+    }
+    setError('');
+
+    if (step === 2 && currentRiskQ < 7) {
+      setCurrentRiskQ(q => q + 1);
+      return;
+    }
+    if (step < 6) { setStep(s => s + 1); return; }
+    // Submit
+    await handleSubmit();
   };
 
   const handleBack = () => {
-    if (currentStep > 1) {
-      setCurrentStep(currentStep - 1);
-    } else {
-      navigate('/');
+    if (step === 2 && currentRiskQ > 0) { setCurrentRiskQ(q => q - 1); return; }
+    if (step > 1) { setStep(s => s - 1); return; }
+    navigate('/');
+  };
+
+  const handleSubmit = async () => {
+    setSubmitting(true);
+    setError('');
+    try {
+      const payload = buildPayload();
+      const apiBase = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
+      const res = await fetch(`${apiBase}/api/analyze`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) {
+        const errData = await res.json();
+        let errMsg = `Server error ${res.status}`;
+        if (errData.detail) {
+          if (Array.isArray(errData.detail)) {
+             errMsg = 'Please check your inputs: ' + errData.detail.map(d => `${d.loc[d.loc.length-1]} - ${d.msg}`).join(', ');
+          } else {
+             errMsg = errData.detail;
+          }
+        }
+        throw new Error(errMsg);
+      }
+      const data = await res.json();
+      navigate('/dashboard', { state: { report: data } });
+    } catch (err) {
+      setError(err.message || 'Failed to connect to backend. Check Ollama is running.');
+      setSubmitting(false);
     }
   };
 
-  const steps = [
-    { id: 1, label: 'Profile', icon: 'person', desc: 'Basic Profile Information' },
-    { id: 2, label: 'Risk', icon: 'query_stats', desc: 'Risk Assessment' },
-    { id: 3, label: 'Affordability', icon: 'payments', desc: 'Investment Capacity' },
-    { id: 4, label: 'Retirement', icon: 'account_balance', desc: 'Retirement Goals' },
-    { id: 5, label: 'Insurance', icon: 'verified_user', desc: 'Insurance Coverage' },
-    { id: 6, label: 'Goal', icon: 'flag', desc: 'Specific Financial Goals' }
-  ];
+  const buildPayload = () => ({
+    section_a: {
+      q1: form.section_a.q1, q2: form.section_a.q2, q3: form.section_a.q3,
+      q4: form.section_a.q4, q5: form.section_a.q5, q6: form.section_a.q6,
+      q7: form.section_a.q7, q8: form.section_a.q8,
+    },
+    section_b: {
+      age: parseInt(form.age),
+      retirement_age: parseInt(form.retirement_age),
+      monthly_income: parseFloat(form.monthly_income),
+      income_type: form.income_type,
+      fixed_expenses: parseFloat(form.fixed_expenses) || 0,
+      discretionary_expenses: parseFloat(form.discretionary_expenses) || 0,
+      liquid_savings: parseFloat(form.liquid_savings) || 0,
+      dependents: parseInt(form.dependents) || 0,
+      loans: form.loans.map(l => ({
+        type: l.type,
+        outstanding: parseFloat(l.outstanding) || 0,
+        rate_pct: parseFloat(l.rate_pct) || 0,
+        emi: parseFloat(l.emi) || 0,
+        tenure_months: parseInt(l.tenure_months) || 0,
+      })),
+    },
+    section_c: {
+      has_epf: form.has_epf,
+      epf: { balance: parseFloat(form.epf.balance) || 0, monthly_employee: parseFloat(form.epf.monthly_employee) || 0, monthly_employer: parseFloat(form.epf.monthly_employer) || 0 },
+      has_ppf: form.has_ppf,
+      ppf: { balance: parseFloat(form.ppf.balance) || 0, monthly_contribution: parseFloat(form.ppf.monthly_contribution) || 0 },
+      has_nps: form.has_nps,
+      nps: { balance: parseFloat(form.nps.balance) || 0, monthly_contribution: parseFloat(form.nps.monthly_contribution) || 0, mode: form.nps.mode, equity_pct_if_active: parseFloat(form.nps.equity_pct_if_active) || 50 },
+      has_vpf: form.has_vpf,
+      vpf: form.has_vpf ? { balance: parseFloat(form.vpf.balance) || 0, monthly_contribution: parseFloat(form.vpf.monthly_contribution) || 0 } : null,
+      has_superannuation: form.has_superannuation,
+      superannuation: form.has_superannuation ? { balance: parseFloat(form.superannuation.balance) || 0 } : null,
+      other: form.other_retirement.balance ? { description: form.other_retirement.description, balance: parseFloat(form.other_retirement.balance) || 0 } : null,
+    },
+    section_d: {
+      goal_type: form.goal_type,
+      goal_amount: parseFloat(form.goal_amount) || 0,
+      amount_is_future_value: form.amount_is_future_value,
+      timeline_years: parseFloat(form.timeline_years) || 10,
+      existing_goal_savings: parseFloat(form.existing_goal_savings) || 0,
+      loan_financed_pct: parseFloat(form.loan_financed_pct) / 100 || 0,
+    },
+    section_f: {
+      has_life_insurance: form.has_life_insurance,
+      life_sum_assured: parseFloat(form.life_sum_assured) || 0,
+      has_health_insurance: form.has_health_insurance,
+      health_sum_insured: parseFloat(form.health_sum_insured) || 0,
+      covers_all_dependents: form.covers_all_dependents,
+    },
+    section_g: {
+      lumpsum_inflows: form.lumpsum_inflows.map(i => ({ amount: parseFloat(i.amount) || 0, expected_year: parseInt(i.expected_year) })).filter(i => i.amount > 0),
+    },
+    assumed_inflation_rate: 0.06,
+  });
 
-  const currentStepData = steps[currentStep - 1];
-  const progressPercent = Math.round((currentStep / steps.length) * 100);
+  // ── Render helpers ────────────────────────────────────────────────────────
+  const cardClass = "w-full max-w-2xl bg-surface/80 backdrop-blur-[40px] rounded-[24px] border border-outline-variant/50 p-6 md:p-10 shadow-2xl relative overflow-hidden";
+  const sectionTitle = (icon, text, sub) => (
+    <div className="mb-6 text-center">
+      <div className="w-12 h-12 rounded-full bg-primary/10 border border-primary/30 flex items-center justify-center mx-auto mb-3">
+        <span className="material-symbols-outlined text-primary">{icon}</span>
+      </div>
+      <h1 className="text-[22px] md:text-[26px] font-bold text-on-surface mb-1">{text}</h1>
+      <p className="text-[14px] text-on-surface-variant">{sub}</p>
+    </div>
+  );
+
+  const riskAnswered = RISK_QUESTIONS.every(q => form.section_a[q.id] > 0);
+  const currentRiskQuestion = RISK_QUESTIONS[currentRiskQ];
+  const currentRiskAnswer = form.section_a[currentRiskQuestion?.id];
+
+  const canProceedStep2 = step === 2 ? (currentRiskAnswer > 0) : true;
 
   return (
     <div className="bg-background text-on-surface min-h-screen flex overflow-hidden font-body-md relative antialiased">
-      {/* Atmospheric Background */}
-      <div className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[80vw] h-[80vh] bg-[radial-gradient(circle,rgba(118,214,213,0.05)_0%,rgba(7,19,39,0)_70%)] -z-10 pointer-events-none"></div>
-      <div className="fixed inset-0 bg-background -z-20"></div>
-      
-      {/* TopAppBar */}
-      <header className="bg-surface/60 backdrop-blur-md border-b border-outline-variant/30 shadow-primary/10 fixed top-0 w-full z-50 flex justify-between items-center px-container-margin py-4">
-        <div className="flex items-center gap-4 hidden md:flex w-64"></div>
-        <div className="font-headline-lg-mobile text-headline-lg-mobile font-bold text-primary md:font-headline-lg md:text-headline-lg cursor-pointer" onClick={() => navigate('/')}>
-          GoalWiser
-        </div>
-        <div className="flex items-center gap-stack-sm">
-          <button className="text-on-surface-variant hover:text-primary transition-colors scale-95 active:scale-90">
-            <span className="material-symbols-outlined">account_balance_wallet</span>
-          </button>
-          <button className="text-on-surface-variant hover:text-primary transition-colors scale-95 active:scale-90">
-            <span className="material-symbols-outlined">shield</span>
-          </button>
-          <button className="text-on-surface-variant hover:text-primary transition-colors scale-95 active:scale-90">
-            <span className="material-symbols-outlined">account_circle</span>
-          </button>
+      <div className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[80vw] h-[80vh] bg-[radial-gradient(circle,rgba(118,214,213,0.05)_0%,rgba(7,19,39,0)_70%)] -z-10 pointer-events-none" />
+      <div className="fixed inset-0 bg-background -z-20" />
+
+      {/* Header */}
+      <header className="bg-surface/60 backdrop-blur-md border-b border-outline-variant/30 fixed top-0 w-full z-50 flex justify-between items-center px-6 py-4">
+        <div className="hidden md:flex w-64" />
+        <div className="font-bold text-[20px] text-primary cursor-pointer" onClick={() => navigate('/')}>GoalWiser</div>
+        <div className="flex items-center gap-3">
+          <button className="text-on-surface-variant hover:text-primary transition-colors"><span className="material-symbols-outlined text-[20px]">account_circle</span></button>
         </div>
       </header>
 
-      {/* SideNavBar (Hidden on Mobile) */}
-      <nav className="hidden md:flex flex-col fixed left-0 h-full p-stack-md bg-surface/80 backdrop-blur-xl border-r border-outline-variant/20 shadow-2xl w-64 top-0 z-40 pt-24">
-        <div className="mb-stack-lg">
-          <div className="flex items-center gap-3 mb-4">
-            <div className="w-10 h-10 rounded-full bg-surface-variant border border-outline-variant overflow-hidden flex items-center justify-center">
-              <span className="material-symbols-outlined text-primary">psychology</span>
+      {/* Sidebar */}
+      <nav className="hidden md:flex flex-col fixed left-0 h-full bg-surface/80 backdrop-blur-xl border-r border-outline-variant/20 shadow-2xl w-64 top-0 z-40 pt-20 pb-6 px-4">
+        <div className="mb-6 px-2">
+          <div className="flex items-center gap-3 mb-3">
+            <div className="w-9 h-9 rounded-full bg-primary/10 border border-primary/30 flex items-center justify-center">
+              <span className="material-symbols-outlined text-primary text-[18px]">psychology</span>
             </div>
             <div>
-              <h2 className="font-headline-lg-mobile text-[18px] text-primary leading-tight">Questionnaire</h2>
-              <p className="font-label-md text-label-md text-on-surface-variant">{progressPercent}% Complete</p>
+              <p className="text-[14px] font-semibold text-primary">Questionnaire</p>
+              <p className="text-[11px] text-on-surface-variant">{progressPct}% Complete</p>
             </div>
           </div>
-          {/* Progress Bar */}
-          <div className="w-full h-1 bg-surface-variant rounded-full overflow-hidden mt-2">
-            <div className="h-full bg-primary shadow-[0_0_10px_#76d6d5]" style={{ width: `${progressPercent}%` }}></div>
+          <div className="w-full h-1 bg-surface-variant rounded-full overflow-hidden">
+            <div className="h-full bg-primary shadow-[0_0_8px_#76d6d5] transition-all duration-500" style={{ width: `${progressPct}%` }} />
           </div>
         </div>
-        <ul className="flex-1 space-y-2">
-          {steps.map(step => (
-            <li key={step.id}>
-              <button 
-                onClick={() => setCurrentStep(step.id)}
-                className={`w-full flex items-center gap-3 p-3 rounded-lg transition-all duration-300 ease-in-out ${currentStep === step.id ? 'text-primary font-bold border-r-4 border-primary bg-primary-container/10' : 'text-on-surface-variant hover:bg-surface-variant/50'}`}
+        <ul className="flex-1 space-y-1">
+          {STEPS.map(s => (
+            <li key={s.id}>
+              <button
+                onClick={() => setStep(s.id)}
+                className={`w-full flex items-center gap-3 p-3 rounded-lg transition-all duration-200 text-left ${step === s.id ? 'text-primary font-bold border-r-4 border-primary bg-primary/10' : step > s.id ? 'text-primary/60' : 'text-on-surface-variant hover:bg-surface-variant/50'}`}
               >
-                <span className="material-symbols-outlined" style={{ fontVariationSettings: currentStep === step.id ? "'FILL' 1" : "'FILL' 0" }}>{step.icon}</span>
-                <span className="font-label-md text-label-md uppercase tracking-wider">{step.label}</span>
+                <span className="material-symbols-outlined text-[20px]" style={{ fontVariationSettings: step === s.id ? "'FILL' 1" : "'FILL' 0" }}>{s.icon}</span>
+                <span className="text-[12px] uppercase tracking-wider">{s.label}</span>
+                {step > s.id && <span className="ml-auto material-symbols-outlined text-[16px] text-primary/60">check_circle</span>}
               </button>
             </li>
           ))}
         </ul>
-        <div className="mt-auto pt-stack-md border-t border-outline-variant/30">
-          <button className="w-full bg-transparent border border-outline text-primary py-3 px-4 rounded-lg hover:border-primary hover:bg-primary/5 transition-all font-label-md text-label-md uppercase flex items-center justify-center gap-2">
-            <span className="material-symbols-outlined text-sm">save</span> Save Progress
+        <div className="border-t border-outline-variant/30 pt-4">
+          <button className="w-full bg-transparent border border-outline text-primary py-2 px-4 rounded-lg hover:border-primary hover:bg-primary/5 transition-all text-[12px] uppercase tracking-wider flex items-center justify-center gap-2">
+            <span className="material-symbols-outlined text-[16px]">save</span> Save Progress
           </button>
         </div>
       </nav>
 
-      {/* Main Content Area */}
-      <main className="flex-1 flex flex-col pt-24 md:pl-64 overflow-y-auto px-gutter md:px-container-margin pb-20">
-        <div className="w-full max-w-4xl mx-auto flex flex-col items-center justify-center min-h-[calc(100vh-160px)] gap-stack-lg">
+      {/* Main */}
+      <main className="flex-1 flex flex-col pt-20 md:pl-64 overflow-y-auto px-4 md:px-6 pb-20">
+        <div className="w-full max-w-4xl mx-auto flex flex-col items-center justify-center min-h-[calc(100vh-140px)] py-8">
           
-          {/* Mobile Horizontal Progress Tracker */}
-          <div className="md:hidden w-full mb-stack-md">
-            <div className="flex justify-between items-center relative z-10 px-4">
-              <div className="absolute left-0 top-1/2 -translate-y-1/2 w-full h-px bg-outline-variant/50 -z-10"></div>
-              {steps.map(step => (
-                <div key={step.id} className="flex flex-col items-center gap-2">
-                  <div className={`w-8 h-8 rounded-full flex items-center justify-center border ${currentStep === step.id ? 'bg-primary-container text-on-primary-container shadow-[0_0_15px_rgba(118,214,213,0.4)] border-primary' : currentStep > step.id ? 'bg-primary/20 text-primary border-primary' : 'bg-surface-variant text-on-surface-variant border-outline-variant'}`}>
-                    <span className="material-symbols-outlined text-[16px]">{step.icon}</span>
-                  </div>
-                </div>
-              ))}
-            </div>
+          {/* Mobile step dots */}
+          <div className="md:hidden flex gap-2 mb-6">
+            {STEPS.map(s => (
+              <div key={s.id} className={`w-2 h-2 rounded-full transition-all ${step === s.id ? 'bg-primary w-6' : step > s.id ? 'bg-primary/40' : 'bg-surface-variant'}`} />
+            ))}
           </div>
 
-          {/* Glassmorphic Card Container */}
-          <div className="w-full max-w-2xl bg-surface/80 backdrop-blur-[40px] rounded-[24px] border border-outline-variant/50 p-6 md:p-12 shadow-2xl relative overflow-hidden group">
-            {/* Subtle internal glow */}
-            <div className="absolute top-0 left-1/2 -translate-x-1/2 w-3/4 h-32 bg-primary/10 blur-[50px] rounded-full pointer-events-none opacity-50"></div>
-            
-            <div className="relative z-10">
-              <div className="mb-stack-lg text-center">
-                <h1 className="font-headline-lg-mobile md:text-[32px] text-on-surface mb-2">{currentStepData.desc}</h1>
-                <p className="font-body-md text-on-surface-variant">Provide accurate details for the AI to calculate the best strategy.</p>
-              </div>
+          <form className="w-full flex flex-col items-center" onSubmit={handleNext}>
+            <div className={cardClass}>
+              <div className="absolute top-0 left-1/2 -translate-x-1/2 w-3/4 h-24 bg-primary/10 blur-[40px] rounded-full pointer-events-none opacity-40" />
+              <div className="relative z-10">
 
-              <form className="space-y-stack-md" onSubmit={handleNext}>
-                
-                {/* Step 1: Profile */}
-                {currentStep === 1 && (
+                {/* ── STEP 1: Profile ──────────────────────────────────── */}
+                {step === 1 && (
                   <>
-                    <div className="space-y-2">
-                      <label className="block font-label-md text-on-surface uppercase tracking-wider">Current Age</label>
-                      <div className="relative">
-                        <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
-                          <span className="material-symbols-outlined text-outline">calendar_today</span>
-                        </div>
-                        <input className="w-full bg-surface-container-high/50 backdrop-blur-sm border border-outline-variant rounded-xl py-4 pl-12 pr-4 text-on-surface font-mono-data focus:border-primary focus:ring-1 focus:ring-primary outline-none" id="currentAge" name="currentAge" type="number" placeholder="e.g., 34" value={formData.currentAge} onChange={handleChange} required />
+                    {sectionTitle('person', 'Basic Profile', 'Tell us about yourself — age, income source, and family situation.')}
+                    <div className="space-y-4">
+                      <div className="grid grid-cols-2 gap-4">
+                        <Input label="Your Age" name="age" value={form.age} onChange={handleChange} placeholder="e.g. 32" min="18" max="75" required hint="Used to calculate investment horizon." />
+                        <Input label="Target Retirement Age" name="retirement_age" value={form.retirement_age} onChange={handleChange} placeholder="e.g. 60" min="40" max="85" hint="Default: 60." />
+                      </div>
+                      <Input label="Number of Dependents" name="dependents" value={form.dependents} onChange={handleChange} placeholder="0" min="0" hint="People who rely on your income (spouse, children, parents)." />
+                    </div>
+                  </>
+                )}
+
+                {/* ── STEP 2: Risk (8 MCQ questions) ──────────────────── */}
+                {step === 2 && (
+                  <>
+                    {sectionTitle('query_stats', 'Risk Tolerance', `Question ${currentRiskQ + 1} of ${RISK_QUESTIONS.length} — answer honestly, not aspirationally.`)}
+                    <div className="mb-2">
+                      <div className="w-full h-1 bg-surface-variant rounded-full mb-6 overflow-hidden">
+                        <div className="h-full bg-primary/60 transition-all duration-300" style={{ width: `${((currentRiskQ + (currentRiskAnswer > 0 ? 1 : 0)) / RISK_QUESTIONS.length) * 100}%` }} />
+                      </div>
+                      <p className="text-[15px] text-on-surface font-medium leading-relaxed mb-5">
+                        {currentRiskQuestion.text}
+                      </p>
+                      <div className="space-y-2">
+                        {currentRiskQuestion.options.map(opt => (
+                          <button
+                            key={opt.score}
+                            type="button"
+                            onClick={() => setRiskAnswer(currentRiskQuestion.id, opt.score)}
+                            className={`w-full text-left p-4 rounded-xl border transition-all duration-200 ${currentRiskAnswer === opt.score ? 'border-primary bg-primary/10 text-primary' : 'border-outline-variant bg-surface-container-high/30 text-on-surface hover:border-primary/50 hover:bg-primary/5'}`}
+                          >
+                            <div className="flex items-start gap-3">
+                              <div className={`w-5 h-5 rounded-full border-2 flex-shrink-0 mt-0.5 flex items-center justify-center ${currentRiskAnswer === opt.score ? 'border-primary bg-primary' : 'border-outline-variant'}`}>
+                                {currentRiskAnswer === opt.score && <div className="w-2 h-2 rounded-full bg-[#002020]" />}
+                              </div>
+                              <span className="text-[13px] leading-relaxed">{opt.label}</span>
+                            </div>
+                          </button>
+                        ))}
                       </div>
                     </div>
-                    <div className="space-y-2">
-                      <label className="block font-label-md text-on-surface uppercase tracking-wider">Monthly Income</label>
-                      <div className="relative">
-                        <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
-                          <span className="material-symbols-outlined text-outline">attach_money</span>
+                  </>
+                )}
+
+                {/* ── STEP 3: Finances ─────────────────────────────────── */}
+                {step === 3 && (
+                  <>
+                    {sectionTitle('payments', 'Income & Expenses', 'Your real monthly cash flow — be as accurate as possible.')}
+                    <div className="space-y-4">
+                      <Input label="Monthly Take-Home Income" name="monthly_income" value={form.monthly_income} onChange={handleChange} placeholder="0" prefix="attach_money" suffix="₹" required hint="Net after taxes." />
+                      <div className="space-y-2">
+                        <label className="block text-[11px] text-on-surface uppercase tracking-wider">Income Type</label>
+                        <div className="flex gap-3">
+                          {['fixed', 'variable'].map(t => (
+                            <button key={t} type="button" onClick={() => set('income_type', t)}
+                              className={`flex-1 py-3 rounded-xl border text-[13px] capitalize transition-all ${form.income_type === t ? 'border-primary bg-primary/10 text-primary' : 'border-outline-variant text-on-surface-variant hover:border-primary/50'}`}>
+                              {t === 'fixed' ? '🏢 Fixed (Salaried)' : '📈 Variable (Freelance/Business)'}
+                            </button>
+                          ))}
                         </div>
-                        <input className="w-full bg-surface-container-high/50 backdrop-blur-sm border border-outline-variant rounded-xl py-4 pl-12 pr-16 text-on-surface font-mono-data focus:border-primary focus:ring-1 focus:ring-primary outline-none" id="monthlyIncome" name="monthlyIncome" type="number" placeholder="0.00" value={formData.monthlyIncome} onChange={handleChange} required />
-                        <div className="absolute inset-y-0 right-0 pr-4 flex items-center pointer-events-none"><span className="font-label-md text-outline">USD</span></div>
+                        {form.income_type === 'variable' && <p className="text-[12px] text-primary/80">A 20% buffer will be applied to your surplus for safety.</p>}
+                      </div>
+                      <div className="grid grid-cols-2 gap-4">
+                        <Input label="Fixed Monthly Expenses" name="fixed_expenses" value={form.fixed_expenses} onChange={handleChange} prefix="home" suffix="₹" placeholder="0" hint="Rent, EMIs, utilities." />
+                        <Input label="Discretionary Expenses" name="discretionary_expenses" value={form.discretionary_expenses} onChange={handleChange} prefix="shopping_cart" suffix="₹" placeholder="0" hint="Food, entertainment, etc." />
+                      </div>
+                      <Input label="Liquid Savings / Emergency Fund" name="liquid_savings" value={form.liquid_savings} onChange={handleChange} prefix="savings" suffix="₹" placeholder="0" hint="Cash in savings/FD easily accessible." />
+
+                      {/* Loans */}
+                      <div className="pt-2">
+                        <div className="flex items-center justify-between mb-3">
+                          <label className="text-[11px] text-on-surface uppercase tracking-wider">Active Loans</label>
+                          <button type="button" onClick={addLoan} className="flex items-center gap-1 text-[12px] text-primary hover:text-primary/80 transition-colors">
+                            <span className="material-symbols-outlined text-[16px]">add_circle</span> Add Loan
+                          </button>
+                        </div>
+                        {form.loans.length === 0 && (
+                          <div className="text-center py-4 text-[13px] text-on-surface-variant/60 border border-dashed border-outline-variant rounded-xl">
+                            No loans added. Click "Add Loan" if you have active EMIs.
+                          </div>
+                        )}
+                        {form.loans.map((loan, i) => (
+                          <div key={i} className="mb-3 p-4 bg-surface-container-high/30 rounded-xl border border-outline-variant/40">
+                            <div className="flex justify-between items-center mb-3">
+                              <span className="text-[13px] text-on-surface font-medium">Loan #{i + 1}</span>
+                              <button type="button" onClick={() => removeLoan(i)} className="text-[#ffb4ab] hover:text-[#ff8a80] text-[12px] flex items-center gap-1">
+                                <span className="material-symbols-outlined text-[16px]">delete</span>
+                              </button>
+                            </div>
+                            <div className="space-y-3">
+                              <div className="space-y-1">
+                                <label className="text-[11px] text-on-surface-variant uppercase tracking-wider">Loan Type</label>
+                                <select className="w-full bg-surface-container-high/50 border border-outline-variant rounded-xl py-2.5 px-3 text-[13px] text-on-surface outline-none focus:border-primary"
+                                  value={loan.type} onChange={e => updateLoan(i, 'type', e.target.value)}>
+                                  {LOAN_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
+                                </select>
+                              </div>
+                              <div className="grid grid-cols-2 gap-2">
+                                <div className="space-y-1">
+                                  <label className="text-[11px] text-on-surface-variant uppercase tracking-wider">Outstanding (₹)</label>
+                                  <input className="w-full bg-surface-container-high/50 border border-outline-variant rounded-xl py-2.5 px-3 text-[13px] text-on-surface outline-none focus:border-primary" type="number" placeholder="0" value={loan.outstanding} onChange={e => updateLoan(i, 'outstanding', e.target.value)} />
+                                </div>
+                                <div className="space-y-1">
+                                  <label className="text-[11px] text-on-surface-variant uppercase tracking-wider">Interest Rate (%)</label>
+                                  <input className="w-full bg-surface-container-high/50 border border-outline-variant rounded-xl py-2.5 px-3 text-[13px] text-on-surface outline-none focus:border-primary" type="number" step="0.1" placeholder="e.g. 8.5" value={loan.rate_pct} onChange={e => updateLoan(i, 'rate_pct', e.target.value)} />
+                                </div>
+                                <div className="space-y-1">
+                                  <label className="text-[11px] text-on-surface-variant uppercase tracking-wider">EMI / Month (₹)</label>
+                                  <input className="w-full bg-surface-container-high/50 border border-outline-variant rounded-xl py-2.5 px-3 text-[13px] text-on-surface outline-none focus:border-primary" type="number" placeholder="0" value={loan.emi} onChange={e => updateLoan(i, 'emi', e.target.value)} />
+                                </div>
+                                <div className="space-y-1">
+                                  <label className="text-[11px] text-on-surface-variant uppercase tracking-wider">Remaining (months)</label>
+                                  <input className="w-full bg-surface-container-high/50 border border-outline-variant rounded-xl py-2.5 px-3 text-[13px] text-on-surface outline-none focus:border-primary" type="number" placeholder="0" value={loan.tenure_months} onChange={e => updateLoan(i, 'tenure_months', e.target.value)} />
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        ))}
                       </div>
                     </div>
                   </>
                 )}
 
-                {/* Step 2: Risk */}
-                {currentStep === 2 && (
+                {/* ── STEP 4: Retirement Assets ─────────────────────────── */}
+                {step === 4 && (
                   <>
-                    <div className="space-y-2">
-                      <label className="block font-label-md text-on-surface uppercase tracking-wider">Risk Tolerance</label>
-                      <select className="w-full bg-surface-container-high/50 backdrop-blur-sm border border-outline-variant rounded-xl py-4 px-4 text-on-surface font-mono-data focus:border-primary focus:ring-1 focus:ring-primary outline-none" name="riskTolerance" value={formData.riskTolerance} onChange={handleChange}>
-                        <option value="low">Low (Conservative)</option>
-                        <option value="medium">Medium (Balanced)</option>
-                        <option value="high">High (Aggressive)</option>
-                      </select>
-                    </div>
-                    <div className="space-y-2">
-                      <label className="block font-label-md text-on-surface uppercase tracking-wider">Max Acceptable Loss (%)</label>
-                      <input className="w-full bg-surface-container-high/50 backdrop-blur-sm border border-outline-variant rounded-xl py-4 px-4 text-on-surface font-mono-data focus:border-primary focus:ring-1 focus:ring-primary outline-none" name="maxLoss" type="number" placeholder="e.g., 15" value={formData.maxLoss} onChange={handleChange} />
+                    {sectionTitle('account_balance', 'Retirement & Long-Term Assets', 'Existing EPF, PPF, NPS, and other retirement savings. Enter 0 if not applicable.')}
+                    <div className="space-y-4">
+                      {/* EPF */}
+                      <Toggle label="Employees' Provident Fund (EPF)" checked={form.has_epf} onChange={() => set('has_epf', !form.has_epf)} hint="Salaried employees with EPF deductions." />
+                      {form.has_epf && (
+                        <div className="ml-4 p-4 bg-surface-container-high/20 rounded-xl border border-primary/20 space-y-3">
+                          <Input label="Current EPF Balance" name="balance" value={form.epf.balance} onChange={e => setNested('epf', 'balance', e.target.value)} suffix="₹" placeholder="0" />
+                          <div className="grid grid-cols-2 gap-3">
+                            <Input label="Your Monthly Contribution" name="monthly_employee" value={form.epf.monthly_employee} onChange={e => setNested('epf', 'monthly_employee', e.target.value)} suffix="₹" placeholder="0" />
+                            <Input label="Employer's Monthly Contribution" name="monthly_employer" value={form.epf.monthly_employer} onChange={e => setNested('epf', 'monthly_employer', e.target.value)} suffix="₹" placeholder="0" />
+                          </div>
+                        </div>
+                      )}
+                      {/* PPF */}
+                      <Toggle label="Public Provident Fund (PPF)" checked={form.has_ppf} onChange={() => set('has_ppf', !form.has_ppf)} />
+                      {form.has_ppf && (
+                        <div className="ml-4 p-4 bg-surface-container-high/20 rounded-xl border border-primary/20 space-y-3">
+                          <div className="grid grid-cols-2 gap-3">
+                            <Input label="PPF Balance" name="balance" value={form.ppf.balance} onChange={e => setNested('ppf', 'balance', e.target.value)} suffix="₹" placeholder="0" />
+                            <Input label="Monthly Contribution" name="monthly_contribution" value={form.ppf.monthly_contribution} onChange={e => setNested('ppf', 'monthly_contribution', e.target.value)} suffix="₹" placeholder="0" hint="Max ₹12,500/month (₹1.5L/yr)." />
+                          </div>
+                        </div>
+                      )}
+                      {/* NPS */}
+                      <Toggle label="National Pension Scheme (NPS)" checked={form.has_nps} onChange={() => set('has_nps', !form.has_nps)} />
+                      {form.has_nps && (
+                        <div className="ml-4 p-4 bg-surface-container-high/20 rounded-xl border border-primary/20 space-y-3">
+                          <div className="grid grid-cols-2 gap-3">
+                            <Input label="NPS Balance" name="balance" value={form.nps.balance} onChange={e => setNested('nps', 'balance', e.target.value)} suffix="₹" placeholder="0" />
+                            <Input label="Monthly Contribution" name="monthly_contribution" value={form.nps.monthly_contribution} onChange={e => setNested('nps', 'monthly_contribution', e.target.value)} suffix="₹" placeholder="0" />
+                          </div>
+                          <div className="space-y-2">
+                            <label className="text-[11px] text-on-surface uppercase tracking-wider">Allocation Type</label>
+                            <div className="flex gap-3">
+                              {['auto', 'active'].map(m => (
+                                <button key={m} type="button" onClick={() => setNested('nps', 'mode', m)}
+                                  className={`flex-1 py-2 rounded-lg border text-[13px] capitalize transition-all ${form.nps.mode === m ? 'border-primary bg-primary/10 text-primary' : 'border-outline-variant text-on-surface-variant'}`}>
+                                  {m === 'auto' ? '🤖 Auto Choice' : '✋ Active Choice'}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                          {form.nps.mode === 'active' && (
+                            <Input label="Equity % (Active Choice)" name="equity_pct_if_active" value={form.nps.equity_pct_if_active} onChange={e => setNested('nps', 'equity_pct_if_active', e.target.value)} suffix="%" placeholder="50" min="0" max="75" hint="Max 75% equity under Active Choice." />
+                          )}
+                        </div>
+                      )}
+                      {/* VPF */}
+                      <Toggle label="Voluntary Provident Fund (VPF)" checked={form.has_vpf} onChange={() => set('has_vpf', !form.has_vpf)} hint="Additional EPF contributions beyond mandatory." />
+                      {form.has_vpf && (
+                        <div className="ml-4 p-4 bg-surface-container-high/20 rounded-xl border border-primary/20 space-y-3">
+                          <div className="grid grid-cols-2 gap-3">
+                            <Input label="VPF Balance" name="balance" value={form.vpf.balance} onChange={e => setNested('vpf', 'balance', e.target.value)} suffix="₹" placeholder="0" />
+                            <Input label="Monthly Contribution" name="monthly_contribution" value={form.vpf.monthly_contribution} onChange={e => setNested('vpf', 'monthly_contribution', e.target.value)} suffix="₹" placeholder="0" />
+                          </div>
+                        </div>
+                      )}
+                      {/* Superannuation */}
+                      <Toggle label="Superannuation Fund" checked={form.has_superannuation} onChange={() => set('has_superannuation', !form.has_superannuation)} hint="Employer-provided superannuation benefit." />
+                      {form.has_superannuation && (
+                        <div className="ml-4 p-4 bg-surface-container-high/20 rounded-xl border border-primary/20">
+                          <Input label="Superannuation Balance" name="balance" value={form.superannuation.balance} onChange={e => setNested('superannuation', 'balance', e.target.value)} suffix="₹" placeholder="0" />
+                        </div>
+                      )}
                     </div>
                   </>
                 )}
 
-                {/* Step 3: Affordability */}
-                {currentStep === 3 && (
+                {/* ── STEP 5: Insurance ──────────────────────────────────── */}
+                {step === 5 && (
                   <>
-                    <div className="space-y-2">
-                      <label className="block font-label-md text-on-surface uppercase tracking-wider">Monthly SIP Amount</label>
-                      <input className="w-full bg-surface-container-high/50 backdrop-blur-sm border border-outline-variant rounded-xl py-4 px-4 text-on-surface font-mono-data focus:border-primary focus:ring-1 focus:ring-primary outline-none" name="monthlySip" type="number" placeholder="0.00" value={formData.monthlySip} onChange={handleChange} />
-                    </div>
-                    <div className="space-y-2">
-                      <label className="block font-label-md text-on-surface uppercase tracking-wider">Lumpsum Investment</label>
-                      <input className="w-full bg-surface-container-high/50 backdrop-blur-sm border border-outline-variant rounded-xl py-4 px-4 text-on-surface font-mono-data focus:border-primary focus:ring-1 focus:ring-primary outline-none" name="lumpsum" type="number" placeholder="0.00" value={formData.lumpsum} onChange={handleChange} />
+                    {sectionTitle('verified_user', 'Insurance Adequacy', 'Your financial safety net is checked before investment planning begins.')}
+                    <div className="space-y-4">
+                      <Toggle label="I have Life Insurance" checked={form.has_life_insurance} onChange={() => set('has_life_insurance', !form.has_life_insurance)} hint="Term plan, whole life, or ULIP." />
+                      {form.has_life_insurance && (
+                        <div className="ml-4 p-4 bg-surface-container-high/20 rounded-xl border border-primary/20">
+                          <Input label="Total Sum Assured (across all policies)" name="life_sum_assured" value={form.life_sum_assured} onChange={handleChange} suffix="₹" placeholder="0" hint="Add up all life policy cover amounts." />
+                        </div>
+                      )}
+
+                      <Toggle label="I have Health Insurance" checked={form.has_health_insurance} onChange={() => set('has_health_insurance', !form.has_health_insurance)} hint="Individual or family floater policy." />
+                      {form.has_health_insurance && (
+                        <div className="ml-4 p-4 bg-surface-container-high/20 rounded-xl border border-primary/20 space-y-3">
+                          <Input label="Total Sum Insured" name="health_sum_insured" value={form.health_sum_insured} onChange={handleChange} suffix="₹" placeholder="0" />
+                          <Toggle label="Policy covers all dependents" checked={form.covers_all_dependents} onChange={() => set('covers_all_dependents', !form.covers_all_dependents)} hint="Includes spouse, children, parents if applicable." />
+                        </div>
+                      )}
+
+                      <div className="mt-4 p-4 bg-primary/5 border border-primary/20 rounded-xl">
+                        <p className="text-[12px] text-primary/80 leading-relaxed">
+                          <span className="font-bold">Why this matters:</span> The AI checks if your coverage meets Indian practice benchmarks (10–15× annual income for life, ₹5 lakh/person for health). Gaps are flagged as a prerequisite — adequate insurance is your safety net before long-term investing.
+                        </p>
+                      </div>
                     </div>
                   </>
                 )}
 
-                {/* Step 4: Retirement */}
-                {currentStep === 4 && (
+                {/* ── STEP 6: Goal ───────────────────────────────────────── */}
+                {step === 6 && (
                   <>
-                    <div className="space-y-2">
-                      <label className="block font-label-md text-on-surface uppercase tracking-wider">Target Retirement Age</label>
-                      <input className="w-full bg-surface-container-high/50 backdrop-blur-sm border border-outline-variant rounded-xl py-4 px-4 text-on-surface font-mono-data focus:border-primary focus:ring-1 focus:ring-primary outline-none" name="retirementAge" type="number" placeholder="e.g., 60" value={formData.retirementAge} onChange={handleChange} />
-                    </div>
-                    <div className="space-y-2">
-                      <label className="block font-label-md text-on-surface uppercase tracking-wider">Current Retirement Corpus</label>
-                      <input className="w-full bg-surface-container-high/50 backdrop-blur-sm border border-outline-variant rounded-xl py-4 px-4 text-on-surface font-mono-data focus:border-primary focus:ring-1 focus:ring-primary outline-none" name="retirementCorpus" type="number" placeholder="0.00" value={formData.retirementCorpus} onChange={handleChange} />
+                    {sectionTitle('flag', 'Your Financial Goal', 'What are you saving for? Be specific — the AI will plan around your exact target.')}
+                    <div className="space-y-4">
+                      {/* Goal Type Grid */}
+                      <div className="space-y-2">
+                        <label className="text-[11px] text-on-surface uppercase tracking-wider">What are you saving for?</label>
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                          {GOAL_TYPES.map(g => (
+                            <button key={g.value} type="button" onClick={() => set('goal_type', g.value)}
+                              className={`flex flex-col items-center gap-1.5 p-3 rounded-xl border text-center transition-all ${form.goal_type === g.value ? 'border-primary bg-primary/10 text-primary' : 'border-outline-variant text-on-surface-variant hover:border-primary/50 hover:bg-primary/5'}`}>
+                              <span className="material-symbols-outlined text-[22px]">{g.icon}</span>
+                              <span className="text-[11px] font-medium leading-tight">{g.label}</span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-4">
+                        <div className="col-span-2">
+                          <Input label="Target Amount" name="goal_amount" value={form.goal_amount} onChange={handleChange} prefix="currency_rupee" suffix="₹" placeholder="e.g. 5000000" required hint="Enter the amount you need." />
+                        </div>
+                        <div className="col-span-2">
+                          <Toggle
+                            label="This amount is already in future terms"
+                            checked={form.amount_is_future_value}
+                            onChange={() => set('amount_is_future_value', !form.amount_is_future_value)}
+                            hint="Toggle ON if your amount accounts for inflation already. Leave OFF to let the AI apply 6% inflation."
+                          />
+                        </div>
+                        <Input label="Target Timeline (years)" name="timeline_years" value={form.timeline_years} onChange={handleChange} placeholder="e.g. 10" min="1" hint="Years from now to achieve this goal." />
+                        <Input label="Existing Goal Savings" name="existing_goal_savings" value={form.existing_goal_savings} onChange={handleChange} suffix="₹" placeholder="0" hint="Already saved specifically for this goal." />
+                      </div>
+
+                      {/* Loan financing */}
+                      <div className="space-y-2">
+                        <label className="text-[11px] text-on-surface uppercase tracking-wider">Loan Financing %</label>
+                        <input type="range" min="0" max="80" step="5" value={form.loan_financed_pct}
+                          onChange={e => set('loan_financed_pct', e.target.value)}
+                          className="w-full accent-primary" />
+                        <div className="flex justify-between text-[12px] text-on-surface-variant">
+                          <span>0% — No loan</span>
+                          <span className="text-primary font-bold">{form.loan_financed_pct}% via loan</span>
+                          <span>80% — Mostly financed</span>
+                        </div>
+                      </div>
+
+                      {/* Lumpsum inflows */}
+                      <div className="pt-2">
+                        <div className="flex items-center justify-between mb-3">
+                          <label className="text-[11px] text-on-surface uppercase tracking-wider">Expected Future Lumpsum Inflows</label>
+                          <button type="button" onClick={addInflow} className="flex items-center gap-1 text-[12px] text-primary hover:text-primary/80">
+                            <span className="material-symbols-outlined text-[16px]">add_circle</span> Add Inflow
+                          </button>
+                        </div>
+                        <p className="text-[12px] text-on-surface-variant/70 mb-3">e.g., property sale, inheritance, maturing policy (optional)</p>
+                        {form.lumpsum_inflows.map((inflow, i) => (
+                          <div key={i} className="mb-2 p-3 bg-surface-container-high/20 rounded-xl border border-outline-variant/40 flex gap-3 items-start">
+                            <div className="flex-1 grid grid-cols-2 gap-2">
+                              <div className="space-y-1">
+                                <label className="text-[10px] text-on-surface-variant uppercase">Amount (₹)</label>
+                                <input className="w-full bg-surface-container-high/50 border border-outline-variant rounded-lg py-2 px-3 text-[13px] text-on-surface outline-none focus:border-primary" type="number" placeholder="0" value={inflow.amount} onChange={e => updateInflow(i, 'amount', e.target.value)} />
+                              </div>
+                              <div className="space-y-1">
+                                <label className="text-[10px] text-on-surface-variant uppercase">Expected Year</label>
+                                <input className="w-full bg-surface-container-high/50 border border-outline-variant rounded-lg py-2 px-3 text-[13px] text-on-surface outline-none focus:border-primary" type="number" placeholder={new Date().getFullYear() + 5} value={inflow.expected_year} onChange={e => updateInflow(i, 'expected_year', e.target.value)} />
+                              </div>
+                            </div>
+                            <button type="button" onClick={() => removeInflow(i)} className="mt-6 text-[#ffb4ab] hover:text-[#ff8a80]">
+                              <span className="material-symbols-outlined text-[18px]">delete</span>
+                            </button>
+                          </div>
+                        ))}
+                      </div>
                     </div>
                   </>
                 )}
 
-                {/* Step 5: Insurance */}
-                {currentStep === 5 && (
-                  <>
-                    <div className="space-y-2">
-                      <label className="block font-label-md text-on-surface uppercase tracking-wider">Health Insurance Cover</label>
-                      <input className="w-full bg-surface-container-high/50 backdrop-blur-sm border border-outline-variant rounded-xl py-4 px-4 text-on-surface font-mono-data focus:border-primary focus:ring-1 focus:ring-primary outline-none" name="healthInsurance" type="number" placeholder="0.00" value={formData.healthInsurance} onChange={handleChange} />
-                    </div>
-                    <div className="space-y-2">
-                      <label className="block font-label-md text-on-surface uppercase tracking-wider">Life Insurance Cover</label>
-                      <input className="w-full bg-surface-container-high/50 backdrop-blur-sm border border-outline-variant rounded-xl py-4 px-4 text-on-surface font-mono-data focus:border-primary focus:ring-1 focus:ring-primary outline-none" name="lifeInsurance" type="number" placeholder="0.00" value={formData.lifeInsurance} onChange={handleChange} />
-                    </div>
-                  </>
-                )}
-
-                {/* Step 6: Goal */}
-                {currentStep === 6 && (
-                  <>
-                    <div className="space-y-2">
-                      <label className="block font-label-md text-on-surface uppercase tracking-wider">Specific Goal Amount</label>
-                      <input className="w-full bg-surface-container-high/50 backdrop-blur-sm border border-outline-variant rounded-xl py-4 px-4 text-on-surface font-mono-data focus:border-primary focus:ring-1 focus:ring-primary outline-none" name="goalAmount" type="number" placeholder="0.00" value={formData.goalAmount} onChange={handleChange} />
-                    </div>
-                    <div className="space-y-2">
-                      <label className="block font-label-md text-on-surface uppercase tracking-wider">Years to Goal</label>
-                      <input className="w-full bg-surface-container-high/50 backdrop-blur-sm border border-outline-variant rounded-xl py-4 px-4 text-on-surface font-mono-data focus:border-primary focus:ring-1 focus:ring-primary outline-none" name="goalYears" type="number" placeholder="e.g., 5" value={formData.goalYears} onChange={handleChange} />
-                    </div>
-                  </>
+                {/* Error message */}
+                {error && (
+                  <div className="mt-4 p-3 bg-[#93000a]/20 border border-[#ffb4ab]/30 rounded-xl text-[13px] text-[#ffb4ab]">
+                    <span className="material-symbols-outlined text-[16px] mr-2">error</span>
+                    {error}
+                  </div>
                 )}
 
                 {/* Divider */}
-                <div className="h-px w-full bg-gradient-to-r from-transparent via-outline-variant to-transparent my-stack-md"></div>
-                
-                {/* Footer Actions */}
-                <div className="flex flex-col-reverse sm:flex-row justify-between items-center gap-4 pt-4">
-                  <button onClick={handleBack} className="w-full sm:w-auto px-8 py-3 rounded-lg border border-outline text-on-surface-variant font-label-md uppercase tracking-wider hover:border-primary hover:text-primary transition-all duration-300 flex items-center justify-center gap-2" type="button">
+                <div className="h-px w-full bg-gradient-to-r from-transparent via-outline-variant to-transparent my-6" />
+
+                {/* Navigation buttons */}
+                <div className="flex flex-col-reverse sm:flex-row justify-between items-center gap-3">
+                  <button type="button" onClick={handleBack}
+                    className="w-full sm:w-auto px-6 py-3 rounded-xl border border-outline text-on-surface-variant text-[12px] uppercase tracking-wider hover:border-primary hover:text-primary transition-all flex items-center justify-center gap-2">
                     <span className="material-symbols-outlined text-[18px]">arrow_back</span> Back
                   </button>
-                  <button className="w-full sm:w-auto px-8 py-3 rounded-lg bg-gradient-to-r from-[#76d6d5] to-[#008080] text-[#002020] font-label-md font-bold uppercase tracking-wider shadow-[0_0_15px_rgba(118,214,213,0.2)] hover:shadow-[0_0_25px_rgba(118,214,213,0.5)] transition-all duration-300 flex items-center justify-center gap-2" type="submit">
-                    {currentStep < 6 ? 'Continue' : 'Analyze Portfolio'}
-                    <span className="material-symbols-outlined text-[18px]">
-                      {currentStep < 6 ? 'arrow_forward' : 'analytics'}
-                    </span>
+                  <button type="submit"
+                    disabled={submitting || !canProceedStep2}
+                    className="w-full sm:w-auto px-8 py-3 rounded-xl bg-gradient-to-r from-[#76d6d5] to-[#008080] text-[#002020] text-[12px] font-bold uppercase tracking-wider shadow-[0_0_15px_rgba(118,214,213,0.2)] hover:shadow-[0_0_25px_rgba(118,214,213,0.5)] transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed">
+                    {submitting ? (
+                      <>
+                        <div className="w-4 h-4 border-2 border-[#002020] border-t-transparent rounded-full animate-spin" />
+                        Analysing with AI...
+                      </>
+                    ) : (
+                      <>
+                        {step === 6 ? 'Analyse My Portfolio' : step === 2 && currentRiskQ < 7 ? 'Next Question' : 'Continue'}
+                        <span className="material-symbols-outlined text-[18px]">{step === 6 ? 'analytics' : 'arrow_forward'}</span>
+                      </>
+                    )}
                   </button>
                 </div>
-              </form>
+              </div>
             </div>
-          </div>
+          </form>
         </div>
       </main>
     </div>
   );
-};
-
-export default Questionnaire;
+}
