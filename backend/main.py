@@ -1,4 +1,5 @@
 import os
+import json
 from pathlib import Path
 
 # Load .env from the Goalwiser project root before anything else
@@ -9,7 +10,9 @@ try:
 except ImportError:
     pass
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from typing import List, Optional, Dict, Any
@@ -33,11 +36,20 @@ CORS_ORIGINS: list[str] = [o.strip() for o in _raw_origins.split(",") if o.strip
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=CORS_ORIGINS if APP_ENV == "production" else ["*"],
+    allow_origins=["*"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request: Request, exc: RequestValidationError):
+    body = await request.body()
+    print(f"--- 422 Validation Error ---")
+    print(f"Payload: {body.decode('utf-8', errors='ignore')}")
+    print(f"Errors: {exc.errors()}")
+    print(f"----------------------------")
+    return JSONResponse(status_code=422, content={"detail": exc.errors()})
 
 
 # ── Pydantic Models ───────────────────────────────────────────────────────────
@@ -123,13 +135,16 @@ class SectionC(BaseModel):
 
 
 # Section D — Goal Details
-class SectionD(BaseModel):
-    goal_type: str = Field(..., description="retirement|house|education|marriage|car|vacation|emergency|general")
+class GoalDetail(BaseModel):
+    goal_type: str = Field(..., description="User-defined goal name or predefined type")
     goal_amount: float = Field(..., gt=0)
     amount_is_future_value: bool = Field(False, description="True if amount is in future nominal terms")
     timeline_years: float = Field(..., gt=0)
     existing_goal_savings: float = Field(0.0, ge=0)
     loan_financed_pct: float = Field(0.0, ge=0, le=1.0, description="Fraction to be financed by loan (0.0–1.0)")
+
+class SectionD(BaseModel):
+    goals: List[GoalDetail] = Field(..., min_length=1)
 
 
 # Section F — Insurance
@@ -276,7 +291,7 @@ async def analyze(payload: AnalyzeRequest):
     Sequential tier (Goal, Allocation, Instruments, Explanation) follows.
     Returns the final report + structured data for the dashboard.
     """
-    from backend.pipeline import run_pipeline
+    from backend.pipeline import run_pipeline, stream_pipeline
     import datetime
 
     current_year = datetime.date.today().year
@@ -301,41 +316,44 @@ async def analyze(payload: AnalyzeRequest):
         # Convenience keys extracted for agents
         "user_age": payload.section_b.age,
         "retirement_age": payload.section_b.retirement_age,
-        "goal_type": payload.section_d.goal_type,
-        "goal_timeline_years": payload.section_d.timeline_years,
     }
 
-    try:
-        final_state = await run_pipeline(input_state)
-    except Exception as e:
-        raise HTTPException(
-            status_code=500,
-            detail=f"Pipeline error: {str(e)}. Check Ollama is running with model 'qwen3.5:4b'."
-        )
+    async def event_generator():
+        try:
+            async for event in stream_pipeline(input_state):
+                if event["node"] == "final":
+                    final_state = event["final_state"]
+                    # Build final response model to ensure schema validation
+                    response_data = AnalyzeResponse(
+                        final_report=final_state.get("final_report", "Report generation failed."),
+                        feasible=final_state.get("feasible", True),
+                        risk_profile=final_state.get("risk_profile", "Moderate"),
+                        risk_score=final_state.get("risk_score", 0.0),
+                        goal_contribution_monthly=final_state.get("goal_contribution_monthly", 0.0),
+                        inflated_target=final_state.get("inflated_target", 0.0),
+                        required_nominal_return=final_state.get("required_nominal_return", 0.0),
+                        equity_pct=final_state.get("equity_pct", 60.0),
+                        debt_pct=final_state.get("debt_pct", 30.0),
+                        gold_pct=final_state.get("gold_pct", 6.0),
+                        reit_pct=final_state.get("reit_pct", 4.0),
+                        equity_instruments=final_state.get("equity_instruments", []),
+                        debt_instruments=final_state.get("debt_instruments", []),
+                        gold_instruments=final_state.get("gold_instruments", []),
+                        reit_instruments=final_state.get("reit_instruments", []),
+                        life_cover_adequate=final_state.get("life_cover_adequate", True),
+                        health_cover_adequate=final_state.get("health_cover_adequate", True),
+                        coverage_gap_notes=final_state.get("coverage_gap_notes"),
+                        alternatives=final_state.get("alternatives", []),
+                        emergency_fund_status=final_state.get("emergency_fund_status", "adequate"),
+                        retirement_cushion_strength=final_state.get("retirement_cushion_strength", "moderate"),
+                    ).model_dump()
+                    yield f"data: {json.dumps({'type': 'complete', 'report': response_data})}\n\n"
+                else:
+                    yield f"data: {json.dumps({'type': 'progress', 'node': event['node']})}\n\n"
+        except Exception as e:
+            yield f"data: {json.dumps({'type': 'error', 'detail': str(e)})}\n\n"
 
-    return AnalyzeResponse(
-        final_report=final_state.get("final_report", "Report generation failed."),
-        feasible=final_state.get("feasible", True),
-        risk_profile=final_state.get("risk_profile", "Moderate"),
-        risk_score=final_state.get("risk_score", 0.0),
-        goal_contribution_monthly=final_state.get("goal_contribution_monthly", 0.0),
-        inflated_target=final_state.get("inflated_target", 0.0),
-        required_nominal_return=final_state.get("required_nominal_return", 0.0),
-        equity_pct=final_state.get("equity_pct", 60.0),
-        debt_pct=final_state.get("debt_pct", 30.0),
-        gold_pct=final_state.get("gold_pct", 6.0),
-        reit_pct=final_state.get("reit_pct", 4.0),
-        equity_instruments=final_state.get("equity_instruments", []),
-        debt_instruments=final_state.get("debt_instruments", []),
-        gold_instruments=final_state.get("gold_instruments", []),
-        reit_instruments=final_state.get("reit_instruments", []),
-        life_cover_adequate=final_state.get("life_cover_adequate", True),
-        health_cover_adequate=final_state.get("health_cover_adequate", True),
-        coverage_gap_notes=final_state.get("coverage_gap_notes"),
-        alternatives=final_state.get("alternatives", []),
-        emergency_fund_status=final_state.get("emergency_fund_status", "adequate"),
-        retirement_cushion_strength=final_state.get("retirement_cushion_strength", "moderate"),
-    )
+    return StreamingResponse(event_generator(), media_type="text/event-stream")
 
 
 @app.get("/api/chat", response_model=List[ChatMessage], tags=["chat"])

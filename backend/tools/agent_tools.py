@@ -256,48 +256,67 @@ def check_insurance_adequacy(
     }
 
 
-# ─── 5. Goal Planning — Step 1: Inflate Target ────────────────────────────────
+# ─── 5. Goal Planning — Step 1: Inflate Targets ───────────────────────────────
 
 @tool
-def inflate_target(
-    goal_amount: float,
-    amount_is_future_value: bool,
-    timeline_years: float,
+def inflate_targets(
+    goals: list,
     inflation_rate: float,
-    existing_goal_savings: float,
     lumpsum_inflows: list,
-    loan_financed_pct: float,
-    goal_year: int,
 ) -> dict:
     """
-    Computes inflation-adjusted target and net amount still needed.
-    lumpsum_inflows: list of {amount, expected_year} — only those <= goal_year apply.
+    Computes inflation-adjusted targets and net amounts for a list of goals.
+    lumpsum_inflows: list of {amount, expected_year}
     """
-    if amount_is_future_value:
-        inflated_target = goal_amount
-    else:
-        inflated_target = goal_amount * ((1 + inflation_rate) ** timeline_years)
-
     import datetime
     current_year = datetime.date.today().year
 
+    total_inflated_target = 0.0
+    total_net_amount_needed = 0.0
+    sum_timeline_weight = 0.0
+    goal_results = []
+
+    for goal in goals:
+        g_amount = goal.get("goal_amount", 0)
+        is_fv = goal.get("amount_is_future_value", False)
+        t_years = goal.get("timeline_years", 10)
+        savings = goal.get("existing_goal_savings", 0)
+        loan_pct = goal.get("loan_financed_pct", 0)
+        
+        goal_year = current_year + int(t_years)
+        
+        if is_fv:
+            inflated_target = g_amount
+        else:
+            inflated_target = g_amount * ((1 + inflation_rate) ** t_years)
+            
+        loan_offset = g_amount * loan_pct
+        net_needed = max(0.0, inflated_target - savings - loan_offset)
+        
+        total_inflated_target += inflated_target
+        total_net_amount_needed += net_needed
+        sum_timeline_weight += (net_needed * t_years)
+        
+        goal_results.append({
+            "inflated_target": round(inflated_target, 2),
+            "net_amount_needed": round(net_needed, 2),
+            "goal_year": goal_year
+        })
+        
     applicable_lumpsum_total = sum(
-        float(inflow.get("amount", 0))
-        for inflow in lumpsum_inflows
-        if int(inflow.get("expected_year", 9999)) <= goal_year
+        float(inflow.get("amount", 0)) for inflow in lumpsum_inflows
     )
-
-    loan_offset = goal_amount * loan_financed_pct
-
-    net_amount_needed = max(
-        0.0,
-        inflated_target - existing_goal_savings - applicable_lumpsum_total - loan_offset
-    )
+    
+    total_net_amount_needed = max(0.0, total_net_amount_needed - applicable_lumpsum_total)
+    
+    weighted_timeline_years = (sum_timeline_weight / total_net_amount_needed) if total_net_amount_needed > 0 else 10.0
 
     return {
-        "inflated_target": round(inflated_target, 2),
+        "total_inflated_target": round(total_inflated_target, 2),
+        "total_net_amount_needed": round(total_net_amount_needed, 2),
+        "weighted_timeline_years": round(weighted_timeline_years, 1),
         "applicable_lumpsum_total": round(applicable_lumpsum_total, 2),
-        "net_amount_needed": round(net_amount_needed, 2),
+        "individual_goals": goal_results,
     }
 
 

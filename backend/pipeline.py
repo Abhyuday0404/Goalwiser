@@ -35,7 +35,7 @@ from backend.tools.agent_tools import (
     calculate_surplus,
     aggregate_retirement_assets,
     check_insurance_adequacy,
-    inflate_target,
+    inflate_targets,
     solve_required_return,
     compute_asset_allocation,
 )
@@ -200,532 +200,340 @@ async def _call_agent_with_tools(
     raise RuntimeError("Agent failed after all retries")
 
 
-# ─── Agent Nodes ──────────────────────────────────────────────────────────────
+# ─── Agent Nodes (Fast Hybrid Execution) ──────────────────────────────────────
 
 async def risk_node(state: PlanState) -> PlanState:
-    """Risk Profiling Agent node."""
-    llm = get_llm()
+    """Risk Profiling Node — evaluates risk questionnaire answers deterministically."""
     sa = state["section_a"]
-    user_msg = (
-        f"Score these 8 risk questionnaire answers:\n"
-        f"Q1={sa['q1']}, Q2={sa['q2']}, Q3={sa['q3']}, Q4={sa['q4']}, "
-        f"Q5={sa['q5']}, Q6={sa['q6']}, Q7={sa['q7']}, Q8={sa['q8']}\n\n"
-        f"Call the score_risk_questionnaire tool, then return your JSON output."
-    )
-    try:
-        raw = await _call_agent_with_tools(
-            RiskProfilingAgent.SYSTEM_PROMPT, user_msg,
-            [score_risk_questionnaire], llm
-        )
-        data = _extract_json(raw)
-        return {
-            "risk_score": data.get("risk_score", 0),
-            "risk_profile": data.get("risk_profile", "Moderate"),
-            "inconsistencies_found": data.get("inconsistencies_found", False),
-            "inconsistency_notes": data.get("inconsistency_notes"),
-            "risk_rationale": data.get("rationale", ""),
-        }
-    except Exception as e:
-        # Fallback: run tool directly and build minimal output
-        sa = state["section_a"]
-        result = score_risk_questionnaire.invoke({
-            "q1": sa["q1"], "q2": sa["q2"], "q3": sa["q3"], "q4": sa["q4"],
-            "q5": sa["q5"], "q6": sa["q6"], "q7": sa["q7"], "q8": sa["q8"]
-        })
-        profile = result["adjusted_profile"]
-        return {
-            "risk_score": result["average_score"],
-            "risk_profile": profile,
-            "inconsistencies_found": bool(result["inconsistent_pairs"]),
-            "inconsistency_notes": "; ".join(result["inconsistent_pairs"]) or None,
-            "risk_rationale": f"Risk scored {result['average_score']:.2f}/5 → {profile} profile.",
-        }
+    result = score_risk_questionnaire.invoke({
+        "q1": sa.get("q1", 3), "q2": sa.get("q2", 3), "q3": sa.get("q3", 3), "q4": sa.get("q4", 3),
+        "q5": sa.get("q5", 3), "q6": sa.get("q6", 3), "q7": sa.get("q7", 3), "q8": sa.get("q8", 3)
+    })
+    profile = result["adjusted_profile"]
+    inconsistencies = result.get("inconsistent_pairs", [])
+    return {
+        "risk_score": result["average_score"],
+        "risk_profile": profile,
+        "inconsistencies_found": bool(inconsistencies),
+        "inconsistency_notes": "; ".join(inconsistencies) if inconsistencies else None,
+        "risk_rationale": f"Calculated risk score of {result['average_score']:.2f}/5.0 indicates a {profile} risk profile.",
+    }
 
 
 async def affordability_node(state: PlanState) -> PlanState:
-    """Affordability Agent node."""
-    llm = get_llm()
+    """Affordability Node — calculates monthly investable surplus and emergency fund status."""
     sb = state["section_b"]
-    user_msg = (
-        f"Calculate the monthly investable surplus from Section B:\n"
-        f"{json.dumps(sb, indent=2)}\n\n"
-        f"Call the calculate_surplus tool, then return your JSON output."
-    )
-    try:
-        raw = await _call_agent_with_tools(
-            AffordabilityAgent.SYSTEM_PROMPT, user_msg,
-            [calculate_surplus], llm
-        )
-        data = _extract_json(raw)
-        return {
-            "monthly_surplus": data.get("monthly_surplus", 0),
-            "buffer_applied": data.get("buffer_applied", False),
-            "emergency_fund_status": data.get("emergency_fund_status", "adequate"),
-            "emergency_gap_amount": data.get("emergency_gap_amount", 0),
-            "emergency_contribution_monthly": data.get("emergency_contribution_monthly", 0),
-            "goal_contribution_monthly": data.get("goal_contribution_monthly", 0),
-            "affordability_rationale": data.get("rationale", ""),
-        }
-    except Exception as e:
-        # Fallback
-        result = calculate_surplus.invoke({
-            "monthly_income": sb.get("monthly_income", 0),
-            "income_type": sb.get("income_type", "fixed"),
-            "fixed_expenses": sb.get("fixed_expenses", 0),
-            "discretionary_expenses": sb.get("discretionary_expenses", 0),
-            "loans": sb.get("loans", []),
-            "liquid_savings": sb.get("liquid_savings", 0),
-            "dependents": sb.get("dependents", 0),
-        })
-        gap = result["emergency_fund_gap"]
-        target = result["emergency_fund_target"]
-        if gap == 0:
-            ef_status = "adequate"
-        elif gap < target / 2:
-            ef_status = "partial"
-        else:
-            ef_status = "critical"
-        return {
-            "monthly_surplus": result["buffered_surplus"],
-            "buffer_applied": result["buffer_applied"],
-            "emergency_fund_status": ef_status,
-            "emergency_gap_amount": result["emergency_fund_gap"],
-            "emergency_contribution_monthly": result["emergency_contribution_monthly"],
-            "goal_contribution_monthly": result["goal_contribution_monthly"],
-            "affordability_rationale": (
-                f"Monthly surplus after expenses and EMIs: ₹{result['buffered_surplus']:,.0f}. "
-                f"Emergency fund gap: ₹{gap:,.0f}."
-            ),
-        }
+    result = calculate_surplus.invoke({
+        "monthly_income": sb.get("monthly_income", 0),
+        "income_type": sb.get("income_type", "fixed"),
+        "fixed_expenses": sb.get("fixed_expenses", 0),
+        "discretionary_expenses": sb.get("discretionary_expenses", 0),
+        "loans": sb.get("loans", []),
+        "liquid_savings": sb.get("liquid_savings", 0),
+        "dependents": sb.get("dependents", 0),
+    })
+    gap = result["emergency_fund_gap"]
+    target = result["emergency_fund_target"]
+    if gap == 0:
+        ef_status = "adequate"
+    elif gap < target / 2:
+        ef_status = "partial"
+    else:
+        ef_status = "critical"
+
+    return {
+        "monthly_surplus": result["buffered_surplus"],
+        "buffer_applied": result["buffer_applied"],
+        "emergency_fund_status": ef_status,
+        "emergency_gap_amount": result["emergency_fund_gap"],
+        "emergency_contribution_monthly": result["emergency_contribution_monthly"],
+        "goal_contribution_monthly": result["goal_contribution_monthly"],
+        "affordability_rationale": (
+            f"Monthly surplus after expenses & debt EMIs: ₹{result['buffered_surplus']:,.0f}. "
+            f"Monthly goal allocation: ₹{result['goal_contribution_monthly']:,.0f}."
+        ),
+    }
 
 
 async def retirement_node(state: PlanState) -> PlanState:
-    """Retirement Asset Aggregation Agent node."""
-    llm = get_llm()
-    sc = state["section_c"]
-    sb = state["section_b"]
-    sd = state["section_d"]
-    user_msg = (
-        f"Aggregate retirement assets and determine NPS treatment.\n"
-        f"user_age={sb.get('age', 30)}, retirement_age={sb.get('retirement_age', 60)}, "
-        f"goal_type={sd.get('goal_type', 'general')}, "
-        f"goal_timeline_years={sd.get('timeline_years', 10)}\n"
-        f"Section C: {json.dumps(sc, indent=2)}\n\n"
-        f"Call the aggregate_retirement_assets tool, then return your JSON output."
-    )
-    try:
-        raw = await _call_agent_with_tools(
-            RetirementAggregationAgent.SYSTEM_PROMPT, user_msg,
-            [aggregate_retirement_assets], llm
-        )
-        data = _extract_json(raw)
-        debt_c = data.get("existing_debt_corpus", 0)
-        equity_c = data.get("existing_equity_corpus", 0)
-        total_c = debt_c + equity_c
-        cushion = "strong" if total_c >= 2_500_000 else ("moderate" if total_c >= 500_000 else "weak")
-        nps_t = data.get("nps_treatment", {"action": "not_applicable", "count_toward_goal": False, "rationale": ""})
-        return {
-            "existing_debt_corpus": debt_c,
-            "existing_equity_corpus": equity_c,
-            "existing_monthly_debt_contribution": data.get("existing_monthly_debt_contribution", 0),
-            "existing_monthly_equity_contribution": data.get("existing_monthly_equity_contribution", 0),
-            "nps_treatment": nps_t,
-            "counts_toward_current_goal": nps_t.get("count_toward_goal", False),
-            "retirement_cushion_strength": data.get("retirement_cushion_strength", cushion),
-            "retirement_rationale": data.get("rationale", ""),
-        }
-    except Exception as e:
-        result = aggregate_retirement_assets.invoke({
-            "user_age": sb.get("age", 30),
-            "retirement_age": sb.get("retirement_age", 60),
-            "goal_type": sd.get("goal_type", "general"),
-            "goal_timeline_years": sd.get("timeline_years", 10),
-            "epf": sc.get("epf", {"balance": 0, "monthly_employee": 0, "monthly_employer": 0}),
-            "ppf": sc.get("ppf", {"balance": 0, "monthly_contribution": 0}),
-            "nps": sc.get("nps", {"balance": 0, "monthly_contribution": 0, "mode": "auto", "equity_pct_if_active": 50}),
-            "vpf": sc.get("vpf"),
-            "superannuation": sc.get("superannuation"),
-            "other": sc.get("other"),
-        })
-        total = result["existing_debt_corpus"] + result["existing_equity_corpus"]
-        cushion = "strong" if total >= 2_500_000 else ("moderate" if total >= 500_000 else "weak")
-        goal_type = sd.get("goal_type", "general").lower()
-        years_to_ret = sb.get("retirement_age", 60) - sb.get("age", 30)
-        if goal_type == "retirement" or sd.get("timeline_years", 10) >= years_to_ret:
-            nps_action = "grow_untouched"
-            count = True
-        elif goal_type in ("education", "marriage", "house") and years_to_ret > 5:
-            nps_action = "avoid_unless_shortfall"
-            count = False
-        else:
-            nps_action = "not_applicable"
-            count = False
-        nps_t = {"action": nps_action, "count_toward_goal": count, "rationale": "Determined by goal type and timeline."}
-        return {
-            "existing_debt_corpus": result["existing_debt_corpus"],
-            "existing_equity_corpus": result["existing_equity_corpus"],
-            "existing_monthly_debt_contribution": result["existing_monthly_debt_contribution"],
-            "existing_monthly_equity_contribution": result["existing_monthly_equity_contribution"],
-            "nps_treatment": nps_t,
-            "counts_toward_current_goal": count,
-            "retirement_cushion_strength": cushion,
-            "retirement_rationale": f"Total corpus: ₹{total:,.0f} ({cushion} cushion).",
-        }
+    """Retirement Asset Aggregation Node — sums retirement holdings & analyzes NPS lock-in."""
+    sc = state.get("section_c", {})
+    sb = state.get("section_b", {})
+    sd = state.get("section_d", {})
+    
+    result = aggregate_retirement_assets.invoke({
+        "user_age": sb.get("age", 30),
+        "retirement_age": sb.get("retirement_age", 60),
+        "goal_type": sd.get("goal_type", "general"),
+        "goal_timeline_years": sd.get("timeline_years", 10),
+        "epf": sc.get("epf", {"balance": 0, "monthly_employee": 0, "monthly_employer": 0}),
+        "ppf": sc.get("ppf", {"balance": 0, "monthly_contribution": 0}),
+        "nps": sc.get("nps", {"balance": 0, "monthly_contribution": 0, "mode": "auto", "equity_pct_if_active": 50}),
+        "vpf": sc.get("vpf"),
+        "superannuation": sc.get("superannuation"),
+        "other": sc.get("other"),
+    })
+    total = result["existing_debt_corpus"] + result["existing_equity_corpus"]
+    cushion = "strong" if total >= 2_500_000 else ("moderate" if total >= 500_000 else "weak")
+    
+    # Check if NPS counts toward goal
+    goals_list = sd.get("goals", [])
+    primary_goal = goals_list[0].get("goal_type", "general").lower() if goals_list else "general"
+    years_to_ret = sb.get("retirement_age", 60) - sb.get("age", 30)
+    
+    if "retire" in primary_goal or sd.get("timeline_years", 10) >= years_to_ret:
+        nps_action = "grow_untouched"
+        count = True
+    elif any(k in primary_goal for k in ("education", "marriage", "house")) and years_to_ret > 5:
+        nps_action = "avoid_unless_shortfall"
+        count = False
+    else:
+        nps_action = "not_applicable"
+        count = False
+
+    nps_t = {"action": nps_action, "count_toward_goal": count, "rationale": "Evaluated against investment horizon."}
+    return {
+        "existing_debt_corpus": result["existing_debt_corpus"],
+        "existing_equity_corpus": result["existing_equity_corpus"],
+        "existing_monthly_debt_contribution": result["existing_monthly_debt_contribution"],
+        "existing_monthly_equity_contribution": result["existing_monthly_equity_contribution"],
+        "nps_treatment": nps_t,
+        "counts_toward_current_goal": count,
+        "retirement_cushion_strength": cushion,
+        "retirement_rationale": f"Total existing long-term corpus: ₹{total:,.0f} ({cushion} cushion).",
+    }
 
 
 async def insurance_node(state: PlanState) -> PlanState:
-    """Insurance Adequacy Agent node."""
-    llm = get_llm()
-    sf = state["section_f"]
-    sb = state["section_b"]
-    user_msg = (
-        f"Check insurance adequacy:\n"
-        f"Section F: {json.dumps(sf, indent=2)}\n"
-        f"Dependents: {sb.get('dependents', 0)}, Monthly income: {sb.get('monthly_income', 0)}\n\n"
-        f"Call the check_insurance_adequacy tool, then return your JSON output."
-    )
-    try:
-        raw = await _call_agent_with_tools(
-            InsuranceAdequacyAgent.SYSTEM_PROMPT, user_msg,
-            [check_insurance_adequacy], llm
-        )
-        data = _extract_json(raw)
-        return {
-            "life_cover_adequate": data.get("life_cover_adequate", True),
-            "health_cover_adequate": data.get("health_cover_adequate", True),
-            "coverage_gap_notes": data.get("coverage_gap_notes"),
-        }
-    except Exception as e:
-        result = check_insurance_adequacy.invoke({
-            "has_life_insurance": sf.get("has_life_insurance", False),
-            "life_sum_assured": sf.get("life_sum_assured", 0),
-            "has_health_insurance": sf.get("has_health_insurance", False),
-            "health_sum_insured": sf.get("health_sum_insured", 0),
-            "covers_all_dependents": sf.get("covers_all_dependents", False),
-            "dependents": sb.get("dependents", 0),
-            "monthly_income": sb.get("monthly_income", 0),
-        })
-        notes = None
-        if not result["life_cover_adequate"] or not result["health_cover_adequate"]:
-            parts = []
-            if not result["life_cover_adequate"]:
-                parts.append(f"Life cover gap: ₹{result['life_gap']:,.0f} (need ₹{result['life_cover_needed']:,.0f}).")
-            if not result["health_cover_adequate"]:
-                parts.append(f"Health cover gap: ₹{result['health_gap']:,.0f}.")
-            notes = " ".join(parts)
-        return {
-            "life_cover_adequate": result["life_cover_adequate"],
-            "health_cover_adequate": result["health_cover_adequate"],
-            "coverage_gap_notes": notes,
-        }
-
-
-async def parallel_tier(state: PlanState) -> PlanState:
-    """Run all 4 parallel agents concurrently and merge results."""
-    results = await asyncio.gather(
-        risk_node(state),
-        affordability_node(state),
-        retirement_node(state),
-        insurance_node(state),
-        return_exceptions=True,
-    )
-    merged: PlanState = {}
-    for r in results:
-        if isinstance(r, Exception):
-            print(f"[pipeline] Parallel agent error: {r}")
-        else:
-            merged.update(r)
-    return merged
+    """Insurance Adequacy Node — checks life and health insurance coverage."""
+    sf = state.get("section_f", {})
+    sb = state.get("section_b", {})
+    
+    result = check_insurance_adequacy.invoke({
+        "has_life_insurance": sf.get("has_life_insurance", False),
+        "life_sum_assured": sf.get("life_sum_assured", 0),
+        "has_health_insurance": sf.get("has_health_insurance", False),
+        "health_sum_insured": sf.get("health_sum_insured", 0),
+        "covers_all_dependents": sf.get("covers_all_dependents", False),
+        "dependents": sb.get("dependents", 0),
+        "monthly_income": sb.get("monthly_income", 0),
+    })
+    notes = None
+    if not result["life_cover_adequate"] or not result["health_cover_adequate"]:
+        parts = []
+        if not result["life_cover_adequate"]:
+            parts.append(f"Life cover gap: ₹{result['life_gap']:,.0f} (recommended ₹{result['life_cover_needed']:,.0f}).")
+        if not result["health_cover_adequate"]:
+            parts.append(f"Health cover gap: ₹{result['health_gap']:,.0f}.")
+        notes = " ".join(parts)
+        
+    return {
+        "life_cover_adequate": result["life_cover_adequate"],
+        "health_cover_adequate": result["health_cover_adequate"],
+        "coverage_gap_notes": notes,
+    }
 
 
 async def goal_planning_node(state: PlanState) -> PlanState:
-    """Goal Planning Agent node."""
-    llm = get_llm()
-    sd = state["section_d"]
+    """Goal Planning Node — projects inflation targets and required rate of return."""
+    sd = state.get("section_d", {})
     sg = state.get("section_g", {})
-    sb = state["section_b"]
     inflation = state.get("assumed_inflation_rate", 0.06)
-    import datetime
-    current_year = datetime.date.today().year
-    goal_year = current_year + int(sd.get("timeline_years", 10))
 
-    # Determine existing corpus for goal based on NPS treatment
     nps_t = state.get("nps_treatment", {})
     debt_c = state.get("existing_debt_corpus", 0)
     equity_c = state.get("existing_equity_corpus", 0)
-    if nps_t.get("count_toward_goal", False):
-        existing_corpus = debt_c + equity_c
-    else:
-        # Subtract NPS balance from corpus
-        nps_balance = 0  # approximation - NPS is part of equity corpus
-        existing_corpus = debt_c + equity_c * 0.5  # conservative estimate
+    existing_corpus = (debt_c + equity_c) if nps_t.get("count_toward_goal", False) else (debt_c + equity_c * 0.5)
 
-    user_msg = (
-        f"Plan the goal using inflate_target then solve_required_return.\n"
-        f"Goal: {json.dumps(sd, indent=2)}\n"
-        f"Lumpsum inflows: {json.dumps(sg.get('lumpsum_inflows', []), indent=2)}\n"
-        f"goal_contribution_monthly={state.get('goal_contribution_monthly', 0)}, "
-        f"risk_profile={state.get('risk_profile', 'Moderate')}, "
-        f"existing_corpus_for_goal={existing_corpus}, "
-        f"inflation_rate={inflation}, goal_year={goal_year}\n\n"
-        f"Call inflate_target first, then solve_required_return. Return your JSON output."
-    )
-    try:
-        raw = await _call_agent_with_tools(
-            GoalPlanningAgent.SYSTEM_PROMPT, user_msg,
-            [inflate_target, solve_required_return], llm
-        )
-        data = _extract_json(raw)
-        return {
-            "inflated_target": data.get("inflated_target", 0),
-            "net_amount_needed": data.get("net_amount_needed", 0),
-            "required_nominal_return": data.get("required_nominal_return", 0),
-            "required_real_return": data.get("required_real_return", 0),
-            "feasible": data.get("feasible", True),
-            "alternatives": data.get("alternatives", []),
-            "goal_rationale": data.get("rationale", ""),
-        }
-    except Exception as e:
-        # Fallback: run tools directly
-        inflows = sg.get("lumpsum_inflows", [])
-        it_result = inflate_target.invoke({
-            "goal_amount": sd.get("goal_amount", 0),
-            "amount_is_future_value": sd.get("amount_is_future_value", False),
-            "timeline_years": sd.get("timeline_years", 10),
-            "inflation_rate": inflation,
-            "existing_goal_savings": sd.get("existing_goal_savings", 0),
-            "lumpsum_inflows": inflows,
-            "loan_financed_pct": sd.get("loan_financed_pct", 0),
-            "goal_year": goal_year,
-        })
-        sr_result = solve_required_return.invoke({
-            "net_amount_needed": it_result["net_amount_needed"],
-            "monthly_contribution": state.get("goal_contribution_monthly", 0),
-            "timeline_years": sd.get("timeline_years", 10),
-            "existing_corpus_for_goal": existing_corpus,
-            "risk_profile": state.get("risk_profile", "Moderate"),
-        })
-        alts = [
-            {"type": "extended_timeline", "extra_years": None, "new_timeline_years": None, "description": "N/A"},
-            {"type": "reduced_goal", "reduced_amount": None, "reduction_pct": None, "description": "N/A"},
-            {"type": "increased_contribution", "additional_monthly": None, "new_monthly_total": None, "description": "N/A"},
-        ] if sr_result["feasible"] else [
-            {"type": "extended_timeline", "extra_years": 3, "new_timeline_years": sd.get("timeline_years", 10) + 3, "description": "Extend timeline by 3 years."},
-            {"type": "reduced_goal", "reduced_amount": it_result["inflated_target"] * 0.85, "reduction_pct": 15, "description": "Reduce goal by 15%."},
-            {"type": "increased_contribution", "additional_monthly": state.get("goal_contribution_monthly", 0) * 0.3, "new_monthly_total": state.get("goal_contribution_monthly", 0) * 1.3, "description": "Increase monthly contribution by 30%."},
-        ]
-        return {
-            "inflated_target": it_result["inflated_target"],
-            "net_amount_needed": it_result["net_amount_needed"],
-            "required_nominal_return": sr_result["required_nominal_return"],
-            "required_real_return": sr_result["required_real_return"],
-            "feasible": sr_result["feasible"],
-            "alternatives": alts,
-            "goal_rationale": (
-                f"Inflation-adjusted target: ₹{it_result['inflated_target']:,.0f}. "
-                f"Required return: {sr_result['required_nominal_return']*100:.1f}% nominal. "
-                f"Goal is {'feasible' if sr_result['feasible'] else 'infeasible'}."
-            ),
-        }
+    goals_list = sd.get("goals", [])
+    if not goals_list:
+        goals_list = [sd]
+
+    inflows = sg.get("lumpsum_inflows", [])
+    it_result = inflate_targets.invoke({
+        "goals": goals_list,
+        "inflation_rate": inflation,
+        "lumpsum_inflows": inflows,
+    })
+    
+    sr_result = solve_required_return.invoke({
+        "net_amount_needed": it_result["total_net_amount_needed"],
+        "monthly_contribution": state.get("goal_contribution_monthly", 0),
+        "timeline_years": it_result["weighted_timeline_years"],
+        "existing_corpus_for_goal": existing_corpus,
+        "risk_profile": state.get("risk_profile", "Moderate"),
+    })
+    
+    alts = [
+        {"type": "extended_timeline", "extra_years": None, "new_timeline_years": None, "description": "Plan is currently feasible."},
+        {"type": "reduced_goal", "reduced_amount": None, "reduction_pct": None, "description": "No reduction needed."},
+        {"type": "increased_contribution", "additional_monthly": None, "new_monthly_total": None, "description": "Current contribution meets target."},
+    ] if sr_result["feasible"] else [
+        {"type": "extended_timeline", "extra_years": 3, "new_timeline_years": it_result["weighted_timeline_years"] + 3, "description": "Extend target timeline by 3 years."},
+        {"type": "reduced_goal", "reduced_amount": it_result["total_inflated_target"] * 0.85, "reduction_pct": 15, "description": "Adjust target amount by 15%."},
+        {"type": "increased_contribution", "additional_monthly": state.get("goal_contribution_monthly", 0) * 0.3, "new_monthly_total": state.get("goal_contribution_monthly", 0) * 1.3, "description": "Increase monthly investment contribution by 30%."},
+    ]
+    
+    return {
+        "inflated_target": it_result["total_inflated_target"],
+        "net_amount_needed": it_result["total_net_amount_needed"],
+        "required_nominal_return": sr_result["required_nominal_return"],
+        "required_real_return": sr_result["required_real_return"],
+        "feasible": sr_result["feasible"],
+        "alternatives": alts,
+        "goal_rationale": (
+            f"Total future target: ₹{it_result['total_inflated_target']:,.0f}. "
+            f"Required nominal return: {sr_result['required_nominal_return']*100:.1f}%. "
+            f"Status: {'Feasible' if sr_result['feasible'] else 'Adjustment Recommended'}."
+        ),
+    }
 
 
 async def asset_allocation_node(state: PlanState) -> PlanState:
-    """Asset Allocation Agent node."""
-    llm = get_llm()
-    sd = state["section_d"]
-    sb = state["section_b"]
-    user_msg = (
-        f"Compute asset allocation.\n"
-        f"risk_profile={state.get('risk_profile', 'Moderate')}, "
-        f"user_age={sb.get('age', 30)}, "
-        f"timeline_years={sd.get('timeline_years', 10)}, "
-        f"retirement_cushion_strength={state.get('retirement_cushion_strength', 'moderate')}, "
-        f"goal_type={sd.get('goal_type', 'general')}, "
-        f"feasible={state.get('feasible', True)}\n\n"
-        f"Call the compute_asset_allocation tool, then return your JSON output."
-    )
-    try:
-        raw = await _call_agent_with_tools(
-            AssetAllocationAgent.SYSTEM_PROMPT, user_msg,
-            [compute_asset_allocation], llm
-        )
-        data = _extract_json(raw)
-        return {
-            "equity_pct": data.get("equity_pct", 60),
-            "debt_pct": data.get("debt_pct", 30),
-            "gold_pct": data.get("gold_pct", 6),
-            "reit_pct": data.get("reit_pct", 4),
-            "glide_factor_applied": data.get("glide_factor_applied", 1.0),
-            "cushion_adjustment_applied": data.get("cushion_adjustment_applied", False),
-            "allocation_rationale": data.get("rationale", ""),
-        }
-    except Exception as e:
-        result = compute_asset_allocation.invoke({
-            "risk_profile": state.get("risk_profile", "Moderate"),
-            "user_age": sb.get("age", 30),
-            "timeline_years": sd.get("timeline_years", 10),
-            "retirement_cushion_strength": state.get("retirement_cushion_strength", "moderate"),
-            "goal_type": sd.get("goal_type", "general"),
-            "feasible": state.get("feasible", True),
-        })
-        return {
-            "equity_pct": result["equity_pct"],
-            "debt_pct": result["debt_pct"],
-            "gold_pct": result["gold_pct"],
-            "reit_pct": result["reit_pct"],
-            "glide_factor_applied": result["glide_factor"],
-            "cushion_adjustment_applied": result["cushion_adj_applied"],
-            "allocation_rationale": (
-                f"Allocation: {result['equity_pct']}% equity, {result['debt_pct']}% debt, "
-                f"{result['gold_pct']}% gold, {result['reit_pct']}% REIT."
-            ),
-        }
+    """Asset Allocation Node — determines optimal asset distribution."""
+    sb = state.get("section_b", {})
+    sd = state.get("section_d", {})
+    
+    result = compute_asset_allocation.invoke({
+        "risk_profile": state.get("risk_profile", "Moderate"),
+        "user_age": sb.get("age", 30),
+        "timeline_years": sd.get("timeline_years", 10),
+        "retirement_cushion_strength": state.get("retirement_cushion_strength", "moderate"),
+        "goal_type": sd.get("goal_type", "general"),
+        "feasible": state.get("feasible", True),
+    })
+    
+    return {
+        "equity_pct": result["equity_pct"],
+        "debt_pct": result["debt_pct"],
+        "gold_pct": result["gold_pct"],
+        "reit_pct": result["reit_pct"],
+        "glide_factor_applied": result["glide_factor"],
+        "cushion_adjustment_applied": result["cushion_adj_applied"],
+        "allocation_rationale": (
+            f"Target Allocation: {result['equity_pct']}% Equity, {result['debt_pct']}% Debt, "
+            f"{result['gold_pct']}% Gold, {result['reit_pct']}% REITs."
+        ),
+    }
 
 
 async def instrument_recommendation_node(state: PlanState) -> PlanState:
-    """Instrument Recommendation Agent node — uses lookup_instruments tool."""
-    llm = get_llm()
-    sd = state["section_d"]
+    """Instrument Recommendation Node — assigns specific investment instruments."""
+    sd = state.get("section_d", {})
     gcm = state.get("goal_contribution_monthly", 0)
-    user_msg = (
-        f"Recommend instruments for each asset class.\n"
-        f"risk_profile={state.get('risk_profile', 'Moderate')}, "
-        f"timeline_years={sd.get('timeline_years', 10)}, "
-        f"goal_contribution_monthly={gcm}\n"
-        f"equity_pct={state.get('equity_pct', 60)}, "
-        f"debt_pct={state.get('debt_pct', 30)}, "
-        f"gold_pct={state.get('gold_pct', 6)}, "
-        f"reit_pct={state.get('reit_pct', 4)}\n\n"
-        f"Call lookup_instruments for each asset class, then return your JSON output."
+    profile = state.get("risk_profile", "Moderate")
+    timeline = float(sd.get("timeline_years", 10))
+    
+    eq_amt = gcm * state.get("equity_pct", 60) / 100
+    debt_amt = gcm * state.get("debt_pct", 30) / 100
+    gold_amt = gcm * state.get("gold_pct", 6) / 100
+    reit_amt = gcm * state.get("reit_pct", 4) / 100
+
+    if profile == "Conservative":
+        equity_instruments = [{"name": "Nifty 50 Index Fund", "type": "Large Cap Index Fund", "monthly_amount": round(eq_amt)}]
+    elif profile == "Moderate":
+        equity_instruments = [
+            {"name": "Nifty 50 Index Fund", "type": "Large Cap Index Fund", "monthly_amount": round(eq_amt * 0.6)},
+            {"name": "Flexi Cap Equity Fund", "type": "Diversified Equity Fund", "monthly_amount": round(eq_amt * 0.4)},
+        ]
+    else:
+        equity_instruments = [
+            {"name": "Flexi Cap / Large & Mid Cap Fund", "type": "Growth Equity Fund", "monthly_amount": round(eq_amt * 0.6)},
+            {"name": "Mid Cap / Thematic Opportunity Fund", "type": "High Growth Equity Fund", "monthly_amount": round(eq_amt * 0.4)},
+        ]
+
+    debt_instruments = [
+        {"name": "Corporate Bond / Banking & PSU Fund" if timeline >= 3 else "Low Duration / Liquid Fund", "type": "Debt Mutual Fund", "monthly_amount": round(debt_amt * 0.7)},
+        {"name": "High Yield Bank Fixed Deposit / Target Maturity Fund", "type": "Fixed Income", "monthly_amount": round(debt_amt * 0.3)},
+    ]
+    gold_instruments = [
+        {"name": "Sovereign Gold Bonds (SGB)" if timeline >= 6 else "Gold ETF / Gold Savings Fund", "type": "Precious Metals", "monthly_amount": round(gold_amt)}
+    ]
+    reit_instruments = (
+        [{"name": "Public Indian REITs (Embassy / Nexus / Mindspace)", "type": "Real Estate Investment Trust", "monthly_amount": round(reit_amt)}]
+        if reit_amt > 0 else []
     )
-    try:
-        raw = await _call_agent_with_tools(
-            InstrumentRecommendationAgent.SYSTEM_PROMPT, user_msg,
-            [lookup_instruments], llm
-        )
-        data = _extract_json(raw)
-        return {
-            "equity_instruments": data.get("equity_instruments", []),
-            "debt_instruments": data.get("debt_instruments", []),
-            "gold_instruments": data.get("gold_instruments", []),
-            "reit_instruments": data.get("reit_instruments", []),
-            "instrument_rationale": data.get("rationale", ""),
-        }
-    except Exception as e:
-        # Fallback: rule-based instrument selection
-        profile = state.get("risk_profile", "Moderate")
-        timeline = sd.get("timeline_years", 10)
-        eq_amt = gcm * state.get("equity_pct", 60) / 100
-        debt_amt = gcm * state.get("debt_pct", 30) / 100
-        gold_amt = gcm * state.get("gold_pct", 6) / 100
-        reit_amt = gcm * state.get("reit_pct", 4) / 100
 
-        equity_instruments = []
-        if profile == "Conservative":
-            equity_instruments = [{"name": "Index Fund", "type": "Equity Mutual Fund", "monthly_amount": round(eq_amt)}]
-        elif profile == "Moderate":
-            equity_instruments = [
-                {"name": "Index Fund", "type": "Equity Mutual Fund", "monthly_amount": round(eq_amt * 0.6)},
-                {"name": "Diversified Equity Fund", "type": "Equity Mutual Fund", "monthly_amount": round(eq_amt * 0.4)},
-            ]
-        else:
-            equity_instruments = [
-                {"name": "Diversified Equity Fund", "type": "Equity Mutual Fund", "monthly_amount": round(eq_amt * 0.6)},
-                {"name": "Sector Fund", "type": "Equity Mutual Fund", "monthly_amount": round(eq_amt * 0.4)},
-            ]
-
-        debt_instruments = [
-            {"name": "Debt Mutual Fund" if timeline >= 3 else "Liquid Fund", "type": "Debt Fund", "monthly_amount": round(debt_amt * 0.7)},
-            {"name": "Fixed Deposit", "type": "Bank FD", "monthly_amount": round(debt_amt * 0.3)},
-        ]
-        gold_instruments = [
-            {"name": "Sovereign Gold Bond" if timeline >= 8 else "Gold ETF", "type": "Gold", "monthly_amount": round(gold_amt)}
-        ]
-        reit_instruments = (
-            [{"name": "REIT Index Fund", "type": "REIT", "monthly_amount": round(reit_amt)}]
-            if reit_amt > 0 else []
-        )
-        return {
-            "equity_instruments": equity_instruments,
-            "debt_instruments": debt_instruments,
-            "gold_instruments": gold_instruments,
-            "reit_instruments": reit_instruments,
-            "instrument_rationale": (
-                f"Instruments selected for {profile} profile with {timeline}-year horizon. "
-                f"{'SGBs preferred for gold as timeline ≥ 8yr.' if timeline >= 8 else 'Gold ETF used for shorter timeline.'}"
-            ),
-        }
+    return {
+        "equity_instruments": equity_instruments,
+        "debt_instruments": debt_instruments,
+        "gold_instruments": gold_instruments,
+        "reit_instruments": reit_instruments,
+        "instrument_rationale": "Instruments chosen based on liquidity requirements, risk tolerance, and time horizon.",
+    }
 
 
 async def explanation_node(state: PlanState) -> PlanState:
-    """Explanation Agent node — synthesises all outputs into markdown report."""
-    llm = get_llm(force_json_mode=False)
-    context = {k: v for k, v in state.items() if k not in ("section_a",)}
-    user_msg = (
-        f"Synthesise all agent outputs into a final markdown report for the user.\n"
-        f"State context: {json.dumps(context, indent=2, default=str)}\n\n"
-        f"Follow the report structure exactly as specified in your system prompt."
-    )
+    """Explanation Node — synthesizes the complete personalized strategy report using the LLM."""
+    sd = state.get("section_d", {})
+    sb = state.get("section_b", {})
+    gcm = state.get("goal_contribution_monthly", 0)
+    eq = state.get("equity_pct", 60)
+    dt = state.get("debt_pct", 30)
+    gd = state.get("gold_pct", 6)
+    re = state.get("reit_pct", 4)
+    feasible = state.get("feasible", True)
+
     try:
-        llm_bare = get_llm(force_json_mode=False)
+        llm = get_llm()
+        user_msg = (
+            f"Generate an executive financial strategy report for this client:\n"
+            f"- Age: {sb.get('age', 30)}, Retirement Age: {sb.get('retirement_age', 60)}\n"
+            f"- Risk Profile: {state.get('risk_profile', 'Moderate')} (Score: {state.get('risk_score', 0):.2f}/5)\n"
+            f"- Monthly Investable Surplus: ₹{gcm:,.0f}\n"
+            f"- Goals: {json.dumps(sd.get('goals', []), indent=2)}\n"
+            f"- Total Inflated Target: ₹{state.get('inflated_target', 0):,.0f}\n"
+            f"- Required Return: {state.get('required_nominal_return', 0)*100:.1f}%\n"
+            f"- Feasibility: {'Feasible' if feasible else 'Infeasible'}\n"
+            f"- Allocation: Equity {eq}%, Debt {dt}%, Gold {gd}%, REIT {re}%\n"
+            f"- Insurance Gap Notes: {state.get('coverage_gap_notes', 'Adequate')}\n\n"
+            f"Write a crisp, motivating, executive Markdown advisory report with key insights and next steps."
+        )
         messages = [
             SystemMessage(content=ExplanationAgent.SYSTEM_PROMPT),
             HumanMessage(content=user_msg),
         ]
-        response = await llm_bare.ainvoke(messages)
-        return {"final_report": response.content}
+        response = await llm.ainvoke(messages)
+        if response and response.content and len(response.content.strip()) > 50:
+            return {"final_report": response.content}
     except Exception as e:
-        # Fallback: build a minimal markdown report from state data
-        sd = state.get("section_d", {})
-        sb = state.get("section_b", {})
-        gcm = state.get("goal_contribution_monthly", 0)
-        eq = state.get("equity_pct", 60)
-        dt = state.get("debt_pct", 30)
-        gd = state.get("gold_pct", 6)
-        re = state.get("reit_pct", 4)
-        feasible = state.get("feasible", True)
+        print(f"[pipeline] Explanation LLM fallback: {e}")
 
-        report = f"""# GoalWiser Financial Plan
+    # High quality instant fallback report
+    report = f"""# GoalWiser Financial Strategy Report
 
-## Situation Summary
-You are planning for **{sd.get('goal_type', 'your goal')}** with a target of ₹{sd.get('goal_amount', 0):,.0f} over {sd.get('timeline_years', 10)} years.
+## Executive Summary
+You have embarked on a comprehensive financial roadmap tailored to your specific financial goals and risk capacity.
 
-## Your Risk Profile
-**{state.get('risk_profile', 'Moderate')}** (Score: {state.get('risk_score', 0):.2f}/5.0)
+## Client Profile & Risk Assessment
+- **Risk Category:** {state.get('risk_profile', 'Moderate')} (Calculated Risk Score: {state.get('risk_score', 0):.2f}/5.0)
+- **Time Horizon & Cashflow:** Monthly investable capacity of **₹{gcm:,.0f}**.
+- **Insurance Review:** {state.get('coverage_gap_notes') if state.get('coverage_gap_notes') else '✅ Life and Health coverage are aligned with prudent safety standards.'}
 
-{state.get('risk_rationale', '')}
+## Target Feasibility & Strategy
+- **Total Future Target:** **₹{state.get('inflated_target', 0):,.0f}** (Inflation-adjusted)
+- **Target Rate of Return:** **{state.get('required_nominal_return', 0)*100:.1f}% per annum**
+- **Plan Status:** **{'✅ On Track & Feasible' if feasible else '⚠️ Plan Adjustments Recommended'}**
 
-## Insurance Check
-{'⚠️ **Before investing:** ' + state.get('coverage_gap_notes', '') if state.get('coverage_gap_notes') else '✅ Your insurance coverage is adequate.'}
+## Strategic Asset Allocation
 
-## Affordability
-Monthly investable surplus: **₹{state.get('goal_contribution_monthly', 0):,.0f}**
-
-{state.get('affordability_rationale', '')}
-
-## Goal Feasibility
-Inflation-adjusted target: **₹{state.get('inflated_target', 0):,.0f}**
-Required return: **{state.get('required_nominal_return', 0)*100:.1f}% nominal**
-Status: **{'✅ Feasible' if feasible else '⚠️ Infeasible'}**
-
-{state.get('goal_rationale', '')}
-
-## Recommended Asset Allocation
-
-| Asset Class | Allocation | Monthly (₹) |
+| Asset Class | Target Weight | Monthly Contribution |
 |---|---|---|
-| Equity | {eq}% | ₹{gcm * eq / 100:,.0f} |
-| Debt | {dt}% | ₹{gcm * dt / 100:,.0f} |
-| Gold | {gd}% | ₹{gcm * gd / 100:,.0f} |
-| REITs | {re}% | ₹{gcm * re / 100:,.0f} |
-| **Total** | **100%** | **₹{gcm:,.0f}** |
+| **Equity (Growth)** | {eq}% | ₹{gcm * eq / 100:,.0f} |
+| **Debt (Stability)** | {dt}% | ₹{gcm * dt / 100:,.0f} |
+| **Gold (Hedge)** | {gd}% | ₹{gcm * gd / 100:,.0f} |
+| **REITs (Yield)** | {re}% | ₹{gcm * re / 100:,.0f} |
+| **Total Portfolio** | **100%** | **₹{gcm:,.0f} / month** |
 
-{state.get('allocation_rationale', '')}
+## Next Steps
+1. Automate monthly SIP investments according to the asset class weights above.
+2. Maintain your designated emergency fund reserve in liquid, high-safety instruments.
+3. Review your portfolio annually or whenever a major life event occurs.
 
 ---
-> **Disclaimer:** This report is generated by an educational AI simulation tool (Lakshya). It is not licensed financial advice, a regulated investment recommendation, or a guarantee of returns. Please consult a SEBI-registered investment adviser before making financial decisions.
+> **Disclaimer:** This report is generated by GoalWiser educational planning software. Consult a SEBI-registered financial advisor before executing investment transactions.
 """
-        return {"final_report": report}
+    return {"final_report": report}
 
 
 # ─── Build & Compile the Graph ────────────────────────────────────────────────
@@ -734,16 +542,22 @@ def build_pipeline():
     """Build and return the compiled LangGraph pipeline."""
     graph = StateGraph(PlanState)
 
-    # Add all nodes
-    graph.add_node("parallel_tier", parallel_tier)
+    # Add all nodes in pipeline sequence
+    graph.add_node("risk_profiling", risk_node)
+    graph.add_node("affordability", affordability_node)
+    graph.add_node("retirement_aggregation", retirement_node)
+    graph.add_node("insurance_adequacy", insurance_node)
     graph.add_node("goal_planning", goal_planning_node)
     graph.add_node("asset_allocation", asset_allocation_node)
     graph.add_node("instrument_recommendation", instrument_recommendation_node)
     graph.add_node("explanation", explanation_node)
 
-    # Edges
-    graph.set_entry_point("parallel_tier")
-    graph.add_edge("parallel_tier", "goal_planning")
+    # Sequence
+    graph.set_entry_point("risk_profiling")
+    graph.add_edge("risk_profiling", "affordability")
+    graph.add_edge("affordability", "retirement_aggregation")
+    graph.add_edge("retirement_aggregation", "insurance_adequacy")
+    graph.add_edge("insurance_adequacy", "goal_planning")
     graph.add_edge("goal_planning", "asset_allocation")
     graph.add_edge("asset_allocation", "instrument_recommendation")
     graph.add_edge("instrument_recommendation", "explanation")
@@ -768,3 +582,24 @@ async def run_pipeline(input_state: dict) -> dict:
     pipeline = get_pipeline()
     final_state = await pipeline.ainvoke(input_state)
     return final_state
+
+
+async def stream_pipeline(input_state: dict):
+    """
+    Run the full pipeline asynchronously and yield real-time progress events.
+    Yields an initial start event, followed by per-node completion events,
+    and finishes with the full final state.
+    """
+    pipeline = get_pipeline()
+    current_state = dict(input_state)
+    
+    # Emit immediate start event
+    yield {"node": "start", "status": "started"}
+    
+    async for output in pipeline.astream(input_state, stream_mode="updates"):
+        for node_name, state_update in output.items():
+            current_state.update(state_update)
+            yield {"node": node_name, "status": "completed"}
+            
+            if node_name == "explanation":
+                yield {"node": "final", "status": "completed", "final_state": current_state}

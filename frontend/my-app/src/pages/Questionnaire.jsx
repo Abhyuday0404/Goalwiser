@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 // ── Risk question definitions ─────────────────────────────────────────────────
@@ -140,12 +140,7 @@ const initialForm = {
   has_life_insurance: false, life_sum_assured: '',
   has_health_insurance: false, health_sum_insured: '', covers_all_dependents: false,
   // Section D
-  goal_type: '',
-  goal_amount: '',
-  amount_is_future_value: false,
-  timeline_years: '',
-  existing_goal_savings: '',
-  loan_financed_pct: '0',
+  goals: [{ goal_type: '', goal_amount: '', amount_is_future_value: false, timeline_years: '', existing_goal_savings: '', loan_financed_pct: '0' }],
   // Section G
   lumpsum_inflows: [],
 };
@@ -189,6 +184,7 @@ export default function Questionnaire() {
   const [form, setForm] = useState(initialForm);
   const [currentRiskQ, setCurrentRiskQ] = useState(0);
   const [submitting, setSubmitting] = useState(false);
+  const [loadingText, setLoadingText] = useState('Analysing with AI...');
   const [error, setError] = useState('');
 
   const progressPct = Math.round((step / STEPS.length) * 100);
@@ -213,10 +209,15 @@ export default function Questionnaire() {
   const removeInflow = (i) => setForm(f => ({ ...f, lumpsum_inflows: f.lumpsum_inflows.filter((_, idx) => idx !== i) }));
   const updateInflow = (i, field, val) => setForm(f => ({ ...f, lumpsum_inflows: f.lumpsum_inflows.map((l, idx) => idx === i ? { ...l, [field]: val } : l) }));
 
+  // ── Goal helpers ─────────────────────────────────────────────────────────
+  const addGoal = () => setForm(f => ({ ...f, goals: [...f.goals, { goal_type: '', goal_amount: '', amount_is_future_value: false, timeline_years: '', existing_goal_savings: '', loan_financed_pct: '0' }] }));
+  const removeGoal = (i) => setForm(f => ({ ...f, goals: f.goals.filter((_, idx) => idx !== i) }));
+  const updateGoal = (i, field, val) => setForm(f => ({ ...f, goals: f.goals.map((g, idx) => idx === i ? { ...g, [field]: val } : g) }));
+
   // ── Navigation ────────────────────────────────────────────────────────────
   const handleNext = async (e) => {
     e.preventDefault();
-    
+
     if (step === 1 && (!form.age || !form.retirement_age)) {
       setError('Please fill in your age and retirement age.');
       return;
@@ -225,9 +226,12 @@ export default function Questionnaire() {
       setError('Please enter your monthly income.');
       return;
     }
-    if (step === 6 && (!form.goal_type || !form.goal_amount)) {
-      setError('Please select a goal type and enter a target amount.');
-      return;
+    if (step === 6) {
+      const invalidGoal = form.goals.find(g => !g.goal_type || !g.goal_amount);
+      if (invalidGoal) {
+        setError('Please select a goal type and enter a target amount for all goals.');
+        return;
+      }
     }
     setError('');
 
@@ -249,6 +253,7 @@ export default function Questionnaire() {
   const handleSubmit = async () => {
     setSubmitting(true);
     setError('');
+    setLoadingText('Initializing AI Pipeline...');
     try {
       const payload = buildPayload();
       const apiBase = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
@@ -262,15 +267,55 @@ export default function Questionnaire() {
         let errMsg = `Server error ${res.status}`;
         if (errData.detail) {
           if (Array.isArray(errData.detail)) {
-             errMsg = 'Please check your inputs: ' + errData.detail.map(d => `${d.loc[d.loc.length-1]} - ${d.msg}`).join(', ');
+            errMsg = 'Please check your inputs: ' + errData.detail.map(d => `${d.loc[d.loc.length - 1]} - ${d.msg}`).join(', ');
           } else {
-             errMsg = errData.detail;
+            errMsg = errData.detail;
           }
         }
         throw new Error(errMsg);
       }
-      const data = await res.json();
-      navigate('/dashboard', { state: { report: data } });
+      
+      const NODE_MESSAGES = {
+        start: 'Initializing AI Strategy Pipeline...',
+        risk_profiling: 'Scoring Risk Tolerance Profile...',
+        affordability: 'Calculating Cashflow & Investable Surplus...',
+        retirement_aggregation: 'Aggregating EPF, PPF & Retirement Holdings...',
+        insurance_adequacy: 'Checking Health & Life Protection Cover...',
+        goal_planning: 'Solving Goal Projections & Inflation Targets...',
+        asset_allocation: 'Optimizing Risk-Adjusted Asset Allocation...',
+        instrument_recommendation: 'Selecting Specific Investment Instruments...',
+        explanation: 'Synthesizing Personalized Executive Report...',
+      };
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder("utf-8");
+      let done = false;
+      let buffer = "";
+
+      while (!done) {
+        const { value, done: doneReading } = await reader.read();
+        done = doneReading;
+        if (value) {
+          buffer += decoder.decode(value, { stream: true });
+          const parts = buffer.split("\n\n");
+          buffer = parts.pop(); // keep incomplete chunk in buffer
+          for (const part of parts) {
+            if (part.startsWith("data: ")) {
+              const data = JSON.parse(part.slice(6));
+              if (data.type === "progress") {
+                const nodeName = data.node;
+                const msg = NODE_MESSAGES[nodeName] || `Processing ${nodeName}...`;
+                setLoadingText(msg);
+              } else if (data.type === "complete") {
+                navigate('/dashboard', { state: { report: data.report } });
+                return;
+              } else if (data.type === "error") {
+                throw new Error(data.detail);
+              }
+            }
+          }
+        }
+      }
     } catch (err) {
       setError(err.message || 'Failed to connect to backend. Check Ollama is running.');
       setSubmitting(false);
@@ -314,12 +359,14 @@ export default function Questionnaire() {
       other: form.other_retirement.balance ? { description: form.other_retirement.description, balance: parseFloat(form.other_retirement.balance) || 0 } : null,
     },
     section_d: {
-      goal_type: form.goal_type,
-      goal_amount: parseFloat(form.goal_amount) || 0,
-      amount_is_future_value: form.amount_is_future_value,
-      timeline_years: parseFloat(form.timeline_years) || 10,
-      existing_goal_savings: parseFloat(form.existing_goal_savings) || 0,
-      loan_financed_pct: parseFloat(form.loan_financed_pct) / 100 || 0,
+      goals: form.goals.map(g => ({
+        goal_type: g.goal_type,
+        goal_amount: parseFloat(g.goal_amount) || 0,
+        amount_is_future_value: g.amount_is_future_value,
+        timeline_years: parseFloat(g.timeline_years) || 10,
+        existing_goal_savings: parseFloat(g.existing_goal_savings) || 0,
+        loan_financed_pct: parseFloat(g.loan_financed_pct) / 100 || 0,
+      }))
     },
     section_f: {
       has_life_insurance: form.has_life_insurance,
@@ -406,7 +453,7 @@ export default function Questionnaire() {
       {/* Main */}
       <main className="flex-1 flex flex-col pt-20 md:pl-64 overflow-y-auto px-4 md:px-6 pb-20">
         <div className="w-full max-w-4xl mx-auto flex flex-col items-center justify-center min-h-[calc(100vh-140px)] py-8">
-          
+
           {/* Mobile step dots */}
           <div className="md:hidden flex gap-2 mb-6">
             {STEPS.map(s => (
@@ -647,50 +694,71 @@ export default function Questionnaire() {
                 {/* ── STEP 6: Goal ───────────────────────────────────────── */}
                 {step === 6 && (
                   <>
-                    {sectionTitle('flag', 'Your Financial Goal', 'What are you saving for? Be specific — the AI will plan around your exact target.')}
+                    {sectionTitle('flag', 'Your Financial Goals', 'What are you saving for? You can add multiple goals.')}
                     <div className="space-y-4">
-                      {/* Goal Type Grid */}
-                      <div className="space-y-2">
-                        <label className="text-[11px] text-on-surface uppercase tracking-wider">What are you saving for?</label>
-                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                          {GOAL_TYPES.map(g => (
-                            <button key={g.value} type="button" onClick={() => set('goal_type', g.value)}
-                              className={`flex flex-col items-center gap-1.5 p-3 rounded-xl border text-center transition-all ${form.goal_type === g.value ? 'border-primary bg-primary/10 text-primary' : 'border-outline-variant text-on-surface-variant hover:border-primary/50 hover:bg-primary/5'}`}>
-                              <span className="material-symbols-outlined text-[22px]">{g.icon}</span>
-                              <span className="text-[11px] font-medium leading-tight">{g.label}</span>
+
+                      <div className="flex items-center justify-between mb-2">
+                        <label className="text-[11px] text-on-surface uppercase tracking-wider">Your Target Goals</label>
+                        <button type="button" onClick={addGoal} className="flex items-center gap-1 text-[12px] text-primary hover:text-primary/80 transition-colors">
+                          <span className="material-symbols-outlined text-[16px]">add_circle</span> Add Goal
+                        </button>
+                      </div>
+
+                      {form.goals.map((goal, i) => (
+                        <div key={i} className="mb-4 p-5 bg-surface-container-high/30 rounded-xl border border-outline-variant/40 relative">
+                          {form.goals.length > 1 && (
+                            <button type="button" onClick={() => removeGoal(i)} className="absolute top-4 right-4 text-[#ffb4ab] hover:text-[#ff8a80] text-[12px] flex items-center gap-1">
+                              <span className="material-symbols-outlined text-[18px]">delete</span>
                             </button>
-                          ))}
-                        </div>
-                      </div>
+                          )}
+                          <h3 className="text-[13px] font-bold text-primary mb-4">Goal #{i + 1}</h3>
 
-                      <div className="grid grid-cols-2 gap-4">
-                        <div className="col-span-2">
-                          <Input label="Target Amount" name="goal_amount" value={form.goal_amount} onChange={handleChange} prefix="currency_rupee" suffix="₹" placeholder="e.g. 5000000" required hint="Enter the amount you need." />
-                        </div>
-                        <div className="col-span-2">
-                          <Toggle
-                            label="This amount is already in future terms"
-                            checked={form.amount_is_future_value}
-                            onChange={() => set('amount_is_future_value', !form.amount_is_future_value)}
-                            hint="Toggle ON if your amount accounts for inflation already. Leave OFF to let the AI apply 6% inflation."
-                          />
-                        </div>
-                        <Input label="Target Timeline (years)" name="timeline_years" value={form.timeline_years} onChange={handleChange} placeholder="e.g. 10" min="1" hint="Years from now to achieve this goal." />
-                        <Input label="Existing Goal Savings" name="existing_goal_savings" value={form.existing_goal_savings} onChange={handleChange} suffix="₹" placeholder="0" hint="Already saved specifically for this goal." />
-                      </div>
+                          <div className="space-y-4">
+                            <div className="space-y-1">
+                              <label className="block font-label-md text-[11px] text-on-surface uppercase tracking-wider">Goal Type or Name</label>
+                              <input
+                                list="goal-suggestions"
+                                className="w-full bg-surface-container-high/50 backdrop-blur-sm border border-outline-variant rounded-xl py-3 px-4 text-on-surface text-[14px] focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all placeholder:text-on-surface-variant/40"
+                                value={goal.goal_type}
+                                onChange={e => updateGoal(i, 'goal_type', e.target.value)}
+                                placeholder="E.g., Retirement, Buy a House..."
+                                required
+                              />
+                              <datalist id="goal-suggestions">
+                                {GOAL_TYPES.map(g => <option key={g.value} value={g.label} />)}
+                              </datalist>
+                            </div>
 
-                      {/* Loan financing */}
-                      <div className="space-y-2">
-                        <label className="text-[11px] text-on-surface uppercase tracking-wider">Loan Financing %</label>
-                        <input type="range" min="0" max="80" step="5" value={form.loan_financed_pct}
-                          onChange={e => set('loan_financed_pct', e.target.value)}
-                          className="w-full accent-primary" />
-                        <div className="flex justify-between text-[12px] text-on-surface-variant">
-                          <span>0% — No loan</span>
-                          <span className="text-primary font-bold">{form.loan_financed_pct}% via loan</span>
-                          <span>80% — Mostly financed</span>
+                            <div className="grid grid-cols-2 gap-4">
+                              <div className="col-span-2">
+                                <Input label="Target Amount" name={`goal_amount_${i}`} value={goal.goal_amount} onChange={e => updateGoal(i, 'goal_amount', e.target.value)} prefix="currency_rupee" suffix="₹" placeholder="e.g. 5000000" required hint="Enter the amount you need." />
+                              </div>
+                              <div className="col-span-2">
+                                <Toggle
+                                  label="This amount is already in future terms"
+                                  checked={goal.amount_is_future_value}
+                                  onChange={() => updateGoal(i, 'amount_is_future_value', !goal.amount_is_future_value)}
+                                  hint="Toggle ON if your amount accounts for inflation already."
+                                />
+                              </div>
+                              <Input label="Target Timeline (years)" name={`timeline_years_${i}`} value={goal.timeline_years} onChange={e => updateGoal(i, 'timeline_years', e.target.value)} placeholder="e.g. 10" min="1" hint="Years from now." />
+                              <Input label="Existing Savings" name={`existing_goal_savings_${i}`} value={goal.existing_goal_savings} onChange={e => updateGoal(i, 'existing_goal_savings', e.target.value)} suffix="₹" placeholder="0" hint="Saved specifically for this." />
+                            </div>
+
+                            <div className="space-y-2">
+                              <label className="text-[11px] text-on-surface uppercase tracking-wider">Loan Financing %</label>
+                              <input type="range" min="0" max="80" step="5" value={goal.loan_financed_pct}
+                                onChange={e => updateGoal(i, 'loan_financed_pct', e.target.value)}
+                                className="w-full accent-primary" />
+                              <div className="flex justify-between text-[12px] text-on-surface-variant">
+                                <span>0%</span>
+                                <span className="text-primary font-bold">{goal.loan_financed_pct}% via loan</span>
+                                <span>80%</span>
+                              </div>
+                            </div>
+                          </div>
                         </div>
-                      </div>
+                      ))}
 
                       {/* Lumpsum inflows */}
                       <div className="pt-2">
@@ -746,7 +814,7 @@ export default function Questionnaire() {
                     {submitting ? (
                       <>
                         <div className="w-4 h-4 border-2 border-[#002020] border-t-transparent rounded-full animate-spin" />
-                        Analysing with AI...
+                        {loadingText}
                       </>
                     ) : (
                       <>

@@ -122,7 +122,7 @@ export default function ReportDashboard() {
 
       {/* Main */}
       <main className="flex-1 lg:ml-64 p-4 md:p-6 max-w-[1440px] mx-auto w-full">
-        
+
         {/* Banner */}
         <header className="glass-card rounded-2xl p-6 mb-6 flex flex-col md:flex-row justify-between items-start md:items-center gap-4 relative overflow-hidden" style={{ boxShadow: '0 0 20px rgba(118,214,213,0.15)' }}>
           <div className="absolute top-0 left-0 w-full h-0.5 bg-gradient-to-r from-primary via-[#93f2f2] to-transparent" />
@@ -144,7 +144,7 @@ export default function ReportDashboard() {
         {/* Key Metrics Row */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
           {[
-            { icon: 'account_balance', label: 'Inflation-Adjusted Target', value: fmt(report.inflated_target), sub: 'at 6% inflation' },
+            { icon: 'account_balance', label: 'Total Target', value: fmt(report.inflated_target), sub: 'all goals inflated' },
             { icon: 'savings', label: 'Monthly Investable', value: fmt(gcm), sub: 'goal contribution' },
             { icon: 'trending_up', label: 'Required Return', value: fmtPct(report.required_nominal_return), sub: 'nominal annual' },
             { icon: 'health_and_safety', label: 'Emergency Fund', value: report.emergency_fund_status?.toUpperCase() || 'UNKNOWN', sub: report.retirement_cushion_strength + ' retirement cushion' },
@@ -165,7 +165,7 @@ export default function ReportDashboard() {
 
           {/* Left: Allocation + Instruments */}
           <section className="xl:col-span-5 space-y-6">
-            
+
             {/* Allocation visual */}
             <div className="glass-card rounded-xl p-6">
               <h3 className="text-[18px] font-bold text-on-surface mb-4">Asset Allocation</h3>
