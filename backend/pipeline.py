@@ -487,7 +487,8 @@ async def explanation_node(state: PlanState) -> PlanState:
             f"- Feasibility: {'Feasible' if feasible else 'Infeasible'}\n"
             f"- Allocation: Equity {eq}%, Debt {dt}%, Gold {gd}%, REIT {re}%\n"
             f"- Insurance Gap Notes: {state.get('coverage_gap_notes', 'Adequate')}\n\n"
-            f"Write a crisp, motivating, executive Markdown advisory report with key insights and next steps."
+            f"Write a crisp, motivating, executive Markdown advisory report with key insights and next steps. "
+            f"IMPORTANT: Keep your response concise and under 400 words (maximum 3-4 short paragraphs). Do not generate excessive verbose text."
         )
         messages = [
             SystemMessage(content=ExplanationAgent.SYSTEM_PROMPT),

@@ -79,6 +79,8 @@ def get_llm(force_json_mode: bool = False):
         base_url=OLLAMA_BASE_URL,
         temperature=OLLAMA_TEMPERATURE,
         num_ctx=OLLAMA_NUM_CTX,
+        num_gpu=99,
+        num_predict=300,
     )
     if force_json_mode:
         # Forces valid JSON output — helps when qwen3:4b adds preamble.

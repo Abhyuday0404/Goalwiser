@@ -1,5 +1,6 @@
 import React from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
+import ThemeToggle from '../components/ThemeToggle';
 
 const fmt = (n) => n ? `₹${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 0 })}` : '₹0';
 const fmtPct = (n) => n ? `${(n * 100).toFixed(1)}%` : '0%';
@@ -26,7 +27,7 @@ const AllocationBar = ({ equity, debt, gold, reit }) => {
   ].filter(s => s.pct > 0);
   return (
     <div>
-      <div className="flex h-4 rounded-full overflow-hidden gap-0.5 mb-3">
+      <div className="flex h-4 rounded-full overflow-hidden gap-0.5 mb-3 shadow-inner">
         {segs.map(s => (
           <div key={s.label} title={`${s.label}: ${s.pct}%`} style={{ width: `${s.pct}%`, background: s.color }} className="transition-all duration-700" />
         ))}
@@ -35,7 +36,7 @@ const AllocationBar = ({ equity, debt, gold, reit }) => {
         {segs.map(s => (
           <div key={s.label} className="flex items-center gap-1.5">
             <div className="w-2.5 h-2.5 rounded-sm" style={{ background: s.color }} />
-            <span className="text-[12px] text-on-surface-variant">{s.label} <strong className="text-on-surface">{s.pct}%</strong></span>
+            <span className="text-[12px] text-on-surface-variant">{s.label} <strong className="text-on-surface font-semibold">{s.pct}%</strong></span>
           </div>
         ))}
       </div>
@@ -49,7 +50,7 @@ const InstrumentCard = ({ instruments, label, color, monthly }) => {
     <div className="space-y-2">
       <h4 className="text-[12px] uppercase tracking-wider font-bold" style={{ color }}>{label}</h4>
       {instruments.map((inst, i) => (
-        <div key={i} className="flex justify-between items-center p-3 bg-surface-container-high/30 rounded-lg border border-outline-variant/20">
+        <div key={i} className="flex justify-between items-center p-3 bg-surface-container-high/30 rounded-xl border border-outline-variant/30 backdrop-blur-sm">
           <div>
             <p className="text-[13px] text-on-surface font-medium">{inst.name}</p>
             <p className="text-[11px] text-on-surface-variant">{inst.type}</p>
@@ -69,13 +70,13 @@ export default function ReportDashboard() {
   // If no report data (direct navigation), show placeholder
   if (!report) {
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center text-on-surface">
-        <div className="text-center p-8">
+      <div className="min-h-screen bg-background flex items-center justify-center text-on-surface p-4">
+        <div className="text-center p-8 max-w-md bg-surface/80 rounded-3xl border border-outline-variant/30 backdrop-blur-xl shadow-2xl">
           <span className="material-symbols-outlined text-[64px] text-primary mb-4 block">analytics</span>
           <h2 className="text-[24px] font-bold mb-2">No Report Generated Yet</h2>
-          <p className="text-on-surface-variant mb-6">Complete the questionnaire to get your personalized financial plan.</p>
+          <p className="text-on-surface-variant mb-6 text-[14px]">Complete the questionnaire to get your personalized financial plan.</p>
           <button onClick={() => navigate('/questionnaire')}
-            className="px-8 py-3 bg-gradient-to-r from-[#76d6d5] to-[#008080] text-[#002020] rounded-xl font-bold text-[13px] uppercase tracking-wider">
+            className="px-8 py-3 bg-gradient-to-r from-[#76d6d5] to-[#008080] text-[#002020] rounded-xl font-bold text-[13px] uppercase tracking-wider hover:opacity-90 transition-all shadow-lg">
             Start Questionnaire
           </button>
         </div>
@@ -86,15 +87,15 @@ export default function ReportDashboard() {
   const gcm = report.goal_contribution_monthly || 0;
 
   return (
-    <div className="bg-background-deep text-on-surface min-h-screen font-body-md overflow-x-hidden flex antialiased">
+    <div className="bg-background text-on-surface min-h-screen font-body-md overflow-x-hidden flex antialiased">
       {/* Sidebar */}
-      <nav className="hidden lg:flex flex-col fixed left-0 top-0 h-full w-64 bg-surface/60 backdrop-blur-2xl border-r border-outline-variant/20 shadow-2xl z-50">
+      <nav className="hidden lg:flex flex-col fixed left-0 top-0 h-full w-64 bg-surface/80 backdrop-blur-2xl border-r border-outline-variant/20 shadow-2xl z-50">
         <div className="px-6 py-5 border-b border-outline-variant/20">
           <div className="flex items-center gap-3 cursor-pointer" onClick={() => navigate('/')}>
             <span className="material-symbols-outlined text-primary text-[28px]">psychology</span>
             <div>
               <h1 className="text-[18px] font-bold text-primary leading-none">GoalWiser</h1>
-              <span className="text-[11px] text-on-surface-variant">Institutional Grade</span>
+              <span className="text-[11px] text-on-surface-variant">Institutional AI Grade</span>
             </div>
           </div>
         </div>
@@ -106,7 +107,7 @@ export default function ReportDashboard() {
             { icon: 'psychology', label: 'AI Advisor' },
           ].map(item => (
             <a key={item.label} href="#"
-              className={`flex items-center gap-3 px-4 py-3 rounded-lg transition-all duration-200 ${item.active ? 'bg-primary-container/20 text-primary border-r-4 border-primary' : 'text-on-surface-variant hover:bg-surface-variant/50 hover:text-primary'}`}>
+              className={`flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-200 ${item.active ? 'bg-primary/10 text-primary font-bold border-r-4 border-primary' : 'text-on-surface-variant hover:bg-surface-variant/50 hover:text-primary'}`}>
               <span className="material-symbols-outlined text-[20px]" style={{ fontVariationSettings: item.active ? "'FILL' 1" : "'FILL' 0" }}>{item.icon}</span>
               <span className="text-[14px]">{item.label}</span>
             </a>
@@ -124,17 +125,18 @@ export default function ReportDashboard() {
       <main className="flex-1 lg:ml-64 p-4 md:p-6 max-w-[1440px] mx-auto w-full">
 
         {/* Banner */}
-        <header className="glass-card rounded-2xl p-6 mb-6 flex flex-col md:flex-row justify-between items-start md:items-center gap-4 relative overflow-hidden" style={{ boxShadow: '0 0 20px rgba(118,214,213,0.15)' }}>
+        <header className="bg-surface/80 backdrop-blur-xl border border-outline-variant/30 rounded-2xl p-6 mb-6 flex flex-col md:flex-row justify-between items-start md:items-center gap-4 relative overflow-hidden shadow-xl">
           <div className="absolute top-0 left-0 w-full h-0.5 bg-gradient-to-r from-primary via-[#93f2f2] to-transparent" />
           <div>
             <h2 className="text-[22px] md:text-[28px] font-bold text-on-surface mb-1">Financial Strategy Report</h2>
-            <p className="text-[14px] text-on-surface-variant">AI analysis complete — your personalised plan is ready for review.</p>
+            <p className="text-[14px] text-on-surface-variant">AI analysis complete — your personalised wealth roadmap is ready.</p>
           </div>
-          <div className="flex items-center gap-6">
+          <div className="flex flex-wrap items-center gap-4">
+            <ThemeToggle />
             <ProfileBadge profile={report.risk_profile} />
-            <div className={`flex items-center gap-2 px-5 py-2 rounded-full border shadow-[0_0_12px_rgba(118,214,213,0.3)] ${report.feasible ? 'bg-primary-container/20 border-primary/30' : 'bg-[#93000a]/20 border-[#ffb4ab]/30'}`}>
-              <span className={`w-2.5 h-2.5 rounded-full animate-pulse ${report.feasible ? 'bg-primary' : 'bg-[#ffb4ab]'}`} />
-              <span className={`text-[12px] font-bold uppercase tracking-widest ${report.feasible ? 'text-primary' : 'text-[#ffb4ab]'}`}>
+            <div className={`flex items-center gap-2 px-4 py-1.5 rounded-full border shadow-sm ${report.feasible ? 'bg-primary/10 border-primary/30 text-primary' : 'bg-error/10 border-error/30 text-error'}`}>
+              <span className={`w-2.5 h-2.5 rounded-full animate-pulse ${report.feasible ? 'bg-primary' : 'bg-error'}`} />
+              <span className="text-[12px] font-bold uppercase tracking-widest">
                 {report.feasible ? 'Feasible' : 'Needs Adjustment'}
               </span>
             </div>
@@ -292,8 +294,8 @@ export default function ReportDashboard() {
                   className="px-5 py-2 rounded-xl border border-outline-variant text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors text-[12px]">
                   Edit Inputs
                 </button>
-                <button className="px-5 py-2 rounded-xl bg-primary/10 text-primary border border-primary/30 hover:bg-primary/20 transition-colors text-[12px]">
-                  Export PDF
+                <button onClick={() => window.print()} className="px-5 py-2 rounded-xl bg-primary/10 text-primary border border-primary/30 hover:bg-primary/20 transition-colors text-[12px] font-semibold flex items-center gap-1.5">
+                  <span className="material-symbols-outlined text-[16px]">print</span> Export PDF
                 </button>
               </div>
             </div>

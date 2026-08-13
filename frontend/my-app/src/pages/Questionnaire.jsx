@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import ThemeToggle from '../components/ThemeToggle';
 
 // ── Risk question definitions ─────────────────────────────────────────────────
 const RISK_QUESTIONS = [
@@ -407,8 +408,11 @@ export default function Questionnaire() {
       {/* Header */}
       <header className="bg-surface/60 backdrop-blur-md border-b border-outline-variant/30 fixed top-0 w-full z-50 flex justify-between items-center px-6 py-4">
         <div className="hidden md:flex w-64" />
-        <div className="font-bold text-[20px] text-primary cursor-pointer" onClick={() => navigate('/')}>GoalWiser</div>
+        <div className="font-bold text-[20px] text-primary cursor-pointer flex items-center gap-2" onClick={() => navigate('/')}>
+          <span className="material-symbols-outlined text-[24px]">psychology</span> GoalWiser
+        </div>
         <div className="flex items-center gap-3">
+          <ThemeToggle />
           <button className="text-on-surface-variant hover:text-primary transition-colors"><span className="material-symbols-outlined text-[20px]">account_circle</span></button>
         </div>
       </header>
@@ -469,7 +473,7 @@ export default function Questionnaire() {
                 {/* ── STEP 1: Profile ──────────────────────────────────── */}
                 {step === 1 && (
                   <>
-                    {sectionTitle('person', 'Basic Profile', 'Tell us about yourself — age, income source, and family situation.')}
+                    {sectionTitle('person', "Let's start with your profile", 'Basic details about your age, retirement horizon, and family count.')}
                     <div className="space-y-4">
                       <div className="grid grid-cols-2 gap-4">
                         <Input label="Your Age" name="age" value={form.age} onChange={handleChange} placeholder="e.g. 32" min="18" max="75" required hint="Used to calculate investment horizon." />
@@ -483,7 +487,7 @@ export default function Questionnaire() {
                 {/* ── STEP 2: Risk (8 MCQ questions) ──────────────────── */}
                 {step === 2 && (
                   <>
-                    {sectionTitle('query_stats', 'Risk Tolerance', `Question ${currentRiskQ + 1} of ${RISK_QUESTIONS.length} — answer honestly, not aspirationally.`)}
+                    {sectionTitle('query_stats', 'Understanding your risk mindset', `Question ${currentRiskQ + 1} of ${RISK_QUESTIONS.length} — answer naturally based on what feels right for you.`)}
                     <div className="mb-2">
                       <div className="w-full h-1 bg-surface-variant rounded-full mb-6 overflow-hidden">
                         <div className="h-full bg-primary/60 transition-all duration-300" style={{ width: `${((currentRiskQ + (currentRiskAnswer > 0 ? 1 : 0)) / RISK_QUESTIONS.length) * 100}%` }} />
@@ -497,7 +501,7 @@ export default function Questionnaire() {
                             key={opt.score}
                             type="button"
                             onClick={() => setRiskAnswer(currentRiskQuestion.id, opt.score)}
-                            className={`w-full text-left p-4 rounded-xl border transition-all duration-200 ${currentRiskAnswer === opt.score ? 'border-primary bg-primary/10 text-primary' : 'border-outline-variant bg-surface-container-high/30 text-on-surface hover:border-primary/50 hover:bg-primary/5'}`}
+                            className={`w-full text-left p-4 rounded-xl border transition-all duration-200 ${currentRiskAnswer === opt.score ? 'border-primary bg-primary/10 text-primary font-medium shadow-sm' : 'border-outline-variant bg-surface-container-high/30 text-on-surface hover:border-primary/50 hover:bg-primary/5'}`}
                           >
                             <div className="flex items-start gap-3">
                               <div className={`w-5 h-5 rounded-full border-2 flex-shrink-0 mt-0.5 flex items-center justify-center ${currentRiskAnswer === opt.score ? 'border-primary bg-primary' : 'border-outline-variant'}`}>
@@ -515,15 +519,15 @@ export default function Questionnaire() {
                 {/* ── STEP 3: Finances ─────────────────────────────────── */}
                 {step === 3 && (
                   <>
-                    {sectionTitle('payments', 'Income & Expenses', 'Your real monthly cash flow — be as accurate as possible.')}
+                    {sectionTitle('payments', 'Monthly Cash Flow', 'Tell us about your net income and expenses so we can calculate your true surplus.')}
                     <div className="space-y-4">
                       <Input label="Monthly Take-Home Income" name="monthly_income" value={form.monthly_income} onChange={handleChange} placeholder="0" prefix="attach_money" suffix="₹" required hint="Net after taxes." />
                       <div className="space-y-2">
-                        <label className="block text-[11px] text-on-surface uppercase tracking-wider">Income Type</label>
+                        <label className="block text-[11px] text-on-surface uppercase tracking-wider font-semibold">Income Type</label>
                         <div className="flex gap-3">
                           {['fixed', 'variable'].map(t => (
                             <button key={t} type="button" onClick={() => set('income_type', t)}
-                              className={`flex-1 py-3 rounded-xl border text-[13px] capitalize transition-all ${form.income_type === t ? 'border-primary bg-primary/10 text-primary' : 'border-outline-variant text-on-surface-variant hover:border-primary/50'}`}>
+                              className={`flex-1 py-3 rounded-xl border text-[13px] capitalize transition-all ${form.income_type === t ? 'border-primary bg-primary/10 text-primary font-bold' : 'border-outline-variant text-on-surface-variant hover:border-primary/50'}`}>
                               {t === 'fixed' ? '🏢 Fixed (Salaried)' : '📈 Variable (Freelance/Business)'}
                             </button>
                           ))}
@@ -539,14 +543,14 @@ export default function Questionnaire() {
                       {/* Loans */}
                       <div className="pt-2">
                         <div className="flex items-center justify-between mb-3">
-                          <label className="text-[11px] text-on-surface uppercase tracking-wider">Active Loans</label>
-                          <button type="button" onClick={addLoan} className="flex items-center gap-1 text-[12px] text-primary hover:text-primary/80 transition-colors">
+                          <label className="text-[11px] text-on-surface uppercase tracking-wider font-semibold">Active Loans</label>
+                          <button type="button" onClick={addLoan} className="flex items-center gap-1 text-[12px] text-primary hover:text-primary/80 transition-colors font-semibold">
                             <span className="material-symbols-outlined text-[16px]">add_circle</span> Add Loan
                           </button>
                         </div>
                         {form.loans.length === 0 && (
-                          <div className="text-center py-4 text-[13px] text-on-surface-variant/60 border border-dashed border-outline-variant rounded-xl">
-                            No loans added. Click "Add Loan" if you have active EMIs.
+                          <div className="text-center py-4 text-[13px] text-on-surface-variant/60 border border-dashed border-outline-variant/60 rounded-xl">
+                            No active loans. Click "Add Loan" if you pay monthly EMIs.
                           </div>
                         )}
                         {form.loans.map((loan, i) => (
@@ -594,7 +598,7 @@ export default function Questionnaire() {
                 {/* ── STEP 4: Retirement Assets ─────────────────────────── */}
                 {step === 4 && (
                   <>
-                    {sectionTitle('account_balance', 'Retirement & Long-Term Assets', 'Existing EPF, PPF, NPS, and other retirement savings. Enter 0 if not applicable.')}
+                    {sectionTitle('account_balance', 'Existing Long-Term Savings', 'EPF, PPF, NPS, or other retirement accounts you already have saved.')}
                     <div className="space-y-4">
                       {/* EPF */}
                       <Toggle label="Employees' Provident Fund (EPF)" checked={form.has_epf} onChange={() => set('has_epf', !form.has_epf)} hint="Salaried employees with EPF deductions." />
@@ -630,7 +634,7 @@ export default function Questionnaire() {
                             <div className="flex gap-3">
                               {['auto', 'active'].map(m => (
                                 <button key={m} type="button" onClick={() => setNested('nps', 'mode', m)}
-                                  className={`flex-1 py-2 rounded-lg border text-[13px] capitalize transition-all ${form.nps.mode === m ? 'border-primary bg-primary/10 text-primary' : 'border-outline-variant text-on-surface-variant'}`}>
+                                  className={`flex-1 py-2 rounded-lg border text-[13px] capitalize transition-all ${form.nps.mode === m ? 'border-primary bg-primary/10 text-primary font-bold' : 'border-outline-variant text-on-surface-variant'}`}>
                                   {m === 'auto' ? '🤖 Auto Choice' : '✋ Active Choice'}
                                 </button>
                               ))}
@@ -665,7 +669,7 @@ export default function Questionnaire() {
                 {/* ── STEP 5: Insurance ──────────────────────────────────── */}
                 {step === 5 && (
                   <>
-                    {sectionTitle('verified_user', 'Insurance Adequacy', 'Your financial safety net is checked before investment planning begins.')}
+                    {sectionTitle('verified_user', 'Protection & Insurance Safety', 'We check your health and life safety net before allocating investments.')}
                     <div className="space-y-4">
                       <Toggle label="I have Life Insurance" checked={form.has_life_insurance} onChange={() => set('has_life_insurance', !form.has_life_insurance)} hint="Term plan, whole life, or ULIP." />
                       {form.has_life_insurance && (

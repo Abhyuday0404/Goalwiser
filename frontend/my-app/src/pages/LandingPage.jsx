@@ -1,5 +1,6 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
+import ThemeToggle from '../components/ThemeToggle';
 
 const LandingPage = () => {
   const navigate = useNavigate();
@@ -10,8 +11,8 @@ const LandingPage = () => {
       <header className="fixed top-0 w-full z-50 bg-surface/60 backdrop-blur-xl border-b border-white/10 shadow-2xl transition-all duration-300 ease-in-out">
         <div className="flex justify-between items-center px-container-margin h-20 max-w-[1440px] mx-auto">
           {/* Brand */}
-          <a className="font-headline-lg text-headline-lg font-bold text-primary hover:opacity-80 transition-opacity duration-300 ease-in-out" href="/">
-            GoalWiser
+          <a className="font-headline-lg text-headline-lg font-bold text-primary hover:opacity-80 transition-opacity duration-300 ease-in-out flex items-center gap-2" href="/">
+            <span className="material-symbols-outlined text-[28px]">psychology</span> GoalWiser
           </a>
           {/* Navigation Links (Desktop) */}
           <nav className="hidden md:flex gap-stack-md">
@@ -21,7 +22,8 @@ const LandingPage = () => {
             <a className="font-body-md text-body-md text-on-surface-variant hover:text-primary transition-colors duration-300 ease-in-out hover:opacity-80 transition-opacity" href="#">Security</a>
           </nav>
           {/* Trailing Action */}
-          <div className="hidden md:block">
+          <div className="hidden md:flex items-center gap-4">
+            <ThemeToggle />
             <button 
               onClick={() => navigate('/questionnaire')}
               className="btn-primary px-6 py-2 rounded-lg font-label-md text-label-md uppercase tracking-wider"
