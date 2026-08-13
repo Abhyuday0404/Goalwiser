@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import ThemeToggle from '../components/ThemeToggle';
+import MarketTicker from '../components/MarketTicker';
 
 // ── Risk question definitions ─────────────────────────────────────────────────
 const RISK_QUESTIONS = [
@@ -574,7 +575,7 @@ export default function Questionnaire() {
       <div className="fixed inset-0 bg-background -z-20" />
 
       {/* Header */}
-      <header className="bg-surface/60 backdrop-blur-md border-b border-outline-variant/30 fixed top-0 w-full z-50 flex justify-between items-center px-6 py-4">
+      <header className="bg-surface/60 backdrop-blur-md border-b border-outline-variant/30 fixed top-0 w-full z-50 flex justify-between items-center px-4 md:px-6 py-4">
         <div className="font-bold text-[20px] text-primary cursor-pointer flex items-center gap-2" onClick={() => navigate('/')}>
           <span className="material-symbols-outlined text-[26px]">psychology</span> GoalWiser
         </div>
@@ -622,8 +623,14 @@ export default function Questionnaire() {
       </nav>
 
       {/* Main */}
-      <main className="flex-1 flex flex-col pt-20 md:pl-64 overflow-y-auto px-4 md:px-6 pb-20">
-        <div className="w-full max-w-4xl mx-auto flex flex-col items-center justify-center min-h-[calc(100vh-140px)] py-8">
+      <main className="flex-1 flex flex-col pt-20 md:pl-64 overflow-y-auto pb-20">
+        
+        {/* Full-Width Market Ticker Carousel Bar (Below Header) */}
+        <div className="w-full z-30 relative">
+          <MarketTicker />
+        </div>
+
+        <div className="w-full max-w-4xl mx-auto flex flex-col items-center justify-center min-h-[calc(100vh-180px)] py-6 px-4 md:px-6">
 
           {/* Mobile step dots */}
           <div className="md:hidden flex gap-2 mb-6">

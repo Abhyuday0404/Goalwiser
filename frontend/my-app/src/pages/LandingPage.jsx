@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import ThemeToggle from '../components/ThemeToggle';
+import MarketTicker from '../components/MarketTicker';
 
 const LandingPage = () => {
   const navigate = useNavigate();
@@ -16,9 +17,10 @@ const LandingPage = () => {
       <header className="fixed top-0 w-full z-50 bg-surface/80 backdrop-blur-xl border-b border-outline-variant/30 shadow-md transition-all duration-300">
         <div className="flex justify-between items-center px-6 h-20 max-w-[1440px] mx-auto">
           {/* Brand */}
-          <a className="text-[22px] font-bold text-primary hover:opacity-80 transition-opacity flex items-center gap-2" href="/">
+          <a className="text-[22px] font-bold text-primary hover:opacity-80 transition-opacity flex items-center gap-2 flex-shrink-0" href="/">
             <span className="material-symbols-outlined text-[28px]">psychology</span> GoalWiser
           </a>
+
           {/* Navigation Links */}
           <nav className="hidden md:flex gap-8">
             <a className="text-[14px] font-semibold text-primary border-b-2 border-primary pb-1" href="#platform">Platform</a>
@@ -27,7 +29,7 @@ const LandingPage = () => {
             <a className="text-[14px] text-on-surface-variant hover:text-primary transition-colors" href="#faq">FAQ</a>
           </nav>
           {/* Trailing Action */}
-          <div className="hidden md:flex items-center gap-4">
+          <div className="hidden md:flex items-center gap-4 flex-shrink-0">
             <ThemeToggle />
             <button 
               onClick={() => navigate('/questionnaire')}
@@ -47,7 +49,12 @@ const LandingPage = () => {
       </header>
 
       {/* Main Content */}
-      <main className="flex-grow pt-24">
+      <main className="flex-grow pt-20">
+
+        {/* Full-Width Market Ticker Carousel Bar (Across whole page below Header) */}
+        <div className="w-full z-40 relative">
+          <MarketTicker />
+        </div>
 
         {/* Hero Section */}
         <section className="relative py-16 md:py-24 px-6 overflow-hidden" id="platform">
