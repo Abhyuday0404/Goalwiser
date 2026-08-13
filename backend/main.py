@@ -205,6 +205,7 @@ class AnalyzeResponse(BaseModel):
     goal_contribution_monthly: float
     inflated_target: float
     required_nominal_return: float
+    expected_portfolio_return: Optional[float] = 0.10
     equity_pct: float
     debt_pct: float
     gold_pct: float
@@ -332,6 +333,7 @@ async def analyze(payload: AnalyzeRequest):
                         goal_contribution_monthly=final_state.get("goal_contribution_monthly", 0.0),
                         inflated_target=final_state.get("inflated_target", 0.0),
                         required_nominal_return=final_state.get("required_nominal_return", 0.0),
+                        expected_portfolio_return=final_state.get("expected_portfolio_return", 0.10),
                         equity_pct=final_state.get("equity_pct", 60.0),
                         debt_pct=final_state.get("debt_pct", 30.0),
                         gold_pct=final_state.get("gold_pct", 6.0),

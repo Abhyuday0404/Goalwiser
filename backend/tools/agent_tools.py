@@ -453,4 +453,5 @@ def compute_asset_allocation(
         "debt_pct": round(debt_pct, 1),
         "gold_pct": round(gold_pct, 1),
         "reit_pct": round(reit_pct, 1),
+        "expected_portfolio_return": round((final_equity * 0.12 + debt_pct * 0.07 + gold_pct * 0.08 + reit_pct * 0.09) / 100, 4),
     }

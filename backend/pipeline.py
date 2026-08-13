@@ -108,6 +108,7 @@ class PlanState(TypedDict, total=False):
     debt_pct: float
     gold_pct: float
     reit_pct: float
+    expected_portfolio_return: float
     glide_factor_applied: float
     cushion_adjustment_applied: bool
     allocation_rationale: str
@@ -408,6 +409,7 @@ async def asset_allocation_node(state: PlanState) -> PlanState:
         "debt_pct": result["debt_pct"],
         "gold_pct": result["gold_pct"],
         "reit_pct": result["reit_pct"],
+        "expected_portfolio_return": result.get("expected_portfolio_return", 0.10),
         "glide_factor_applied": result["glide_factor"],
         "cushion_adjustment_applied": result["cushion_adj_applied"],
         "allocation_rationale": (

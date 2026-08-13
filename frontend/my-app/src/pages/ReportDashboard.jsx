@@ -80,8 +80,16 @@ export default function ReportDashboard() {
 
   const gcm = report.goal_contribution_monthly || 0;
   const targetCorpus = report.inflated_target || 10000000;
-  const returnRate = report.required_nominal_return > 0 ? report.required_nominal_return : 0.10;
-  
+  const expectedPortfolioReturn = (
+    ((report.equity_pct || 60) * 0.12) +
+    ((report.debt_pct || 30) * 0.07) +
+    ((report.gold_pct || 6) * 0.08) +
+    ((report.reit_pct || 4) * 0.09)
+  ) / 100;
+  const returnRate = (report.required_nominal_return && report.required_nominal_return > 0) 
+    ? report.required_nominal_return 
+    : (report.expected_portfolio_return || expectedPortfolioReturn || 0.10);
+
   // Generate 15-Year Compounding Projection Trajectory for Recharts AreaChart
   const trajectoryYears = 15;
   const growthData = [];
@@ -192,7 +200,12 @@ export default function ReportDashboard() {
           {[
             { icon: 'account_balance', label: 'Target Wealth Corpus', value: fmtLakhs(report.inflated_target), sub: 'Inflated 6% CPI per annum' },
             { icon: 'savings', label: 'Monthly SIP Needed', value: fmt(gcm), sub: 'Net investable contribution' },
-            { icon: 'trending_up', label: 'Target CAGR Return', value: fmtPct(report.required_nominal_return), sub: 'Nominal annual rate' },
+            { 
+              icon: 'trending_up', 
+              label: (report.required_nominal_return && report.required_nominal_return > 0) ? 'Target CAGR Return' : 'Expected Portfolio CAGR', 
+              value: fmtPct(returnRate), 
+              sub: (report.required_nominal_return && report.required_nominal_return > 0) ? 'Required nominal annual rate' : 'Approx annual growth rate' 
+            },
             { icon: 'health_and_safety', label: 'Emergency Cushion', value: report.emergency_fund_status?.toUpperCase() || 'ADEQUATE', sub: `${report.retirement_cushion_strength} retirement buffer` },
           ].map((m, idx) => (
             <div key={idx} className="glass-card rounded-2xl p-5 border border-outline-variant/40 hover:border-primary/40 transition-all shadow-md">
