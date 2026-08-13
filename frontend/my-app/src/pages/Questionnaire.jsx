@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import ThemeToggle from '../components/ThemeToggle';
-import MarketTicker from '../components/MarketTicker';
 
 // ── Risk question definitions ─────────────────────────────────────────────────
 const RISK_QUESTIONS = [
@@ -280,7 +279,7 @@ const Input = ({
           </div>
         )}
         <input
-          className={`w-full bg-surface-container-high/50 backdrop-blur-sm border border-outline-variant rounded-xl py-3 ${prefix ? 'pl-11' : 'pl-4'} ${suffix ? 'pr-16' : 'pr-4'} text-on-surface text-[14px] focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all placeholder:text-on-surface-variant/40`}
+          className={`w-full bg-surface-container-high border border-outline-variant/80 rounded-xl py-3 ${prefix ? 'pl-11' : 'pl-4'} ${suffix ? 'pr-16' : 'pr-4'} text-on-surface text-[14px] font-semibold focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none transition-all placeholder:text-on-surface-variant/40 shadow-inner`}
           type={type} 
           name={name} 
           value={value} 
@@ -623,13 +622,7 @@ export default function Questionnaire() {
 
       {/* Main */}
       <main className="flex-1 flex flex-col pt-20 md:pl-64 overflow-y-auto pb-20">
-        
-        {/* Full-Width Market Ticker Carousel Bar (Below Header) */}
-        <div className="w-full z-30 relative">
-          <MarketTicker />
-        </div>
-
-        <div className="w-full max-w-4xl mx-auto flex flex-col items-center justify-center min-h-[calc(100vh-180px)] py-6 px-4 md:px-6">
+        <div className="w-full max-w-4xl mx-auto flex flex-col items-center justify-center min-h-[calc(100vh-140px)] py-8 px-4 md:px-6">
 
           {/* Mobile step dots */}
           <div className="md:hidden flex gap-2 mb-6">

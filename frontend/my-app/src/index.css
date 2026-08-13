@@ -58,6 +58,27 @@ body {
     transition: background-color 0.3s ease, color 0.3s ease;
 }
 
+input, select, textarea {
+    background-color: var(--surface-container-high) !important;
+    color: var(--text-on-surface) !important;
+    border-color: var(--border-outline);
+}
+
+input::placeholder, textarea::placeholder {
+    color: var(--text-muted);
+    opacity: 0.6;
+}
+
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus,
+select:-webkit-autofill,
+textarea:-webkit-autofill {
+    -webkit-text-fill-color: var(--text-on-surface) !important;
+    -webkit-box-shadow: 0 0 0px 1000px var(--surface-container-high) inset !important;
+    transition: background-color 5000s ease-in-out 0s;
+}
+
 @layer utilities {
     .bg-background {
         background-color: var(--bg-color);
