@@ -307,17 +307,25 @@ const Input = ({
 };
 
 const Toggle = ({ label, checked, onChange, hint }) => (
-  <div className="flex items-center justify-between p-3 bg-surface-container-high/30 rounded-xl border border-outline-variant/40">
-    <div>
-      <span className="text-[13px] text-on-surface font-medium">{label}</span>
-      {hint && <p className="text-[11px] text-on-surface-variant/70 mt-0.5">{hint}</p>}
+  <div className={`flex items-center justify-between p-3.5 rounded-xl border transition-all ${checked ? 'bg-primary/10 border-primary/40 shadow-sm' : 'bg-surface-container-high/40 border-outline-variant/60'}`}>
+    <div className="pr-4">
+      <span className="text-[13px] text-on-surface font-bold">{label}</span>
+      {hint && <p className="text-[11px] text-on-surface-variant/80 mt-0.5">{hint}</p>}
     </div>
     <button
       type="button"
       onClick={onChange}
-      className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors duration-200 ${checked ? 'bg-primary' : 'bg-surface-variant'}`}
+      className={`relative inline-flex h-7 w-12 flex-shrink-0 cursor-pointer rounded-full border border-outline-variant transition-colors duration-200 ease-in-out focus:outline-none ${
+        checked ? 'bg-primary' : 'bg-surface-variant/90 hover:bg-surface-variant'
+      }`}
+      role="switch"
+      aria-checked={checked}
     >
-      <span className={`inline-block h-4 w-4 rounded-full bg-white shadow transform transition-transform duration-200 ${checked ? 'translate-x-6' : 'translate-x-1'}`} />
+      <span
+        className={`pointer-events-none inline-block h-5 w-5 transform rounded-full shadow-md ring-0 transition duration-200 ease-in-out mt-0.5 ${
+          checked ? 'translate-x-5 bg-white' : 'translate-x-0.5 bg-outline'
+        }`}
+      />
     </button>
   </div>
 );
@@ -567,9 +575,8 @@ export default function Questionnaire() {
 
       {/* Header */}
       <header className="bg-surface/60 backdrop-blur-md border-b border-outline-variant/30 fixed top-0 w-full z-50 flex justify-between items-center px-6 py-4">
-        <div className="hidden md:flex w-64" />
         <div className="font-bold text-[20px] text-primary cursor-pointer flex items-center gap-2" onClick={() => navigate('/')}>
-          <span className="material-symbols-outlined text-[24px]">psychology</span> GoalWiser
+          <span className="material-symbols-outlined text-[26px]">psychology</span> GoalWiser
         </div>
         <div className="flex items-center gap-3">
           <ThemeToggle />
@@ -836,21 +843,143 @@ export default function Questionnaire() {
                 {step === 5 && (
                   <>
                     {sectionTitle('verified_user', 'Protection & Insurance Safety', 'We check your health and life safety net before allocating investments.')}
-                    <div className="space-y-4">
-                      <Toggle label="I have Life Insurance" checked={form.has_life_insurance} onChange={() => set('has_life_insurance', !form.has_life_insurance)} hint="Term plan, whole life, or ULIP." />
-                      {form.has_life_insurance && (
-                        <div className="ml-4 p-4 bg-surface-container-high/20 rounded-xl border border-primary/20">
-                          <Input label="Total Sum Assured (across all policies)" name="life_sum_assured" value={form.life_sum_assured} onChange={handleChange} suffix="₹" placeholder="0" hint="Add up all life policy cover amounts." />
-                        </div>
-                      )}
+                    <div className="space-y-5">
 
-                      <Toggle label="I have Health Insurance" checked={form.has_health_insurance} onChange={() => set('has_health_insurance', !form.has_health_insurance)} hint="Individual or family floater policy." />
-                      {form.has_health_insurance && (
-                        <div className="ml-4 p-4 bg-surface-container-high/20 rounded-xl border border-primary/20 space-y-3">
-                          <Input label="Total Sum Insured" name="health_sum_insured" value={form.health_sum_insured} onChange={handleChange} suffix="₹" placeholder="0" />
-                          <Toggle label="Policy covers all dependents" checked={form.covers_all_dependents} onChange={() => set('covers_all_dependents', !form.covers_all_dependents)} hint="Includes spouse, children, parents if applicable." />
+                      {/* Life Insurance Block */}
+                      <div className="p-4 bg-surface-container-high/30 rounded-xl border border-outline-variant/40 space-y-3">
+                        <div className="flex items-center justify-between flex-wrap gap-2">
+                          <div>
+                            <h4 className="text-[14px] font-bold text-on-surface flex items-center gap-2">
+                              <span className="material-symbols-outlined text-primary text-[20px]">shield</span>
+                              Life Insurance Cover
+                            </h4>
+                            <p className="text-[11px] text-on-surface-variant/70">Term plan, whole life, or ULIP policies.</p>
+                          </div>
+                          <div className="flex gap-2">
+                            <button
+                              type="button"
+                              onClick={() => set('has_life_insurance', true)}
+                              className={`px-4 py-2 rounded-xl text-[12px] font-bold transition-all ${form.has_life_insurance ? 'bg-primary text-on-primary shadow-md' : 'bg-surface-variant text-on-surface-variant hover:bg-primary/20'}`}
+                            >
+                              Yes, I Have
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => { set('has_life_insurance', false); set('life_sum_assured', ''); }}
+                              className={`px-4 py-2 rounded-xl text-[12px] font-bold transition-all ${!form.has_life_insurance ? 'bg-surface-variant text-on-surface font-bold border border-outline-variant' : 'bg-surface-variant/40 text-on-surface-variant hover:bg-surface-variant'}`}
+                            >
+                              No Cover
+                            </button>
+                          </div>
                         </div>
-                      )}
+
+                        {form.has_life_insurance && (
+                          <div className="pt-2 border-t border-outline-variant/30 space-y-2.5 animate-fadeIn">
+                            <Input 
+                              label="Total Sum Assured (across all policies)" 
+                              name="life_sum_assured" 
+                              value={form.life_sum_assured} 
+                              onChange={handleChange} 
+                              prefix="currency_rupee" 
+                              suffix="₹" 
+                              placeholder="e.g. 10000000 (1 Crore)" 
+                              hint="Sum assured of all your active term / life insurance policies." 
+                            />
+
+                            {/* Quick Amount Presets for Life Insurance */}
+                            <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                              <span className="text-[10px] text-on-surface-variant font-medium">Quick Presets:</span>
+                              {[
+                                { label: '50 Lakhs', val: '5000000' },
+                                { label: '1 Crore', val: '10000000' },
+                                { label: '1.5 Crores', val: '15000000' },
+                                { label: '2 Crores', val: '20000000' },
+                                { label: '3 Crores', val: '30000000' },
+                              ].map(p => (
+                                <button
+                                  key={p.val}
+                                  type="button"
+                                  onClick={() => set('life_sum_assured', p.val)}
+                                  className={`px-2.5 py-1 rounded-lg border text-[11px] font-medium transition-all ${form.life_sum_assured === p.val ? 'border-primary bg-primary text-on-primary font-bold shadow-sm' : 'border-outline-variant/60 text-on-surface-variant hover:border-primary/50'}`}
+                                >
+                                  {p.label}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Health Insurance Block */}
+                      <div className="p-4 bg-surface-container-high/30 rounded-xl border border-outline-variant/40 space-y-3">
+                        <div className="flex items-center justify-between flex-wrap gap-2">
+                          <div>
+                            <h4 className="text-[14px] font-bold text-on-surface flex items-center gap-2">
+                              <span className="material-symbols-outlined text-primary text-[20px]">health_and_safety</span>
+                              Health Insurance Cover
+                            </h4>
+                            <p className="text-[11px] text-on-surface-variant/70">Individual or family floater mediclaim policy.</p>
+                          </div>
+                          <div className="flex gap-2">
+                            <button
+                              type="button"
+                              onClick={() => set('has_health_insurance', true)}
+                              className={`px-4 py-2 rounded-xl text-[12px] font-bold transition-all ${form.has_health_insurance ? 'bg-primary text-on-primary shadow-md' : 'bg-surface-variant text-on-surface-variant hover:bg-primary/20'}`}
+                            >
+                              Yes, I Have
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => { set('has_health_insurance', false); set('health_sum_insured', ''); }}
+                              className={`px-4 py-2 rounded-xl text-[12px] font-bold transition-all ${!form.has_health_insurance ? 'bg-surface-variant text-on-surface font-bold border border-outline-variant' : 'bg-surface-variant/40 text-on-surface-variant hover:bg-surface-variant'}`}
+                            >
+                              No Cover
+                            </button>
+                          </div>
+                        </div>
+
+                        {form.has_health_insurance && (
+                          <div className="pt-2 border-t border-outline-variant/30 space-y-3 animate-fadeIn">
+                            <Input 
+                              label="Total Sum Insured (Family/Individual)" 
+                              name="health_sum_insured" 
+                              value={form.health_sum_insured} 
+                              onChange={handleChange} 
+                              prefix="currency_rupee" 
+                              suffix="₹" 
+                              placeholder="e.g. 1000000 (10 Lakhs)" 
+                            />
+
+                            {/* Quick Amount Presets for Health Insurance */}
+                            <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                              <span className="text-[10px] text-on-surface-variant font-medium">Quick Presets:</span>
+                              {[
+                                { label: '5 Lakhs', val: '500000' },
+                                { label: '10 Lakhs', val: '1000000' },
+                                { label: '15 Lakhs', val: '1500000' },
+                                { label: '25 Lakhs', val: '2500000' },
+                                { label: '50 Lakhs', val: '5000000' },
+                              ].map(p => (
+                                <button
+                                  key={p.val}
+                                  type="button"
+                                  onClick={() => set('health_sum_insured', p.val)}
+                                  className={`px-2.5 py-1 rounded-lg border text-[11px] font-medium transition-all ${form.health_sum_insured === p.val ? 'border-primary bg-primary text-on-primary font-bold shadow-sm' : 'border-outline-variant/60 text-on-surface-variant hover:border-primary/50'}`}
+                                >
+                                  {p.label}
+                                </button>
+                              ))}
+                            </div>
+
+                            <Toggle 
+                              label="Policy covers all dependents" 
+                              checked={form.covers_all_dependents} 
+                              onChange={() => set('covers_all_dependents', !form.covers_all_dependents)} 
+                              hint="Includes spouse, children, or dependent parents." 
+                            />
+                          </div>
+                        )}
+                      </div>
 
                       <div className="mt-4 p-4 bg-primary/5 border border-primary/20 rounded-xl">
                         <p className="text-[12px] text-primary/80 leading-relaxed">
