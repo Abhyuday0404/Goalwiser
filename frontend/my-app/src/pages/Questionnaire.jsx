@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import ThemeToggle from '../components/ThemeToggle';
 import MarketTicker from '../components/MarketTicker';
@@ -563,7 +563,6 @@ export default function Questionnaire() {
     </div>
   );
 
-  const riskAnswered = RISK_QUESTIONS.every(q => form.section_a[q.id] > 0);
   const currentRiskQuestion = RISK_QUESTIONS[currentRiskQ];
   const currentRiskAnswer = form.section_a[currentRiskQuestion?.id];
 

@@ -30,7 +30,7 @@ export default function MarketTicker() {
             setRates(data);
           }
         }
-      } catch (err) {
+      } catch {
         // Fallback rates will remain active
       }
     };

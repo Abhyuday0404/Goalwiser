@@ -44,7 +44,7 @@ const AllocationBar = ({ equity, debt, gold, reit }) => {
   );
 };
 
-const InstrumentCard = ({ instruments, label, color, monthly }) => {
+const InstrumentCard = ({ instruments, label, color }) => {
   if (!instruments || instruments.length === 0) return null;
   return (
     <div className="space-y-2">
