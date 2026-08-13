@@ -387,15 +387,18 @@ def get_market_rates():
         {"symbol": "NIFTY 50", "name": "Nifty 50 Index", "price": 24365.80, "change_pct": 0.52, "type": "index", "formatted": "24,365.80"},
         {"symbol": "SENSEX", "name": "BSE Sensex", "price": 79940.10, "change_pct": 0.48, "type": "index", "formatted": "79,940.10"},
         {"symbol": "GOLD 24K", "name": "Gold 24K (10g)", "price": 69850.00, "change_pct": 0.65, "type": "gold", "formatted": "₹69,850/10g"},
-        {"symbol": "SILVER 999", "name": "Silver 999 (1kg)", "price": 83200.00, "change_pct": 0.30, "type": "commodity", "formatted": "₹83,200/kg"},
         {"symbol": "NIFTY BANK", "name": "Nifty Bank Index", "price": 51820.40, "change_pct": -0.15, "type": "index", "formatted": "51,820.40"},
-        {"symbol": "SGB 2024", "name": "Sovereign Gold Bond", "price": 6250.00, "change_pct": 0.40, "type": "gold", "formatted": "₹6,250/g"},
         {"symbol": "NIFTY IT", "name": "Nifty IT Index", "price": 38950.00, "change_pct": 1.10, "type": "index", "formatted": "38,950.00"},
-        {"symbol": "EMBASSY REIT", "name": "Embassy Office REIT", "price": 395.50, "change_pct": 0.25, "type": "reit", "formatted": "₹395.50"},
-        {"symbol": "TCS", "name": "Tata Consultancy Svcs", "price": 4180.00, "change_pct": 0.85, "type": "stock", "formatted": "₹4,180.00"},
+        {"symbol": "BSE MIDCAP", "name": "BSE MidCap Index", "price": 46250.00, "change_pct": 0.65, "type": "index", "formatted": "46,250.00"},
         {"symbol": "RELIANCE", "name": "Reliance Industries", "price": 2980.00, "change_pct": 0.60, "type": "stock", "formatted": "₹2,980.00"},
+        {"symbol": "TCS", "name": "Tata Consultancy Svcs", "price": 4180.00, "change_pct": 0.85, "type": "stock", "formatted": "₹4,180.00"},
         {"symbol": "HDFC BANK", "name": "HDFC Bank Ltd", "price": 1640.50, "change_pct": 0.35, "type": "stock", "formatted": "₹1,640.50"},
+        {"symbol": "ICICI BANK", "name": "ICICI Bank Ltd", "price": 1215.50, "change_pct": 0.90, "type": "stock", "formatted": "₹1,215.50"},
+        {"symbol": "SBIN", "name": "State Bank of India", "price": 845.20, "change_pct": 0.75, "type": "stock", "formatted": "₹845.20"},
+        {"symbol": "TATA MOTORS", "name": "Tata Motors Ltd", "price": 1085.00, "change_pct": 1.35, "type": "stock", "formatted": "₹1,085.00"},
         {"symbol": "INFY", "name": "Infosys Ltd", "price": 1820.00, "change_pct": 1.20, "type": "stock", "formatted": "₹1,820.00"},
+        {"symbol": "BAJFINANCE", "name": "Bajaj Finance Ltd", "price": 6890.00, "change_pct": 0.80, "type": "stock", "formatted": "₹6,890.00"},
+        {"symbol": "L&T", "name": "Larsen & Toubro", "price": 3620.00, "change_pct": 0.45, "type": "stock", "formatted": "₹3,620.00"},
     ]
 
     try:
