@@ -113,7 +113,8 @@ const STEPS = [
   { id: 3, label: 'Finances', icon: 'payments', desc: 'Income & Expenses' },
   { id: 4, label: 'Assets', icon: 'account_balance', desc: 'Retirement Assets' },
   { id: 5, label: 'Insurance', icon: 'verified_user', desc: 'Insurance' },
-  { id: 6, label: 'Goal', icon: 'flag', desc: 'Your Goal' },
+  { id: 6, label: 'Goals', icon: 'flag', desc: 'Financial Goals' },
+  { id: 7, label: 'Inflows', icon: 'savings', desc: 'Future Inflows' },
 ];
 
 // ── Initial form state ────────────────────────────────────────────────────────
@@ -146,22 +147,164 @@ const initialForm = {
   lumpsum_inflows: [],
 };
 
+// ── Indian Currency Utilities ───────────────────────────────────────────────
+export function numberToWordsIndian(num) {
+  if (num === undefined || num === null || num === '' || isNaN(num)) return '';
+  let n = Math.floor(Number(num));
+  if (n <= 0) return '';
+
+  const units = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten',
+    'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
+  const tens = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
+
+  function convertChunk(val) {
+    let str = '';
+    if (val >= 100) {
+      str += units[Math.floor(val / 100)] + ' Hundred ';
+      val %= 100;
+    }
+    if (val >= 20) {
+      str += tens[Math.floor(val / 10)] + (val % 10 !== 0 ? ' ' + units[val % 10] : '') + ' ';
+    } else if (val > 0) {
+      str += units[val] + ' ';
+    }
+    return str;
+  }
+
+  let words = '';
+
+  if (n >= 10000000) {
+    words += convertChunk(Math.floor(n / 10000000)) + 'Crore ';
+    n %= 10000000;
+  }
+  if (n >= 100000) {
+    words += convertChunk(Math.floor(n / 100000)) + 'Lakh ';
+    n %= 100000;
+  }
+  if (n >= 1000) {
+    words += convertChunk(Math.floor(n / 1000)) + 'Thousand ';
+    n %= 1000;
+  }
+  if (n > 0) {
+    words += convertChunk(n);
+  }
+
+  return words.trim().replace(/\s+/g, ' ') + ' Rupees';
+}
+
+export function parseAmountToRupees(val) {
+  if (!val && val !== 0) return 0;
+  const num = parseFloat(val);
+  if (isNaN(num) || num <= 0) return 0;
+  if (num <= 1000) {
+    return Math.round(num * 100000);
+  }
+  return Math.round(num);
+}
+
+export function formatIndianCurrency(num) {
+  if (!num && num !== 0) return '₹0';
+  const val = Number(num);
+  if (isNaN(val)) return '₹0';
+  return '₹ ' + val.toLocaleString('en-IN');
+}
+
+export function getAmountWordsDisplay(val, isLakhs = false) {
+  if (val === undefined || val === null || val === '' || isNaN(val)) return null;
+  const num = parseFloat(val);
+  if (isNaN(num) || num <= 0) return null;
+
+  let rupees = num;
+  if (isLakhs) {
+    rupees = parseAmountToRupees(val);
+  } else {
+    rupees = Math.round(num);
+  }
+
+  const words = numberToWordsIndian(rupees);
+  if (!words) return null;
+  const formattedCurrency = formatIndianCurrency(rupees);
+
+  return {
+    rupees,
+    words,
+    formattedCurrency,
+    displayStr: `In Words: ${words} (${formattedCurrency})`
+  };
+}
+
 // ── Helpers ───────────────────────────────────────────────────────────────────
-const Input = ({ label, name, value, onChange, type = 'number', placeholder = '', hint = '', prefix = '', suffix = '', min, max, required }) => (
-  <div className="space-y-2">
-    <label className="block font-label-md text-[11px] text-on-surface uppercase tracking-wider">{label}</label>
-    <div className="relative">
-      {prefix && <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none"><span className="material-symbols-outlined text-outline text-[18px]">{prefix}</span></div>}
-      {suffix && <div className="absolute inset-y-0 right-0 pr-4 flex items-center pointer-events-none"><span className="font-label-md text-[11px] text-outline">{suffix}</span></div>}
-      <input
-        className={`w-full bg-surface-container-high/50 backdrop-blur-sm border border-outline-variant rounded-xl py-3 ${prefix ? 'pl-11' : 'pl-4'} ${suffix ? 'pr-14' : 'pr-4'} text-on-surface text-[14px] focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all placeholder:text-on-surface-variant/40`}
-        type={type} name={name} value={value} onChange={onChange}
-        placeholder={placeholder} min={min} max={max} required={required}
-      />
+
+const Input = ({ 
+  label, 
+  name, 
+  value, 
+  onChange, 
+  type = 'number', 
+  placeholder = '', 
+  hint = '', 
+  prefix = '', 
+  suffix = '', 
+  min, 
+  max, 
+  step,
+  required,
+  showWords,
+  isLakhs
+}) => {
+  const shouldShowWords = showWords ?? (
+    prefix === 'currency_rupee' || 
+    prefix === 'attach_money' || 
+    prefix === 'home' || 
+    prefix === 'shopping_cart' || 
+    prefix === 'savings' || 
+    suffix === '₹' || 
+    suffix === 'Lakhs'
+  );
+  
+  const wordsObj = shouldShowWords ? getAmountWordsDisplay(value, isLakhs || suffix === 'Lakhs') : null;
+
+  return (
+    <div className="space-y-1.5">
+      {label && <label className="block font-label-md text-[11px] text-on-surface uppercase tracking-wider font-semibold">{label}</label>}
+      <div className="relative">
+        {prefix && (
+          <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
+            <span className="material-symbols-outlined text-outline text-[18px]">{prefix}</span>
+          </div>
+        )}
+        {suffix && (
+          <div className="absolute inset-y-0 right-0 pr-4 flex items-center pointer-events-none">
+            <span className="font-label-md text-[11px] text-outline font-semibold">{suffix}</span>
+          </div>
+        )}
+        <input
+          className={`w-full bg-surface-container-high/50 backdrop-blur-sm border border-outline-variant rounded-xl py-3 ${prefix ? 'pl-11' : 'pl-4'} ${suffix ? 'pr-16' : 'pr-4'} text-on-surface text-[14px] focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all placeholder:text-on-surface-variant/40`}
+          type={type} 
+          name={name} 
+          value={value} 
+          onChange={onChange}
+          placeholder={placeholder} 
+          min={min} 
+          max={max}
+          step={step} 
+          required={required}
+        />
+      </div>
+      
+      {wordsObj && (
+        <div className="mt-1.5 px-3 py-1.5 bg-primary/10 rounded-lg border border-primary/20 flex items-center gap-1.5 text-primary animate-fadeIn">
+          <span className="material-symbols-outlined text-[15px]">translate</span>
+          <span className="text-[11px] font-bold">
+            {wordsObj.displayStr}
+          </span>
+        </div>
+      )}
+
+      {hint && <p className="text-[12px] text-on-surface-variant/70 mt-1">{hint}</p>}
     </div>
-    {hint && <p className="text-[12px] text-on-surface-variant/70 mt-1">{hint}</p>}
-  </div>
-);
+  );
+};
 
 const Toggle = ({ label, checked, onChange, hint }) => (
   <div className="flex items-center justify-between p-3 bg-surface-container-high/30 rounded-xl border border-outline-variant/40">
@@ -184,6 +327,7 @@ export default function Questionnaire() {
   const [step, setStep] = useState(1);
   const [form, setForm] = useState(initialForm);
   const [currentRiskQ, setCurrentRiskQ] = useState(0);
+  const [expandedGoalIndex, setExpandedGoalIndex] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [loadingText, setLoadingText] = useState('Analysing with AI...');
   const [error, setError] = useState('');
@@ -211,8 +355,24 @@ export default function Questionnaire() {
   const updateInflow = (i, field, val) => setForm(f => ({ ...f, lumpsum_inflows: f.lumpsum_inflows.map((l, idx) => idx === i ? { ...l, [field]: val } : l) }));
 
   // ── Goal helpers ─────────────────────────────────────────────────────────
-  const addGoal = () => setForm(f => ({ ...f, goals: [...f.goals, { goal_type: '', goal_amount: '', amount_is_future_value: false, timeline_years: '', existing_goal_savings: '', loan_financed_pct: '0' }] }));
-  const removeGoal = (i) => setForm(f => ({ ...f, goals: f.goals.filter((_, idx) => idx !== i) }));
+  const addGoal = () => {
+    setForm(f => {
+      const newGoals = [...f.goals, { goal_type: '', goal_amount: '', amount_is_future_value: false, timeline_years: '', existing_goal_savings: '', loan_financed_pct: '0' }];
+      setExpandedGoalIndex(newGoals.length - 1);
+      return { ...f, goals: newGoals };
+    });
+  };
+  const removeGoal = (i) => {
+    setForm(f => {
+      const updated = f.goals.filter((_, idx) => idx !== i);
+      setExpandedGoalIndex(prev => {
+        if (prev === i) return Math.max(0, updated.length - 1);
+        if (prev > i) return prev - 1;
+        return prev;
+      });
+      return { ...f, goals: updated };
+    });
+  };
   const updateGoal = (i, field, val) => setForm(f => ({ ...f, goals: f.goals.map((g, idx) => idx === i ? { ...g, [field]: val } : g) }));
 
   // ── Navigation ────────────────────────────────────────────────────────────
@@ -240,8 +400,8 @@ export default function Questionnaire() {
       setCurrentRiskQ(q => q + 1);
       return;
     }
-    if (step < 6) { setStep(s => s + 1); return; }
-    // Submit
+    if (step < 7) { setStep(s => s + 1); return; }
+    // Submit on Step 7
     await handleSubmit();
   };
 
@@ -362,10 +522,10 @@ export default function Questionnaire() {
     section_d: {
       goals: form.goals.map(g => ({
         goal_type: g.goal_type,
-        goal_amount: parseFloat(g.goal_amount) || 0,
+        goal_amount: parseAmountToRupees(g.goal_amount),
         amount_is_future_value: g.amount_is_future_value,
         timeline_years: parseFloat(g.timeline_years) || 10,
-        existing_goal_savings: parseFloat(g.existing_goal_savings) || 0,
+        existing_goal_savings: parseAmountToRupees(g.existing_goal_savings),
         loan_financed_pct: parseFloat(g.loan_financed_pct) / 100 || 0,
       }))
     },
@@ -581,29 +741,17 @@ export default function Questionnaire() {
                             </div>
                             <div className="space-y-3">
                               <div className="space-y-1">
-                                <label className="text-[11px] text-on-surface-variant uppercase tracking-wider">Loan Type</label>
-                                <select className="w-full bg-surface-container-high/50 border border-outline-variant rounded-xl py-2.5 px-3 text-[13px] text-on-surface outline-none focus:border-primary"
+                                <label className="text-[11px] text-on-surface-variant uppercase tracking-wider font-semibold">Loan Type</label>
+                                <select className="w-full bg-surface-container-high/50 border border-outline-variant rounded-xl py-3 px-4 text-[14px] text-on-surface outline-none focus:border-primary"
                                   value={loan.type} onChange={e => updateLoan(i, 'type', e.target.value)}>
                                   {LOAN_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
                                 </select>
                               </div>
-                              <div className="grid grid-cols-2 gap-2">
-                                <div className="space-y-1">
-                                  <label className="text-[11px] text-on-surface-variant uppercase tracking-wider">Outstanding (₹)</label>
-                                  <input className="w-full bg-surface-container-high/50 border border-outline-variant rounded-xl py-2.5 px-3 text-[13px] text-on-surface outline-none focus:border-primary" type="number" placeholder="0" value={loan.outstanding} onChange={e => updateLoan(i, 'outstanding', e.target.value)} />
-                                </div>
-                                <div className="space-y-1">
-                                  <label className="text-[11px] text-on-surface-variant uppercase tracking-wider">Interest Rate (%)</label>
-                                  <input className="w-full bg-surface-container-high/50 border border-outline-variant rounded-xl py-2.5 px-3 text-[13px] text-on-surface outline-none focus:border-primary" type="number" step="0.1" placeholder="e.g. 8.5" value={loan.rate_pct} onChange={e => updateLoan(i, 'rate_pct', e.target.value)} />
-                                </div>
-                                <div className="space-y-1">
-                                  <label className="text-[11px] text-on-surface-variant uppercase tracking-wider">EMI / Month (₹)</label>
-                                  <input className="w-full bg-surface-container-high/50 border border-outline-variant rounded-xl py-2.5 px-3 text-[13px] text-on-surface outline-none focus:border-primary" type="number" placeholder="0" value={loan.emi} onChange={e => updateLoan(i, 'emi', e.target.value)} />
-                                </div>
-                                <div className="space-y-1">
-                                  <label className="text-[11px] text-on-surface-variant uppercase tracking-wider">Remaining (months)</label>
-                                  <input className="w-full bg-surface-container-high/50 border border-outline-variant rounded-xl py-2.5 px-3 text-[13px] text-on-surface outline-none focus:border-primary" type="number" placeholder="0" value={loan.tenure_months} onChange={e => updateLoan(i, 'tenure_months', e.target.value)} />
-                                </div>
+                              <div className="grid grid-cols-2 gap-3">
+                                <Input label="Outstanding Amount" name={`loan_outstanding_${i}`} value={loan.outstanding} onChange={e => updateLoan(i, 'outstanding', e.target.value)} suffix="₹" placeholder="0" />
+                                <Input label="Interest Rate (%)" name={`loan_rate_${i}`} value={loan.rate_pct} onChange={e => updateLoan(i, 'rate_pct', e.target.value)} suffix="%" placeholder="e.g. 8.5" step="0.1" />
+                                <Input label="EMI / Month" name={`loan_emi_${i}`} value={loan.emi} onChange={e => updateLoan(i, 'emi', e.target.value)} suffix="₹" placeholder="0" />
+                                <Input label="Remaining Tenure" name={`loan_tenure_${i}`} value={loan.tenure_months} onChange={e => updateLoan(i, 'tenure_months', e.target.value)} suffix="mos" placeholder="0" />
                               </div>
                             </div>
                           </div>
@@ -720,58 +868,186 @@ export default function Questionnaire() {
                     <div className="space-y-4">
 
                       <div className="flex items-center justify-between mb-2">
-                        <label className="text-[11px] text-on-surface uppercase tracking-wider">Your Target Goals</label>
-                        <button type="button" onClick={addGoal} className="flex items-center gap-1 text-[12px] text-primary hover:text-primary/80 transition-colors">
+                        <label className="text-[11px] text-on-surface uppercase tracking-wider font-semibold">Your Target Goals</label>
+                        <button type="button" onClick={addGoal} className="flex items-center gap-1.5 text-[12px] font-bold text-primary bg-primary/10 hover:bg-primary/20 px-3 py-1.5 rounded-lg border border-primary/30 transition-all">
                           <span className="material-symbols-outlined text-[16px]">add_circle</span> Add Goal
                         </button>
                       </div>
 
-                      {form.goals.map((goal, i) => (
-                        <div key={i} className="mb-4 p-5 bg-surface-container-high/30 rounded-xl border border-outline-variant/40 relative">
-                          {form.goals.length > 1 && (
-                            <button type="button" onClick={() => removeGoal(i)} className="absolute top-4 right-4 text-[#ffb4ab] hover:text-[#ff8a80] text-[12px] flex items-center gap-1">
-                              <span className="material-symbols-outlined text-[18px]">delete</span>
-                            </button>
-                          )}
-                          <h3 className="text-[13px] font-bold text-primary mb-4">Goal #{i + 1}</h3>
+                      {form.goals.map((goal, i) => {
+                        const isExpanded = (expandedGoalIndex === i);
+                        const targetWords = getAmountWordsDisplay(goal.goal_amount);
+                        const savingsWords = getAmountWordsDisplay(goal.existing_goal_savings);
 
-                          <div className="space-y-4">
-                            <div className="space-y-1">
-                              <label className="block font-label-md text-[11px] text-on-surface uppercase tracking-wider">Goal Type or Name</label>
-                              <input
-                                list="goal-suggestions"
-                                className="w-full bg-surface-container-high/50 backdrop-blur-sm border border-outline-variant rounded-xl py-3 px-4 text-on-surface text-[14px] focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all placeholder:text-on-surface-variant/40"
-                                value={goal.goal_type}
-                                onChange={e => updateGoal(i, 'goal_type', e.target.value)}
-                                placeholder="E.g., Retirement, Buy a House..."
-                                required
-                              />
-                              <datalist id="goal-suggestions">
-                                {GOAL_TYPES.map(g => <option key={g.value} value={g.label} />)}
-                              </datalist>
-
-                              {/* Goal Quick Presets */}
-                              <div className="space-y-1.5 pt-2">
-                                <span className="text-[10px] font-semibold text-on-surface-variant uppercase tracking-wider">Quick Presets</span>
-                                <div className="flex flex-wrap gap-1.5">
-                                  {GOAL_TYPES.map(gt => (
-                                    <button
-                                      key={gt.value}
-                                      type="button"
-                                      onClick={() => updateGoal(i, 'goal_type', gt.label)}
-                                      className={`px-3 py-1 rounded-xl border text-[11px] font-medium transition-all ${goal.goal_type === gt.label ? 'border-primary bg-primary/15 text-primary font-bold shadow-sm' : 'border-outline-variant text-on-surface-variant hover:border-primary/50'}`}
-                                    >
-                                      {gt.label}
-                                    </button>
-                                  ))}
+                        if (!isExpanded) {
+                          return (
+                            <div 
+                              key={i} 
+                              onClick={() => setExpandedGoalIndex(i)}
+                              className="mb-3 p-4 bg-surface-container-high/40 hover:bg-surface-container-high/70 rounded-xl border border-outline-variant/50 hover:border-primary/50 transition-all cursor-pointer flex items-center justify-between group shadow-sm"
+                            >
+                              <div className="flex items-center gap-3">
+                                <div className="w-8 h-8 rounded-lg bg-primary/15 text-primary flex items-center justify-center font-bold text-[13px] border border-primary/20">
+                                  #{i + 1}
                                 </div>
+                                <div>
+                                  <h4 className="text-[14px] font-bold text-on-surface flex items-center gap-2">
+                                    {goal.goal_type || `Goal #${i + 1}`}
+                                    {goal.timeline_years && (
+                                      <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-surface-variant text-on-surface-variant">
+                                        {goal.timeline_years} yrs
+                                      </span>
+                                    )}
+                                  </h4>
+                                  <p className="text-[12px] text-primary font-medium mt-0.5">
+                                    {targetWords ? targetWords.displayStr : 'Amount not specified'}
+                                  </p>
+                                </div>
+                              </div>
+
+                              <div className="flex items-center gap-2">
+                                <span className="text-[11px] text-on-surface-variant group-hover:text-primary font-medium transition-colors flex items-center gap-1">
+                                  <span className="material-symbols-outlined text-[16px]">edit</span> Edit
+                                </span>
+                                <span className="material-symbols-outlined text-[20px] text-on-surface-variant group-hover:text-primary transition-transform">
+                                  expand_more
+                                </span>
+                                {form.goals.length > 1 && (
+                                  <button 
+                                    type="button" 
+                                    onClick={(e) => { e.stopPropagation(); removeGoal(i); }} 
+                                    className="ml-2 p-1.5 text-[#ffb4ab] hover:text-[#ff8a80] hover:bg-error/15 rounded-lg transition-colors"
+                                    title="Delete Goal"
+                                  >
+                                    <span className="material-symbols-outlined text-[18px]">delete</span>
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        }
+
+                        return (
+                          <div key={i} className="mb-4 p-5 bg-surface-container-high/30 rounded-xl border border-primary/40 relative shadow-md transition-all">
+                            <div className="flex items-center justify-between mb-4 border-b border-outline-variant/30 pb-3">
+                              <div className="flex items-center gap-2">
+                                <span className="w-6 h-6 rounded-md bg-primary text-on-primary flex items-center justify-center font-bold text-[12px]">
+                                  #{i + 1}
+                                </span>
+                                <h3 className="text-[14px] font-bold text-primary">
+                                  {goal.goal_type ? `Goal #${i + 1}: ${goal.goal_type}` : `Goal #${i + 1}`}
+                                </h3>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <button 
+                                  type="button" 
+                                  onClick={() => setExpandedGoalIndex(null)}
+                                  className="text-[12px] text-on-surface-variant hover:text-primary flex items-center gap-1 px-3 py-1 rounded-lg bg-surface-container-high border border-outline-variant/40 hover:border-primary/40 transition-all font-medium"
+                                >
+                                  <span className="material-symbols-outlined text-[16px]">expand_less</span> Minimize
+                                </button>
+                                {form.goals.length > 1 && (
+                                  <button 
+                                    type="button" 
+                                    onClick={() => removeGoal(i)} 
+                                    className="text-[#ffb4ab] hover:text-[#ff8a80] text-[12px] flex items-center gap-1 px-3 py-1 rounded-lg bg-error/10 border border-error/20 hover:bg-error/20 transition-all font-medium"
+                                  >
+                                    <span className="material-symbols-outlined text-[16px]">delete</span> Delete
+                                  </button>
+                                )}
                               </div>
                             </div>
 
-                            <div className="grid grid-cols-2 gap-4">
-                              <div className="col-span-2">
-                                <Input label="Target Amount" name={`goal_amount_${i}`} value={goal.goal_amount} onChange={e => updateGoal(i, 'goal_amount', e.target.value)} prefix="currency_rupee" suffix="₹" placeholder="e.g. 5000000" required hint="Enter the amount you need." />
+                            <div className="space-y-4">
+                              {/* Goal Type */}
+                              <div className="space-y-1">
+                                <label className="block font-label-md text-[11px] text-on-surface uppercase tracking-wider">Goal Type or Name</label>
+                                <input
+                                  list="goal-suggestions"
+                                  className="w-full bg-surface-container-high/50 backdrop-blur-sm border border-outline-variant rounded-xl py-3 px-4 text-on-surface text-[14px] focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all placeholder:text-on-surface-variant/40"
+                                  value={goal.goal_type}
+                                  onChange={e => updateGoal(i, 'goal_type', e.target.value)}
+                                  placeholder="E.g., Retirement, Buy a House..."
+                                  required
+                                />
+                                <datalist id="goal-suggestions">
+                                  {GOAL_TYPES.map(g => <option key={g.value} value={g.label} />)}
+                                </datalist>
+
+                                {/* Quick Presets */}
+                                <div className="space-y-1.5 pt-2">
+                                  <span className="text-[10px] font-semibold text-on-surface-variant uppercase tracking-wider">Quick Presets</span>
+                                  <div className="flex flex-wrap gap-1.5">
+                                    {GOAL_TYPES.map(gt => (
+                                      <button
+                                        key={gt.value}
+                                        type="button"
+                                        onClick={() => updateGoal(i, 'goal_type', gt.label)}
+                                        className={`px-3 py-1 rounded-xl border text-[11px] font-medium transition-all ${goal.goal_type === gt.label ? 'border-primary bg-primary/15 text-primary font-bold shadow-sm' : 'border-outline-variant text-on-surface-variant hover:border-primary/50'}`}
+                                      >
+                                        {gt.label}
+                                      </button>
+                                    ))}
+                                  </div>
+                                </div>
                               </div>
+
+                              {/* Amount Input in Lakhs */}
+                              <div className="space-y-2 bg-surface-container-high/20 p-3.5 rounded-xl border border-outline-variant/30">
+                                <div className="flex items-center justify-between">
+                                  <label className="block font-label-md text-[11px] text-on-surface uppercase tracking-wider font-semibold">
+                                    Target Amount (in Lakhs ₹)
+                                  </label>
+                                  <span className="text-[10px] text-primary font-semibold bg-primary/10 px-2 py-0.5 rounded-md">
+                                    National Currency (₹ Lakhs)
+                                  </span>
+                                </div>
+                                
+                                <Input 
+                                  label="" 
+                                  name={`goal_amount_${i}`} 
+                                  value={goal.goal_amount} 
+                                  onChange={e => updateGoal(i, 'goal_amount', e.target.value)} 
+                                  prefix="currency_rupee" 
+                                  suffix="Lakhs" 
+                                  placeholder="e.g. 50 (for 50 Lakhs) or 5000000" 
+                                  required 
+                                  hint="Enter target amount in Lakhs (e.g., enter 50 for ₹ 50 Lakhs)." 
+                                />
+
+                                {/* Quick Amount Presets */}
+                                <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                                  <span className="text-[10px] text-on-surface-variant font-medium">Presets:</span>
+                                  {[
+                                    { label: '5 Lakhs', val: '5' },
+                                    { label: '10 Lakhs', val: '10' },
+                                    { label: '25 Lakhs', val: '25' },
+                                    { label: '50 Lakhs', val: '50' },
+                                    { label: '1 Crore', val: '100' },
+                                    { label: '2.5 Crores', val: '250' }
+                                  ].map(p => (
+                                    <button
+                                      key={p.val}
+                                      type="button"
+                                      onClick={() => updateGoal(i, 'goal_amount', p.val)}
+                                      className={`px-2.5 py-0.5 rounded-lg border text-[11px] transition-all ${goal.goal_amount === p.val ? 'border-primary bg-primary text-on-primary font-bold' : 'border-outline-variant/60 text-on-surface-variant hover:border-primary'}`}
+                                    >
+                                      {p.label}
+                                    </button>
+                                  ))}
+                                </div>
+
+                                {/* Amount displayed in Words */}
+                                {targetWords && (
+                                  <div className="mt-2 p-2.5 bg-primary/10 rounded-lg border border-primary/20 flex items-center gap-2">
+                                    <span className="material-symbols-outlined text-primary text-[18px]">translate</span>
+                                    <span className="text-[12px] font-bold text-primary">
+                                      {targetWords.displayStr}
+                                    </span>
+                                  </div>
+                                )}
+                              </div>
+
                               <div className="col-span-2">
                                 <Toggle
                                   label="This amount is already in future terms"
@@ -780,52 +1056,166 @@ export default function Questionnaire() {
                                   hint="Toggle ON if your amount accounts for inflation already."
                                 />
                               </div>
-                              <Input label="Target Timeline (years)" name={`timeline_years_${i}`} value={goal.timeline_years} onChange={e => updateGoal(i, 'timeline_years', e.target.value)} placeholder="e.g. 10" min="1" hint="Years from now." />
-                              <Input label="Existing Savings" name={`existing_goal_savings_${i}`} value={goal.existing_goal_savings} onChange={e => updateGoal(i, 'existing_goal_savings', e.target.value)} suffix="₹" placeholder="0" hint="Saved specifically for this." />
-                            </div>
 
-                            <div className="space-y-2">
-                              <label className="text-[11px] text-on-surface uppercase tracking-wider">Loan Financing %</label>
-                              <input type="range" min="0" max="80" step="5" value={goal.loan_financed_pct}
-                                onChange={e => updateGoal(i, 'loan_financed_pct', e.target.value)}
-                                className="w-full accent-primary" />
-                              <div className="flex justify-between text-[12px] text-on-surface-variant">
-                                <span>0%</span>
-                                <span className="text-primary font-bold">{goal.loan_financed_pct}% via loan</span>
-                                <span>80%</span>
+                              <div className="grid grid-cols-2 gap-4">
+                                <Input 
+                                  label="Target Timeline (years)" 
+                                  name={`timeline_years_${i}`} 
+                                  value={goal.timeline_years} 
+                                  onChange={e => updateGoal(i, 'timeline_years', e.target.value)} 
+                                  placeholder="e.g. 10" 
+                                  min="1" 
+                                  hint="Years from now." 
+                                />
+                                
+                                <div>
+                                  <Input 
+                                    label="Existing Savings (in Lakhs)" 
+                                    name={`existing_goal_savings_${i}`} 
+                                    value={goal.existing_goal_savings} 
+                                    onChange={e => updateGoal(i, 'existing_goal_savings', e.target.value)} 
+                                    suffix="Lakhs" 
+                                    placeholder="e.g. 5" 
+                                    hint="Saved specifically for this goal." 
+                                  />
+                                  {savingsWords && (
+                                    <div className="mt-1 text-[11px] text-primary font-semibold">
+                                      {savingsWords.displayStr}
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+
+                              <div className="space-y-2">
+                                <label className="text-[11px] text-on-surface uppercase tracking-wider">Loan Financing %</label>
+                                <input 
+                                  type="range" 
+                                  min="0" 
+                                  max="80" 
+                                  step="5" 
+                                  value={goal.loan_financed_pct}
+                                  onChange={e => updateGoal(i, 'loan_financed_pct', e.target.value)}
+                                  className="w-full accent-primary" 
+                                />
+                                <div className="flex justify-between text-[12px] text-on-surface-variant">
+                                  <span>0%</span>
+                                  <span className="text-primary font-bold">{goal.loan_financed_pct}% via loan</span>
+                                  <span>80%</span>
+                                </div>
                               </div>
                             </div>
                           </div>
-                        </div>
-                      ))}
+                        );
+                      })}
+                    </div>
+                  </>
+                )}
 
-                      {/* Lumpsum inflows */}
-                      <div className="pt-2">
-                        <div className="flex items-center justify-between mb-3">
-                          <label className="text-[11px] text-on-surface uppercase tracking-wider">Expected Future Lumpsum Inflows</label>
-                          <button type="button" onClick={addInflow} className="flex items-center gap-1 text-[12px] text-primary hover:text-primary/80">
-                            <span className="material-symbols-outlined text-[16px]">add_circle</span> Add Inflow
-                          </button>
+                {/* ── STEP 7: Expected Future Lumpsum Inflows ───────────────────────── */}
+                {step === 7 && (
+                  <>
+                    {sectionTitle('savings', 'Expected Future Lumpsum Inflows', 'Known one-time future cash inflows (property sale, inheritance, maturing policy) to help achieve your goals.')}
+                    <div className="space-y-4">
+                      
+                      <div className="p-4 bg-primary/10 border border-primary/20 rounded-xl space-y-2">
+                        <div className="flex items-center gap-2 text-primary font-bold text-[13px]">
+                          <span className="material-symbols-outlined text-[18px]">info</span>
+                          Why list future inflows?
                         </div>
-                        <p className="text-[12px] text-on-surface-variant/70 mb-3">e.g., property sale, inheritance, maturing policy (optional)</p>
-                        {form.lumpsum_inflows.map((inflow, i) => (
-                          <div key={i} className="mb-2 p-3 bg-surface-container-high/20 rounded-xl border border-outline-variant/40 flex gap-3 items-start">
-                            <div className="flex-1 grid grid-cols-2 gap-2">
-                              <div className="space-y-1">
-                                <label className="text-[10px] text-on-surface-variant uppercase">Amount (₹)</label>
-                                <input className="w-full bg-surface-container-high/50 border border-outline-variant rounded-lg py-2 px-3 text-[13px] text-on-surface outline-none focus:border-primary" type="number" placeholder="0" value={inflow.amount} onChange={e => updateInflow(i, 'amount', e.target.value)} />
-                              </div>
-                              <div className="space-y-1">
-                                <label className="text-[10px] text-on-surface-variant uppercase">Expected Year</label>
-                                <input className="w-full bg-surface-container-high/50 border border-outline-variant rounded-lg py-2 px-3 text-[13px] text-on-surface outline-none focus:border-primary" type="number" placeholder={new Date().getFullYear() + 5} value={inflow.expected_year} onChange={e => updateInflow(i, 'expected_year', e.target.value)} />
-                              </div>
-                            </div>
-                            <button type="button" onClick={() => removeInflow(i)} className="mt-6 text-[#ffb4ab] hover:text-[#ff8a80]">
-                              <span className="material-symbols-outlined text-[18px]">delete</span>
-                            </button>
-                          </div>
-                        ))}
+                        <p className="text-[12px] text-primary/90 leading-relaxed">
+                          If you expect a major lump-sum cash inflow in future years (e.g., selling real estate, maturing fixed deposits, or an inheritance), the AI Goal Planning agent will automatically factor it in to offset and reduce your required monthly investments!
+                        </p>
                       </div>
+
+                      <div className="flex items-center justify-between pt-2">
+                        <label className="text-[11px] text-on-surface uppercase tracking-wider font-semibold">Future Inflow List</label>
+                        <button 
+                          type="button" 
+                          onClick={addInflow} 
+                          className="flex items-center gap-1.5 text-[12px] font-bold text-primary bg-primary/10 hover:bg-primary/20 px-3 py-1.5 rounded-lg border border-primary/30 transition-all"
+                        >
+                          <span className="material-symbols-outlined text-[16px]">add_circle</span> Add Inflow
+                        </button>
+                      </div>
+
+                      {form.lumpsum_inflows.length === 0 ? (
+                        <div className="text-center py-8 px-4 bg-surface-container-high/20 border border-dashed border-outline-variant/60 rounded-xl space-y-2">
+                          <span className="material-symbols-outlined text-[32px] text-on-surface-variant/40">account_balance_wallet</span>
+                          <p className="text-[13px] font-medium text-on-surface-variant">No future inflows added yet</p>
+                          <p className="text-[12px] text-on-surface-variant/60 max-w-sm mx-auto">
+                            If you don't expect any major one-time inflows, you can directly click <span className="text-primary font-bold">"Analyse My Portfolio"</span> below to generate your plan.
+                          </p>
+                        </div>
+                      ) : (
+                        <div className="space-y-3">
+                          {form.lumpsum_inflows.map((inflow, i) => {
+                            const currentYr = new Date().getFullYear();
+                            return (
+                              <div key={i} className="p-4 bg-surface-container-high/30 rounded-xl border border-outline-variant/40 relative shadow-sm">
+                                <div className="flex items-center justify-between mb-3 border-b border-outline-variant/30 pb-2">
+                                  <span className="text-[12px] font-bold text-primary flex items-center gap-1.5">
+                                    <span className="w-5 h-5 rounded-md bg-primary/20 text-primary flex items-center justify-center text-[11px]">#{i + 1}</span>
+                                    Inflow Entry #{i + 1}
+                                  </span>
+                                  <button 
+                                    type="button" 
+                                    onClick={() => removeInflow(i)} 
+                                    className="text-[#ffb4ab] hover:text-[#ff8a80] text-[12px] flex items-center gap-1 px-2.5 py-1 rounded-lg bg-error/10 hover:bg-error/20 transition-all font-medium"
+                                  >
+                                    <span className="material-symbols-outlined text-[16px]">delete</span> Delete
+                                  </button>
+                                </div>
+
+                                <div className="space-y-3">
+                                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                    <Input 
+                                      label="Inflow Amount (₹)" 
+                                      name={`inflow_amount_${i}`} 
+                                      value={inflow.amount} 
+                                      onChange={e => updateInflow(i, 'amount', e.target.value)} 
+                                      prefix="currency_rupee" 
+                                      suffix="₹" 
+                                      placeholder="e.g. 1000000" 
+                                    />
+                                    
+                                    <div className="space-y-1.5">
+                                      <Input 
+                                        label="Expected Year" 
+                                        name={`inflow_year_${i}`} 
+                                        value={inflow.expected_year} 
+                                        onChange={e => updateInflow(i, 'expected_year', e.target.value)} 
+                                        placeholder={currentYr + 5} 
+                                        min={currentYr}
+                                        max={currentYr + 40}
+                                      />
+                                      {/* Quick Year Presets */}
+                                      <div className="flex flex-wrap gap-1 pt-1">
+                                        <span className="text-[10px] text-on-surface-variant font-medium self-center">Presets:</span>
+                                        {[
+                                          { label: `+3 yrs (${currentYr + 3})`, yr: currentYr + 3 },
+                                          { label: `+5 yrs (${currentYr + 5})`, yr: currentYr + 5 },
+                                          { label: `+7 yrs (${currentYr + 7})`, yr: currentYr + 7 },
+                                          { label: `+10 yrs (${currentYr + 10})`, yr: currentYr + 10 },
+                                        ].map(p => (
+                                          <button
+                                            key={p.yr}
+                                            type="button"
+                                            onClick={() => updateInflow(i, 'expected_year', p.yr)}
+                                            className={`px-2 py-0.5 rounded-md border text-[10px] transition-all ${Number(inflow.expected_year) === p.yr ? 'border-primary bg-primary text-on-primary font-bold' : 'border-outline-variant/60 text-on-surface-variant hover:border-primary'}`}
+                                          >
+                                            {p.label}
+                                          </button>
+                                        ))}
+                                      </div>
+                                    </div>
+                                  </div>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+
                     </div>
                   </>
                 )}
@@ -857,8 +1247,8 @@ export default function Questionnaire() {
                       </>
                     ) : (
                       <>
-                        {step === 6 ? 'Analyse My Portfolio' : step === 2 && currentRiskQ < 7 ? 'Next Question' : 'Continue'}
-                        <span className="material-symbols-outlined text-[18px]">{step === 6 ? 'analytics' : 'arrow_forward'}</span>
+                        {step === 7 ? 'Analyse My Portfolio' : step === 2 && currentRiskQ < 7 ? 'Next Question' : 'Continue'}
+                        <span className="material-symbols-outlined text-[18px]">{step === 7 ? 'analytics' : 'arrow_forward'}</span>
                       </>
                     )}
                   </button>
