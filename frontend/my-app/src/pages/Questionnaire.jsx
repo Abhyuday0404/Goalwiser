@@ -383,7 +383,7 @@ export default function Questionnaire() {
   });
 
   // ── Render helpers ────────────────────────────────────────────────────────
-  const cardClass = "w-full max-w-2xl bg-surface/80 backdrop-blur-[40px] rounded-[24px] border border-outline-variant/50 p-6 md:p-10 shadow-2xl relative overflow-hidden";
+  const cardClass = "w-full max-w-2xl glass-card rounded-[24px] border border-outline-variant p-6 md:p-10 shadow-xl relative overflow-hidden";
   const sectionTitle = (icon, text, sub) => (
     <div className="mb-6 text-center">
       <div className="w-12 h-12 rounded-full bg-primary/10 border border-primary/30 flex items-center justify-center mx-auto mb-3">
@@ -438,17 +438,17 @@ export default function Questionnaire() {
             <li key={s.id}>
               <button
                 onClick={() => setStep(s.id)}
-                className={`w-full flex items-center gap-3 p-3 rounded-lg transition-all duration-200 text-left ${step === s.id ? 'text-primary font-bold border-r-4 border-primary bg-primary/10' : step > s.id ? 'text-primary/60' : 'text-on-surface-variant hover:bg-surface-variant/50'}`}
+                className={`w-full flex items-center gap-3 px-3.5 py-3 rounded-xl transition-all duration-200 text-left ${step === s.id ? 'text-primary font-bold bg-primary/15 shadow-sm' : step > s.id ? 'text-primary/80 font-medium' : 'text-on-surface-variant hover:bg-surface-container-high/50'}`}
               >
                 <span className="material-symbols-outlined text-[20px]" style={{ fontVariationSettings: step === s.id ? "'FILL' 1" : "'FILL' 0" }}>{s.icon}</span>
                 <span className="text-[12px] uppercase tracking-wider">{s.label}</span>
-                {step > s.id && <span className="ml-auto material-symbols-outlined text-[16px] text-primary/60">check_circle</span>}
+                {step > s.id && <span className="ml-auto material-symbols-outlined text-[16px] text-primary/80">check_circle</span>}
               </button>
             </li>
           ))}
         </ul>
         <div className="border-t border-outline-variant/30 pt-4">
-          <button className="w-full bg-transparent border border-outline text-primary py-2 px-4 rounded-lg hover:border-primary hover:bg-primary/5 transition-all text-[12px] uppercase tracking-wider flex items-center justify-center gap-2">
+          <button className="w-full bg-transparent border border-outline-variant text-primary py-2 px-4 rounded-xl hover:bg-primary/5 transition-all text-[12px] uppercase tracking-wider flex items-center justify-center gap-2 font-semibold">
             <span className="material-symbols-outlined text-[16px]">save</span> Save Progress
           </button>
         </div>
@@ -479,6 +479,24 @@ export default function Questionnaire() {
                         <Input label="Your Age" name="age" value={form.age} onChange={handleChange} placeholder="e.g. 32" min="18" max="75" required hint="Used to calculate investment horizon." />
                         <Input label="Target Retirement Age" name="retirement_age" value={form.retirement_age} onChange={handleChange} placeholder="e.g. 60" min="40" max="85" hint="Default: 60." />
                       </div>
+                      
+                      {/* Quick Age Presets */}
+                      <div className="space-y-1.5 pt-1">
+                        <span className="text-[11px] font-semibold text-on-surface-variant uppercase tracking-wider">Quick Select Age</span>
+                        <div className="flex flex-wrap gap-2">
+                          {['25', '30', '35', '40', '45'].map(a => (
+                            <button
+                              key={a}
+                              type="button"
+                              onClick={() => set('age', a)}
+                              className={`px-3.5 py-1.5 rounded-xl border text-[12px] font-medium transition-all ${form.age === a ? 'border-primary bg-primary/15 text-primary font-bold shadow-sm' : 'border-outline-variant text-on-surface-variant hover:border-primary/50'}`}
+                            >
+                              {a} yrs old
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
                       <Input label="Number of Dependents" name="dependents" value={form.dependents} onChange={handleChange} placeholder="0" min="0" hint="People who rely on your income (spouse, children, parents)." />
                     </div>
                   </>
@@ -731,6 +749,23 @@ export default function Questionnaire() {
                               <datalist id="goal-suggestions">
                                 {GOAL_TYPES.map(g => <option key={g.value} value={g.label} />)}
                               </datalist>
+
+                              {/* Goal Quick Presets */}
+                              <div className="space-y-1.5 pt-2">
+                                <span className="text-[10px] font-semibold text-on-surface-variant uppercase tracking-wider">Quick Presets</span>
+                                <div className="flex flex-wrap gap-1.5">
+                                  {GOAL_TYPES.map(gt => (
+                                    <button
+                                      key={gt.value}
+                                      type="button"
+                                      onClick={() => updateGoal(i, 'goal_type', gt.label)}
+                                      className={`px-3 py-1 rounded-xl border text-[11px] font-medium transition-all ${goal.goal_type === gt.label ? 'border-primary bg-primary/15 text-primary font-bold shadow-sm' : 'border-outline-variant text-on-surface-variant hover:border-primary/50'}`}
+                                    >
+                                      {gt.label}
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
                             </div>
 
                             <div className="grid grid-cols-2 gap-4">
@@ -814,7 +849,7 @@ export default function Questionnaire() {
                   </button>
                   <button type="submit"
                     disabled={submitting || !canProceedStep2}
-                    className="w-full sm:w-auto px-8 py-3 rounded-xl bg-gradient-to-r from-[#76d6d5] to-[#008080] text-[#002020] text-[12px] font-bold uppercase tracking-wider shadow-[0_0_15px_rgba(118,214,213,0.2)] hover:shadow-[0_0_25px_rgba(118,214,213,0.5)] transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed">
+                    className="w-full sm:w-auto px-8 py-3 rounded-xl btn-primary text-[12px] font-bold uppercase tracking-wider shadow-lg hover:shadow-xl transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed">
                     {submitting ? (
                       <>
                         <div className="w-4 h-4 border-2 border-[#002020] border-t-transparent rounded-full animate-spin" />

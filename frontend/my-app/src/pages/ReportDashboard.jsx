@@ -76,7 +76,7 @@ export default function ReportDashboard() {
           <h2 className="text-[24px] font-bold mb-2">No Report Generated Yet</h2>
           <p className="text-on-surface-variant mb-6 text-[14px]">Complete the questionnaire to get your personalized financial plan.</p>
           <button onClick={() => navigate('/questionnaire')}
-            className="px-8 py-3 bg-gradient-to-r from-[#76d6d5] to-[#008080] text-[#002020] rounded-xl font-bold text-[13px] uppercase tracking-wider hover:opacity-90 transition-all shadow-lg">
+            className="px-8 py-3 btn-primary rounded-xl font-bold text-[13px] uppercase tracking-wider hover:opacity-90 transition-all shadow-lg">
             Start Questionnaire
           </button>
         </div>
@@ -115,7 +115,7 @@ export default function ReportDashboard() {
         </div>
         <div className="px-4 py-4 border-t border-outline-variant/20">
           <button onClick={() => navigate('/questionnaire')}
-            className="w-full py-3 rounded-xl bg-gradient-to-r from-primary to-[#006a6a] text-[#002020] text-[12px] font-bold uppercase tracking-wider hover:shadow-lg hover:shadow-primary/20 transition-all">
+            className="w-full py-3 rounded-xl btn-primary text-[12px] font-bold uppercase tracking-wider hover:shadow-lg transition-all">
             New Analysis
           </button>
         </div>
