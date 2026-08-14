@@ -90,25 +90,85 @@ export default function ReportDashboard() {
     ? report.required_nominal_return 
     : (report.expected_portfolio_return || expectedPortfolioReturn || 0.10);
 
+  // Custom Tooltip for Wealth Compounding Trajectory Chart
+  const CustomChartTooltip = ({ active, payload, label }) => {
+    if (active && payload && payload.length) {
+      const data = payload[0].payload;
+      const portfolio = data.Portfolio || 0;
+      const invested = data.Invested || 0;
+      const gain = data.Gain || 0;
+      const target = data.Target || 0;
+      const gainPct = invested > 0 ? ((gain / invested) * 100).toFixed(1) : 0;
+
+      return (
+        <div className="bg-[#071327]/95 border border-primary/40 p-4 rounded-2xl shadow-2xl backdrop-blur-xl max-w-xs text-[12px] space-y-2 text-on-surface">
+          <div className="flex justify-between items-center border-b border-outline-variant/30 pb-2">
+            <span className="font-bold text-primary text-[13px]">{label} ({data.fullYear})</span>
+            <span className="text-[10px] uppercase font-bold text-on-surface-variant">Milestone Audit</span>
+          </div>
+          <div className="space-y-1.5 pt-1">
+            <div className="flex justify-between items-center">
+              <span className="text-on-surface-variant flex items-center gap-1">
+                <span className="w-2 h-2 rounded-full bg-primary" /> Total Portfolio Value:
+              </span>
+              <span className="font-bold text-primary text-[13px]">{fmtLakhs(portfolio)}</span>
+            </div>
+            <div className="flex justify-between items-center">
+              <span className="text-on-surface-variant flex items-center gap-1">
+                <span className="w-2 h-2 rounded-full bg-[#bac8dc]" /> Money You Deposited:
+              </span>
+              <span className="font-semibold text-on-surface">{fmtLakhs(invested)}</span>
+            </div>
+            <div className="flex justify-between items-center">
+              <span className="text-on-surface-variant flex items-center gap-1">
+                <span className="w-2 h-2 rounded-full bg-[#f4c430]" /> Pure Interest Earned:
+              </span>
+              <span className="font-bold text-[#f4c430]">+{fmtLakhs(gain)} (+{gainPct}%)</span>
+            </div>
+            <div className="flex justify-between items-center border-t border-outline-variant/30 pt-1.5">
+              <span className="text-on-surface-variant">Target Needed:</span>
+              <span className="font-bold text-on-surface">{fmtLakhs(target)}</span>
+            </div>
+          </div>
+          <div className="mt-2 pt-1.5 border-t border-outline-variant/30 text-center">
+            <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full ${
+              portfolio >= target ? 'bg-primary/20 text-primary' : 'bg-[#bac8dc]/20 text-[#bac8dc]'
+            }`}>
+              {portfolio >= target ? '✅ Fully Covers Target Goal' : `Funding Progress: ${((portfolio/target)*100).toFixed(1)}%`}
+            </span>
+          </div>
+        </div>
+      );
+    }
+    return null;
+  };
+
   // Generate 15-Year Compounding Projection Trajectory for Recharts AreaChart
   const trajectoryYears = 15;
   const growthData = [];
   let currentCompounded = 0;
+  let totalInvested = gcm * 6; // starting liquid cushion
   const monthlyRate = Math.pow(1 + returnRate, 1 / 12) - 1;
 
   for (let yr = 0; yr <= trajectoryYears; yr++) {
     if (yr === 0) {
-      currentCompounded = gcm * 6; // starting liquid cushion
+      currentCompounded = gcm * 6;
+      totalInvested = gcm * 6;
     } else {
       for (let m = 0; m < 12; m++) {
         currentCompounded = (currentCompounded + gcm) * (1 + monthlyRate);
+        totalInvested += gcm;
       }
     }
     const targetCompounded = targetCorpus * Math.pow(1 + 0.06, yr - trajectoryYears);
+    const wealthGain = Math.max(0, currentCompounded - totalInvested);
+
     growthData.push({
       year: `Yr ${yr}`,
       fullYear: 2026 + yr,
       Portfolio: Math.round(currentCompounded),
+      Invested: Math.round(totalInvested),
+      Gain: Math.round(wealthGain),
       Target: Math.round(Math.min(targetCorpus, targetCompounded)),
     });
   }
@@ -139,6 +199,7 @@ export default function ReportDashboard() {
         <div className="flex-1 py-6 px-3 space-y-1.5">
           {[
             { id: 'overview', icon: 'dashboard', label: 'Executive Summary' },
+            { id: 'schedule', icon: 'calendar_month', label: 'Year-by-Year Schedule' },
             { id: 'growth', icon: 'trending_up', label: 'Growth Trajectory' },
             { id: 'allocation', icon: 'pie_chart', label: 'Asset Allocation' },
             { id: 'agents', icon: 'hub', label: '8-Agent Insights' },
@@ -221,81 +282,314 @@ export default function ReportDashboard() {
           ))}
         </div>
 
-        {/* Tab Selector Bar for Desktop & Mobile */}
-        <div className="flex items-center gap-2 mb-6 overflow-x-auto pb-2 border-b border-outline-variant/30 text-[13px] font-bold">
-          {[
-            { id: 'overview', label: 'Executive Dashboard' },
-            { id: 'growth', label: 'Wealth Trajectory Graph' },
-            { id: 'allocation', label: 'Asset Allocation' },
-            { id: 'agents', label: '8 AI Agent Insights' },
-            { id: 'full_report', label: 'Full SEBI Advisory Text' },
-          ].map(tab => (
-            <button
-              key={tab.id}
-              onClick={() => setActiveTab(tab.id)}
-              className={`px-4 py-2 rounded-xl transition-all whitespace-nowrap ${
-                activeTab === tab.id
-                  ? 'bg-primary text-on-primary shadow-md font-bold'
-                  : 'bg-surface-container-high/40 text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface border border-outline-variant/40'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
+        {/* ── 8 AI AGENT EXECUTIVE ANALYSIS ───────────────────────────── */}
+        <div className="space-y-4 mb-8">
+          <div className="flex items-center gap-2 mb-2">
+            <span className="material-symbols-outlined text-primary text-[22px]">hub</span>
+            <h3 className="text-[20px] font-bold text-on-surface">8 AI Agent Executive Analysis</h3>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+            
+            <div className="glass-card rounded-2xl p-6 border border-outline-variant/40 hover:border-primary/40 transition-all shadow-md">
+              <div className="flex items-center gap-2 mb-3">
+                <span className="material-symbols-outlined text-primary text-[20px]">psychology</span>
+                <h4 className="text-[14px] font-bold text-on-surface">1. Risk Profiler</h4>
+              </div>
+              <p className="text-[20px] font-bold text-primary">{report.risk_profile}</p>
+              <p className="text-[12px] text-on-surface-variant mt-1">Calculated Score: {report.risk_score ? report.risk_score.toFixed(2) : '1.00'} / 5.0</p>
+            </div>
+
+            <div className="glass-card rounded-2xl p-6 border border-outline-variant/40 hover:border-primary/40 transition-all shadow-md">
+              <div className="flex items-center gap-2 mb-3">
+                <span className="material-symbols-outlined text-primary text-[20px]">payments</span>
+                <h4 className="text-[14px] font-bold text-on-surface">2. Cashflow Surplus</h4>
+              </div>
+              <p className="text-[20px] font-bold text-primary">{fmt(gcm)}/mo</p>
+              <p className="text-[12px] text-on-surface-variant mt-1">Allocated to target goals</p>
+            </div>
+
+            <div className="glass-card rounded-2xl p-6 border border-outline-variant/40 hover:border-primary/40 transition-all shadow-md">
+              <div className="flex items-center gap-2 mb-3">
+                <span className="material-symbols-outlined text-primary text-[20px]">account_balance</span>
+                <h4 className="text-[14px] font-bold text-on-surface">3. Retirement Cushion</h4>
+              </div>
+              <p className="text-[20px] font-bold text-primary capitalize">{report.retirement_cushion_strength || 'Moderate'}</p>
+              <p className="text-[12px] text-on-surface-variant mt-1">EPF / PPF / NPS compounding</p>
+            </div>
+
+            <div className="glass-card rounded-2xl p-6 border border-outline-variant/40 hover:border-primary/40 transition-all shadow-md">
+              <div className="flex items-center gap-2 mb-3">
+                <span className="material-symbols-outlined text-primary text-[20px]">verified_user</span>
+                <h4 className="text-[14px] font-bold text-on-surface">4. Safety Net</h4>
+              </div>
+              <p className={`text-[20px] font-bold ${report.life_cover_adequate ? 'text-primary' : 'text-error'}`}>
+                {report.life_cover_adequate ? 'Protected' : 'Gap Flagged'}
+              </p>
+              <p className="text-[12px] text-on-surface-variant mt-1">Life & health cover audit</p>
+            </div>
+
+          </div>
         </div>
+
+
 
         {/* ── TAB 1: EXECUTIVE DASHBOARD OVERVIEW ───────────────────────────── */}
         {(activeTab === 'overview' || activeTab === 'growth') && (
           <div className="space-y-6 mb-8">
+
+        {/* ── TAB: YEAR-BY-YEAR CASH FLOW & CAPITAL REQUIREMENT SCHEDULE ──────── */}
+        {(activeTab === 'overview' || activeTab === 'schedule') && (
+          <div className="glass-card rounded-3xl p-6 md:p-8 border border-outline-variant shadow-xl mb-8">
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="material-symbols-outlined text-primary text-[24px]">calendar_month</span>
+                  <h3 className="text-[20px] font-bold text-on-surface">Year-by-Year Financial Requirements & Cash Flow Schedule</h3>
+                </div>
+                <p className="text-[13px] text-on-surface-variant mt-1">
+                  Chronological liquidity matching of client goals, inflation-adjusted outflows, and matched lumpsum inflows per target year.
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="px-3 py-1 bg-primary/10 border border-primary/30 rounded-full text-[11px] font-bold text-primary uppercase tracking-wider">
+                  6% Inflation Pegged
+                </span>
+              </div>
+            </div>
+
+            {/* Schedule Table */}
+            {report.yearly_cashflow_schedule && report.yearly_cashflow_schedule.length > 0 ? (
+              <div className="overflow-x-auto mb-6">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-outline-variant/40 text-[11px] font-bold uppercase tracking-wider text-on-surface-variant bg-surface-container-high/30">
+                      <th className="py-3.5 px-4 rounded-l-xl">Target Year</th>
+                      <th className="py-3.5 px-4">Goal Outflow</th>
+                      <th className="py-3.5 px-4 text-right">Money Needed (Target)</th>
+                      <th className="py-3.5 px-4 text-right">Money Available</th>
+                      <th className="py-3.5 px-4 text-center">Coverage %</th>
+                      <th className="py-3.5 px-4 text-right">Net Shortfall</th>
+                      <th className="py-3.5 px-4 text-center rounded-r-xl">Feasibility & Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-outline-variant/20 text-[13px]">
+                    {report.yearly_cashflow_schedule.map((item, idx) => {
+                      const isSurplus = item.cash_status === 'Surplus';
+                      const isShortfall = item.cash_status === 'Shortfall';
+                      const avail = item.total_available_funds !== undefined ? item.total_available_funds : ((item.total_lumpsum_inflows || 0) + (item.total_existing_savings || 0));
+                      const covPct = item.coverage_pct !== undefined ? item.coverage_pct : (item.total_inflated_required > 0 ? Math.min(100, Math.round((avail / item.total_inflated_required) * 100)) : 100);
+                      
+                      return (
+                        <tr key={idx} className="hover:bg-surface-container-high/30 transition-colors">
+                          <td className="py-4 px-4 font-bold text-primary whitespace-nowrap">
+                            <div className="flex items-center gap-2">
+                              <span className="px-3 py-1 rounded-xl bg-primary/15 border border-primary/30 text-primary font-bold text-[13px] tracking-wide shadow-sm">
+                                {item.year}
+                              </span>
+                              <span className="text-[11px] text-on-surface-variant font-medium">({item.timeline_years} Yrs)</span>
+                            </div>
+                          </td>
+                          <td className="py-4 px-4">
+                            {item.goals && item.goals.length > 0 ? (
+                              <div className="space-y-1">
+                                {item.goals.map((g, gi) => (
+                                  <div key={gi} className="font-bold text-on-surface flex items-center gap-1.5">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-primary" />
+                                    <span>{g.goal_type}</span>
+                                  </div>
+                                ))}
+                              </div>
+                            ) : (
+                              <span className="text-on-surface-variant/60 italic text-[12px]">No specific goal outflow</span>
+                            )}
+                          </td>
+                          <td className="py-4 px-4 text-right font-bold text-on-surface">
+                            {fmt(item.total_inflated_required)}
+                            <p className="text-[10px] text-on-surface-variant font-normal">Today: {fmt(item.total_today_amount)}</p>
+                          </td>
+                          <td className="py-4 px-4 text-right font-semibold text-primary">
+                            {fmt(avail)}
+                            {item.lumpsum_inflows && item.lumpsum_inflows.length > 0 && (
+                              <p className="text-[10px] text-primary/80 font-normal">{item.lumpsum_inflows[0].description}</p>
+                            )}
+                          </td>
+                          <td className="py-4 px-4 text-center">
+                            <div className="inline-flex flex-col items-center">
+                              <span className={`text-[12px] font-bold ${covPct >= 100 ? 'text-primary' : covPct >= 50 ? 'text-[#bac8dc]' : 'text-error'}`}>
+                                {covPct}%
+                              </span>
+                              <div className="w-16 h-1.5 bg-surface-container-high rounded-full overflow-hidden mt-1">
+                                <div className={`h-full rounded-full ${covPct >= 100 ? 'bg-primary' : covPct >= 50 ? 'bg-primary/70' : 'bg-error'}`} style={{ width: `${covPct}%` }} />
+                              </div>
+                            </div>
+                          </td>
+                          <td className="py-4 px-4 text-right font-bold">
+                            <span className={item.net_capital_needed > 0 ? 'text-error' : 'text-primary'}>
+                              {item.net_capital_needed > 0 ? fmt(item.net_capital_needed) : '₹0'}
+                            </span>
+                          </td>
+                          <td className="py-4 px-4 text-center">
+                            <div className="flex flex-col items-center gap-1">
+                              <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider inline-flex items-center gap-1 ${
+                                isSurplus ? 'bg-primary/15 text-primary border border-primary/30' :
+                                isShortfall ? 'bg-error/15 text-error border border-error/30' :
+                                'bg-[#bac8dc]/15 text-[#bac8dc] border border-[#bac8dc]/30'
+                              }`}>
+                                <span className={`w-1.5 h-1.5 rounded-full ${isSurplus ? 'bg-primary' : isShortfall ? 'bg-error' : 'bg-[#bac8dc]'}`} />
+                                {item.cash_status}
+                              </span>
+                              <span className="text-[11px] font-semibold text-primary">
+                                {item.feasibility_verdict || (item.monthly_sip_needed > 0 ? `Achievable via ${fmt(item.monthly_sip_needed)}/mo SIP` : isSurplus ? 'Fully Covered' : 'SIP Required')}
+                              </span>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div className="p-6 bg-surface-container-high/30 rounded-2xl border border-outline-variant/30 text-center">
+                <p className="text-on-surface-variant text-[13px]">No multi-year schedule available for the current inputs.</p>
+              </div>
+            )}
+
+            {/* Detailed Year-by-Year Feasibility & Breakdown Cards */}
+            <div className="mt-6 pt-6 border-t border-outline-variant/30 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {report.yearly_cashflow_schedule && report.yearly_cashflow_schedule.map((item, idx) => {
+                const avail = item.total_available_funds !== undefined ? item.total_available_funds : ((item.total_lumpsum_inflows || 0) + (item.total_existing_savings || 0));
+                const covPct = item.coverage_pct !== undefined ? item.coverage_pct : (item.total_inflated_required > 0 ? Math.min(100, Math.round((avail / item.total_inflated_required) * 100)) : 100);
+                
+                return (
+                  <div key={idx} className="p-4 bg-surface-container-high/40 rounded-2xl border border-outline-variant/30 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[13px] font-bold text-primary uppercase tracking-wider">Year {item.year} Roadmap</span>
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${item.cash_status === 'Surplus' ? 'bg-primary/20 text-primary' : 'bg-error/20 text-error'}`}>
+                        {item.cash_status}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 text-[11px] bg-background/50 p-2.5 rounded-xl border border-outline-variant/20">
+                      <div>
+                        <span className="text-on-surface-variant font-medium block">Money Needed:</span>
+                        <span className="font-bold text-on-surface text-[12px]">{fmt(item.total_inflated_required)}</span>
+                      </div>
+                      <div>
+                        <span className="text-on-surface-variant font-medium block">Money Available:</span>
+                        <span className="font-bold text-primary text-[12px]">{fmt(avail)}</span>
+                      </div>
+                      <div>
+                        <span className="text-on-surface-variant font-medium block">Coverage:</span>
+                        <span className="font-bold text-on-surface text-[12px]">{covPct}%</span>
+                      </div>
+                      <div>
+                        <span className="text-on-surface-variant font-medium block">Net Shortfall:</span>
+                        <span className="font-bold text-error text-[12px]">{fmt(item.net_capital_needed)}</span>
+                      </div>
+                    </div>
+
+                    <div>
+                      <span className="text-[11px] font-bold text-primary block mb-0.5">Is it possible to reach goal?</span>
+                      <p className="text-[12px] text-on-surface font-semibold">
+                        {item.feasibility_verdict || (item.cash_status === 'Surplus' ? '✅ 100% Feasible (Fully Covered)' : '⚠️ Feasible via Monthly SIP')}
+                      </p>
+                    </div>
+
+                    <p className="text-[11px] text-on-surface-variant leading-relaxed border-t border-outline-variant/20 pt-2">
+                      {item.cash_status === 'Surplus' 
+                        ? `Lumpsum inflows in ${item.year} exceed target outflows by ${fmtLakhs(item.net_surplus_or_deficit)}. Reinvest surplus into long-term equity goals.`
+                        : item.cash_status === 'Shortfall'
+                        ? `Shortfall of ${fmtLakhs(item.net_capital_needed)} in ${item.year}. ${item.monthly_sip_needed ? `Start a ₹${Number(item.monthly_sip_needed).toLocaleString('en-IN')}/mo SIP.` : 'Allocate monthly surplus or explore education loan options.'}`
+                        : `Capital requirement in ${item.year} is fully balanced.`}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+
+          </div>
+        )}
             
             {/* Wealth Compounding Interactive Graph Card */}
             <div className="glass-card rounded-3xl p-6 md:p-8 border border-outline-variant shadow-xl">
               <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
                 <div>
                   <div className="flex items-center gap-2">
-                    <span className="material-symbols-outlined text-primary text-[22px]">show_chart</span>
+                    <span className="material-symbols-outlined text-primary text-[24px]">trending_up</span>
                     <h3 className="text-[20px] font-bold text-on-surface">15-Year Wealth Compounding Trajectory</h3>
                   </div>
-                  <p className="text-[13px] text-on-surface-variant mt-0.5">
-                    Projected growth path of your monthly SIP ({fmt(gcm)}/mo) at target return vs inflation-adjusted goal trajectory.
+                  <p className="text-[13px] text-on-surface-variant mt-1">
+                    How your monthly deposit of <strong>{fmt(gcm)}/month</strong> grows at <strong>{fmtPct(returnRate)}</strong> annual return vs your inflation-adjusted targets.
                   </p>
                 </div>
-                <div className="flex items-center gap-4 text-[12px] font-bold">
-                  <div className="flex items-center gap-1.5">
-                    <span className="w-3 h-3 rounded-sm bg-primary" />
-                    <span>Portfolio Growth</span>
+
+                {/* Milestone Stat Pills */}
+                <div className="flex flex-wrap items-center gap-3">
+                  <div className="px-3.5 py-1.5 bg-primary/10 border border-primary/30 rounded-2xl text-[12px]">
+                    <span className="text-on-surface-variant block text-[10px] uppercase font-bold">15-Yr Projected Wealth</span>
+                    <span className="font-bold text-primary text-[14px]">{fmtLakhs(growthData[15]?.Portfolio)}</span>
                   </div>
-                  <div className="flex items-center gap-1.5">
-                    <span className="w-3 h-3 rounded-sm bg-outline/60" />
-                    <span>Target Goal Path</span>
+                  <div className="px-3.5 py-1.5 bg-surface-container-high/60 border border-outline-variant/30 rounded-2xl text-[12px]">
+                    <span className="text-on-surface-variant block text-[10px] uppercase font-bold">Interest Earned</span>
+                    <span className="font-bold text-[#f4c430] text-[14px]">+{fmtLakhs(growthData[15]?.Gain)}</span>
                   </div>
                 </div>
               </div>
 
+              {/* Chart Legend */}
+              <div className="flex flex-wrap items-center gap-6 mb-4 text-[12px] font-semibold bg-background/50 p-3 rounded-2xl border border-outline-variant/20">
+                <div className="flex items-center gap-2">
+                  <span className="w-3.5 h-3.5 rounded-sm bg-primary border border-primary" />
+                  <span>Total Portfolio Wealth (Green Gradient Area)</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="w-3.5 h-3 rounded-sm bg-[#bac8dc] border border-[#bac8dc]" />
+                  <span>Money You Invested (Out-of-Pocket Line)</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="w-3 h-0.5 border-b-2 border-dashed border-[#f4c430]" />
+                  <span>Goal Target Needed (Inflation Pegged)</span>
+                </div>
+              </div>
+
               {/* Recharts Area Chart */}
-              <div className="w-full h-[340px]">
+              <div className="w-full h-[360px]">
                 <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={growthData} margin={{ top: 10, right: 20, left: 10, bottom: 0 }}>
+                  <AreaChart data={growthData} margin={{ top: 15, right: 25, left: 10, bottom: 5 }}>
                     <defs>
                       <linearGradient id="portfolioGrad" x1="0" y1="0" x2="0" y2="1">
                         <stop offset="5%" stopColor="#76d6d5" stopOpacity={0.6}/>
-                        <stop offset="95%" stopColor="#76d6d5" stopOpacity={0.0}/>
+                        <stop offset="95%" stopColor="#76d6d5" stopOpacity={0.05}/>
                       </linearGradient>
                       <linearGradient id="targetGrad" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#bac8dc" stopOpacity={0.3}/>
-                        <stop offset="95%" stopColor="#bac8dc" stopOpacity={0.0}/>
+                        <stop offset="5%" stopColor="#f4c430" stopOpacity={0.2}/>
+                        <stop offset="95%" stopColor="#f4c430" stopOpacity={0.0}/>
                       </linearGradient>
                     </defs>
-                    <XAxis dataKey="year" stroke="#475569" fontSize={12} tickLine={false} />
-                    <YAxis stroke="#475569" fontSize={12} tickLine={false} tickFormatter={(v) => fmtLakhs(v)} />
-                    <Tooltip 
-                      formatter={(val) => [fmtLakhs(val)]}
-                      contentStyle={{ backgroundColor: '#0d1b2a', borderColor: '#3e4949', borderRadius: '12px', color: '#d7e2ff', fontSize: '12px' }}
-                    />
-                    <Area type="monotone" dataKey="Target" stroke="#bac8dc" strokeDasharray="4 4" fillOpacity={1} fill="url(#targetGrad)" strokeWidth={2} />
-                    <Area type="monotone" dataKey="Portfolio" stroke="#76d6d5" fillOpacity={1} fill="url(#portfolioGrad)" strokeWidth={3} />
+                    <XAxis dataKey="year" stroke="#879392" fontSize={12} tickLine={false} />
+                    <YAxis stroke="#879392" fontSize={12} tickLine={false} tickFormatter={(v) => fmtLakhs(v)} />
+                    <Tooltip content={<CustomChartTooltip />} />
+                    <Area type="monotone" dataKey="Target" stroke="#f4c430" strokeDasharray="5 5" fillOpacity={1} fill="url(#targetGrad)" strokeWidth={2} name="Inflation Goal Target" />
+                    <Area type="monotone" dataKey="Invested" stroke="#bac8dc" strokeDasharray="3 3" fillOpacity={0} strokeWidth={2} name="Money Invested" />
+                    <Area type="monotone" dataKey="Portfolio" stroke="#76d6d5" fillOpacity={1} fill="url(#portfolioGrad)" strokeWidth={3.5} name="Total Portfolio" />
                   </AreaChart>
                 </ResponsiveContainer>
+              </div>
+
+              {/* Plain-English Explanation Guide Box */}
+              <div className="mt-6 p-4 bg-surface-container-high/40 rounded-2xl border border-outline-variant/30 flex items-start gap-3 text-[12px] text-on-surface-variant leading-relaxed">
+                <span className="material-symbols-outlined text-primary text-[22px] flex-shrink-0 mt-0.5">lightbulb</span>
+                <div>
+                  <h4 className="font-bold text-on-surface text-[13px] mb-1">How to Read This Compounding Trajectory:</h4>
+                  <ul className="space-y-1 list-disc pl-4">
+                    <li><strong>Green Gradient Area</strong> shows your total portfolio value expanding as compound interest accelerates year over year.</li>
+                    <li><strong>Dashed Gray Line</strong> shows the actual out-of-pocket money you deposited ({fmt(gcm)}/mo).</li>
+                    <li><strong>The Gap Between Gray & Green</strong> represents pure compound interest profit — money earned without you working for it!</li>
+                    <li><strong>Dashed Gold Line</strong> marks your inflation-adjusted target requirement. When the green curve crosses above it, your goal is 100% funded!</li>
+                  </ul>
+                </div>
               </div>
             </div>
           </div>
@@ -398,59 +692,9 @@ export default function ReportDashboard() {
           </div>
         )}
 
-        {/* ── TAB 4: 8-AGENT EXECUTIVE INSIGHT CARDS ───────────────────────── */}
-        {(activeTab === 'overview' || activeTab === 'agents') && (
-          <div className="space-y-6 mb-8">
-            <div className="flex items-center gap-2 mb-2">
-              <span className="material-symbols-outlined text-primary text-[22px]">hub</span>
-              <h3 className="text-[20px] font-bold text-on-surface">8 AI Agent Executive Analysis</h3>
-            </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-              
-              <div className="glass-card rounded-2xl p-6 border border-outline-variant/40">
-                <div className="flex items-center gap-2 mb-3">
-                  <span className="material-symbols-outlined text-primary text-[20px]">psychology</span>
-                  <h4 className="text-[14px] font-bold text-on-surface">1. Risk Profiler</h4>
-                </div>
-                <p className="text-[20px] font-bold text-primary">{report.risk_profile}</p>
-                <p className="text-[12px] text-on-surface-variant mt-1">Calculated Score: {report.risk_score ? report.risk_score.toFixed(2) : '1.00'} / 5.0</p>
-              </div>
 
-              <div className="glass-card rounded-2xl p-6 border border-outline-variant/40">
-                <div className="flex items-center gap-2 mb-3">
-                  <span className="material-symbols-outlined text-primary text-[20px]">payments</span>
-                  <h4 className="text-[14px] font-bold text-on-surface">2. Cashflow Surplus</h4>
-                </div>
-                <p className="text-[20px] font-bold text-primary">{fmt(gcm)}/mo</p>
-                <p className="text-[12px] text-on-surface-variant mt-1">Allocated to target goals</p>
-              </div>
-
-              <div className="glass-card rounded-2xl p-6 border border-outline-variant/40">
-                <div className="flex items-center gap-2 mb-3">
-                  <span className="material-symbols-outlined text-primary text-[20px]">account_balance</span>
-                  <h4 className="text-[14px] font-bold text-on-surface">3. Retirement Cushion</h4>
-                </div>
-                <p className="text-[20px] font-bold text-primary capitalize">{report.retirement_cushion_strength || 'Moderate'}</p>
-                <p className="text-[12px] text-on-surface-variant mt-1">EPF / PPF / NPS compounding</p>
-              </div>
-
-              <div className="glass-card rounded-2xl p-6 border border-outline-variant/40">
-                <div className="flex items-center gap-2 mb-3">
-                  <span className="material-symbols-outlined text-primary text-[20px]">verified_user</span>
-                  <h4 className="text-[14px] font-bold text-on-surface">4. Safety Net</h4>
-                </div>
-                <p className={`text-[20px] font-bold ${report.life_cover_adequate ? 'text-primary' : 'text-error'}`}>
-                  {report.life_cover_adequate ? 'Protected' : 'Gap Flagged'}
-                </p>
-                <p className="text-[12px] text-on-surface-variant mt-1">Life & health cover audit</p>
-              </div>
-
-            </div>
-          </div>
-        )}
-
-        {/* ── TAB 5: FULL SEBI ADVISORY TEXT REPORT ────────────────────────── */}
+        {/* ── TAB 5: FULL AI ADVISORY TEXT REPORT ────────────────────────── */}
         {(activeTab === 'full_report') && (
           <div className="glass-card rounded-3xl p-6 md:p-10 border border-outline-variant shadow-2xl mb-8">
             <div className="flex items-center justify-between border-b border-outline-variant/30 pb-5 mb-6">
@@ -460,7 +704,7 @@ export default function ReportDashboard() {
                 </div>
                 <div>
                   <h3 className="text-[18px] font-bold text-on-surface">Full AI Agent Advisory Synthesis Report</h3>
-                  <span className="text-[12px] text-primary">SEBI Fiduciary Compliant Documentation</span>
+                  <span className="text-[12px] text-primary">Comprehensive AI Strategy Blueprint</span>
                 </div>
               </div>
               <button onClick={() => window.print()} className="px-4 py-2 rounded-xl bg-primary/10 text-primary border border-primary/30 hover:bg-primary/20 transition-colors text-[12px] font-bold flex items-center gap-1.5">

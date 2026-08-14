@@ -220,6 +220,7 @@ class AnalyzeResponse(BaseModel):
     alternatives: List[Dict[str, Any]]
     emergency_fund_status: str
     retirement_cushion_strength: str
+    yearly_cashflow_schedule: List[Dict[str, Any]] = Field(default_factory=list)
 
 
 # ── In-memory chat storage ─────────────────────────────────────────────────────
@@ -348,6 +349,7 @@ async def analyze(payload: AnalyzeRequest):
                         alternatives=final_state.get("alternatives", []),
                         emergency_fund_status=final_state.get("emergency_fund_status", "adequate"),
                         retirement_cushion_strength=final_state.get("retirement_cushion_strength", "moderate"),
+                        yearly_cashflow_schedule=final_state.get("yearly_cashflow_schedule", []),
                     ).model_dump()
                     yield f"data: {json.dumps({'type': 'complete', 'report': response_data})}\n\n"
                 else:

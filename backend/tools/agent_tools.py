@@ -320,6 +320,152 @@ def inflate_targets(
     }
 
 
+@tool
+def build_yearly_cashflow_schedule(
+    goals: list,
+    lumpsum_inflows: list,
+    inflation_rate: float = 0.06,
+) -> list[dict]:
+    """
+    Builds a chronological year-by-year cash requirement and liquidity schedule.
+    Groups goals and lumpsum inflows by target calendar year.
+    Calculates today's amount, inflated target, matched inflows, net capital needed,
+    and cash status (Surplus / Shortfall / Balanced).
+    """
+    import datetime
+    current_year = datetime.date.today().year
+
+    yearly_map: dict[int, dict[str, Any]] = {}
+
+    for goal in goals:
+        g_type = goal.get("goal_type", "Financial Goal")
+        g_amount = float(goal.get("goal_amount", 0))
+        is_fv = goal.get("amount_is_future_value", False)
+        t_years = float(goal.get("timeline_years", 1.0))
+        savings = float(goal.get("existing_goal_savings", 0))
+        loan_pct = float(goal.get("loan_financed_pct", 0))
+
+        goal_year = current_year + int(round(t_years))
+
+        if is_fv:
+            inflated_amount = g_amount
+        else:
+            inflated_amount = g_amount * ((1 + inflation_rate) ** t_years)
+
+        loan_amount = g_amount * loan_pct
+
+        if goal_year not in yearly_map:
+            yearly_map[goal_year] = {
+                "year": goal_year,
+                "timeline_years": round(t_years, 1),
+                "goals": [],
+                "total_today_amount": 0.0,
+                "total_inflated_required": 0.0,
+                "total_existing_savings": 0.0,
+                "total_loan_financed": 0.0,
+                "lumpsum_inflows": [],
+                "total_lumpsum_inflows": 0.0,
+            }
+
+        yearly_map[goal_year]["goals"].append({
+            "goal_type": g_type,
+            "today_amount": round(g_amount, 2),
+            "inflated_amount": round(inflated_amount, 2),
+            "existing_savings": round(savings, 2),
+            "loan_financed": round(loan_amount, 2),
+        })
+        yearly_map[goal_year]["total_today_amount"] += g_amount
+        yearly_map[goal_year]["total_inflated_required"] += inflated_amount
+        yearly_map[goal_year]["total_existing_savings"] += savings
+        yearly_map[goal_year]["total_loan_financed"] += loan_amount
+
+    for inflow in lumpsum_inflows:
+        amount = float(inflow.get("amount", 0))
+        year = int(inflow.get("expected_year", current_year))
+        desc = inflow.get("description", "Future Lumpsum Inflow")
+
+        if year not in yearly_map:
+            t_years = max(0, year - current_year)
+            yearly_map[year] = {
+                "year": year,
+                "timeline_years": float(t_years),
+                "goals": [],
+                "total_today_amount": 0.0,
+                "total_inflated_required": 0.0,
+                "total_existing_savings": 0.0,
+                "total_loan_financed": 0.0,
+                "lumpsum_inflows": [],
+                "total_lumpsum_inflows": 0.0,
+            }
+
+        yearly_map[year]["lumpsum_inflows"].append({
+            "description": desc,
+            "amount": round(amount, 2),
+        })
+        yearly_map[year]["total_lumpsum_inflows"] += amount
+
+    schedule = []
+    for yr in sorted(yearly_map.keys()):
+        data = yearly_map[yr]
+        inflated_req = data["total_inflated_required"]
+        existing_sav = data["total_existing_savings"]
+        loan_fin = data["total_loan_financed"]
+        inflows = data["total_lumpsum_inflows"]
+
+        net_needed = max(0.0, inflated_req - existing_sav - loan_fin - inflows)
+        net_diff = inflows + existing_sav + loan_fin - inflated_req
+        total_available = existing_sav + inflows + loan_fin
+
+        coverage_pct = round((total_available / inflated_req * 100), 1) if inflated_req > 0 else 100.0
+        coverage_pct = min(100.0, max(0.0, coverage_pct))
+
+        # Monthly SIP needed to fund the shortfall by target year at 10% annual return
+        t_years = data["timeline_years"]
+        if net_needed > 0 and t_years > 0:
+            n_months = t_years * 12
+            r_monthly = 0.10 / 12
+            sip_needed = net_needed * r_monthly / (((1 + r_monthly) ** n_months - 1) * (1 + r_monthly))
+            sip_needed = round(sip_needed, 2)
+            if sip_needed > 100000:
+                verdict = f"Requires ₹{sip_needed/100000:.2f}L/mo SIP (High Gap)"
+            else:
+                verdict = f"Achievable via ₹{sip_needed:,.0f}/mo SIP"
+        elif net_needed <= 0:
+            sip_needed = 0.0
+            verdict = "Fully Covered / 100% Feasible"
+        else:
+            sip_needed = net_needed
+            verdict = "Immediate Capital Required"
+
+        if net_diff > 1000:
+            status = "Surplus"
+        elif net_diff < -1000:
+            status = "Shortfall"
+        else:
+            status = "Balanced"
+
+        schedule.append({
+            "year": yr,
+            "timeline_years": data["timeline_years"],
+            "goals": data["goals"],
+            "total_today_amount": round(data["total_today_amount"], 2),
+            "total_inflated_required": round(inflated_req, 2),
+            "total_existing_savings": round(existing_sav, 2),
+            "total_loan_financed": round(loan_fin, 2),
+            "lumpsum_inflows": data["lumpsum_inflows"],
+            "total_lumpsum_inflows": round(inflows, 2),
+            "total_available_funds": round(total_available, 2),
+            "coverage_pct": coverage_pct,
+            "monthly_sip_needed": sip_needed,
+            "feasibility_verdict": verdict,
+            "net_capital_needed": round(net_needed, 2),
+            "net_surplus_or_deficit": round(net_diff, 2),
+            "cash_status": status,
+        })
+
+    return schedule
+
+
 # ─── 6. Goal Planning — Step 2: Solve Required Return ─────────────────────────
 
 @tool

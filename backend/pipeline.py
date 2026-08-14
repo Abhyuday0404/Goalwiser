@@ -36,6 +36,7 @@ from backend.tools.agent_tools import (
     aggregate_retirement_assets,
     check_insurance_adequacy,
     inflate_targets,
+    build_yearly_cashflow_schedule,
     solve_required_return,
     compute_asset_allocation,
 )
@@ -102,6 +103,7 @@ class PlanState(TypedDict, total=False):
     required_real_return: float
     feasible: bool
     alternatives: list
+    yearly_cashflow_schedule: list
     goal_rationale: str
     # Asset Allocation outputs
     equity_pct: float
@@ -357,6 +359,12 @@ async def goal_planning_node(state: PlanState) -> PlanState:
         "lumpsum_inflows": inflows,
     })
     
+    schedule_result = build_yearly_cashflow_schedule.invoke({
+        "goals": goals_list,
+        "lumpsum_inflows": inflows,
+        "inflation_rate": inflation,
+    })
+
     sr_result = solve_required_return.invoke({
         "net_amount_needed": it_result["total_net_amount_needed"],
         "monthly_contribution": state.get("goal_contribution_monthly", 0),
@@ -382,6 +390,7 @@ async def goal_planning_node(state: PlanState) -> PlanState:
         "required_real_return": sr_result["required_real_return"],
         "feasible": sr_result["feasible"],
         "alternatives": alts,
+        "yearly_cashflow_schedule": schedule_result,
         "goal_rationale": (
             f"Total future target: ₹{it_result['total_inflated_target']:,.0f}. "
             f"Required nominal return: {sr_result['required_nominal_return']*100:.1f}%. "

@@ -122,7 +122,7 @@ const LandingPage = () => {
                 <span className="text-transparent bg-clip-text bg-gradient-to-r from-primary via-[#76d6d5] to-primary-container">Tailored 100% to Your Life</span>
               </h1>
               <p className="text-[16px] md:text-[18px] text-on-surface-variant leading-relaxed">
-                Powered by an autonomous engine of <strong className="text-on-surface font-semibold">8 specialized AI agents</strong> that audit your cash flows, EPF/PPF/NPS holdings, inflation rates, and insurance gaps — generating a SEBI-aligned, zero-commission roadmap in under 60 seconds.
+                Powered by an autonomous engine of <strong className="text-on-surface font-semibold">8 specialized AI agents</strong> that audit your cash flows, EPF/PPF/NPS holdings, inflation rates, and insurance gaps — generating an institutional-grade, zero-commission roadmap in under 60 seconds.
               </p>
               
               <div className="pt-2 flex flex-col sm:flex-row gap-4">
@@ -333,7 +333,7 @@ const LandingPage = () => {
             
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
               {[
-                { step: '01', icon: 'psychology', title: 'Risk Tolerance Agent', desc: 'Evaluates your behavioral loss sensitivity using 8 standard SEBI scenario tests.' },
+                { step: '01', icon: 'psychology', title: 'Risk Tolerance Agent', desc: 'Evaluates your behavioral loss sensitivity using 8 standard psychometric loss-sensitivity tests.' },
                 { step: '02', icon: 'payments', title: 'Affordability Agent', desc: 'Calculates true investable surplus while factoring in fixed costs, loan EMIs, and variable buffers.' },
                 { step: '03', icon: 'account_balance', title: 'Retirement Aggregator', desc: 'Sums existing EPF, PPF, NPS & VPF holdings so existing compounding wealth is not double-counted.' },
                 { step: '04', icon: 'verified_user', title: 'Insurance Safety Net', desc: 'Checks health and life sum-assured coverage before allowing high-risk capital deployment.' },
