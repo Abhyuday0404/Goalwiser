@@ -335,6 +335,11 @@ export default function ReportDashboard() {
                 {report.feasible ? '100% Feasible' : 'Needs Adjustment'}
               </span>
             </div>
+            <button onClick={() => window.print()}
+              className="px-4 py-2 rounded-xl bg-primary/10 border border-primary/30 text-primary hover:bg-primary/20 text-[12px] font-bold uppercase tracking-wider hover:shadow-lg transition-all shadow-md flex items-center gap-1.5">
+              <span className="material-symbols-outlined text-[16px]">download</span>
+              Save PDF
+            </button>
             <button onClick={() => navigate('/questionnaire')}
               className="px-4 py-2 rounded-xl btn-primary text-[12px] font-bold uppercase tracking-wider hover:shadow-lg transition-all shadow-md flex items-center gap-1.5">
               <span className="material-symbols-outlined text-[16px]">add_circle</span>
