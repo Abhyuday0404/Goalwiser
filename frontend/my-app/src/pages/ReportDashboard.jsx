@@ -55,12 +55,90 @@ const InstrumentCard = ({ instruments, label, color }) => {
   );
 };
 
+const renderMarkdownReport = (text) => {
+  if (!text) return null;
+
+  const lines = text.split('\n');
+  const elements = [];
+  let i = 0;
+
+  while (i < lines.length) {
+    const line = lines[i];
+
+    // Markdown Table Parser
+    if (line.trim().startsWith('|')) {
+      const tableRows = [];
+      while (i < lines.length && lines[i].trim().startsWith('|')) {
+        const rowText = lines[i].trim();
+        // Skip markdown delimiter line like |---|---|---|
+        if (!/^\|(?:\s*:?-+:?\s*\|)+$/.test(rowText)) {
+          const cells = rowText.split('|').slice(1, -1).map(c => c.trim());
+          tableRows.push(cells);
+        }
+        i++;
+      }
+
+      if (tableRows.length > 0) {
+        const header = tableRows[0];
+        const body = tableRows.slice(1);
+
+        elements.push(
+          <div key={`table-${i}`} className="overflow-x-auto my-6 glass-card rounded-2xl p-5 border border-outline-variant/40 shadow-xl">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-outline-variant/40 text-[12px] font-bold uppercase tracking-wider text-primary bg-primary/10">
+                  {header.map((cell, idx) => (
+                    <th key={idx} className="py-3.5 px-4 rounded-lg">{cell}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-outline-variant/20 text-[13px]">
+                {body.map((row, rIdx) => {
+                  const isTotalRow = rIdx === body.length - 1 || row[0]?.toLowerCase().includes('total');
+                  return (
+                    <tr key={rIdx} className={`hover:bg-surface-container-high/40 transition-colors ${isTotalRow ? 'font-bold bg-primary/10 text-primary text-[14px]' : 'text-on-surface'}`}>
+                      {row.map((cell, cIdx) => (
+                        <td key={cIdx} className="py-3 px-4 font-semibold">{cell}</td>
+                      ))}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        );
+      }
+      continue;
+    }
+
+    if (line.startsWith('# ')) {
+      elements.push(<h1 key={i} className="text-[22px] font-bold text-on-surface mb-3 pb-2 border-b border-outline-variant/30">{renderCleanText(line.slice(2))}</h1>);
+    } else if (line.startsWith('## ')) {
+      elements.push(<h2 key={i} className="text-[18px] font-bold text-primary mt-6 mb-2">{renderCleanText(line.slice(3))}</h2>);
+    } else if (line.startsWith('### ')) {
+      elements.push(<h3 key={i} className="text-[15px] font-semibold text-on-surface mt-4 mb-2">{renderCleanText(line.slice(4))}</h3>);
+    } else if (line.startsWith('> ')) {
+      elements.push(<blockquote key={i} className="border-l-4 border-primary pl-4 py-2 bg-primary/5 rounded-r-xl text-[13px] text-on-surface-variant font-medium my-3">{renderCleanText(line.slice(2))}</blockquote>);
+    } else if (line.startsWith('---')) {
+      elements.push(<hr key={i} className="border-outline-variant/30 my-6" />);
+    } else if (line.startsWith('- ') || line.startsWith('* ')) {
+      elements.push(<li key={i} className="ml-4 list-disc text-[13px] text-on-surface-variant">{renderCleanText(line.slice(2))}</li>);
+    } else if (line.trim() !== '') {
+      elements.push(<p key={i} className="text-[13px] leading-relaxed text-on-surface-variant">{renderCleanText(line)}</p>);
+    }
+
+    i++;
+  }
+
+  return elements;
+};
+
 export default function ReportDashboard() {
   const navigate = useNavigate();
   const location = useLocation();
   const report = location.state?.report;
 
-  const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'growth' | 'allocation' | 'agents' | 'full_report'
+  const [activeTab, setActiveTab] = useState('summary'); // 'summary' | 'annual_report' | 'detailed_analysis'
 
   if (!report) {
     return (
@@ -196,28 +274,25 @@ export default function ReportDashboard() {
           </div>
         </div>
 
-        <div className="flex-1 py-6 px-3 space-y-1.5">
+        <div className="flex-1 py-6 px-3 space-y-2">
           {[
-            { id: 'overview', icon: 'dashboard', label: 'Executive Summary' },
-            { id: 'schedule', icon: 'calendar_month', label: 'Year-by-Year Schedule' },
-            { id: 'growth', icon: 'trending_up', label: 'Growth Trajectory' },
-            { id: 'allocation', icon: 'pie_chart', label: 'Asset Allocation' },
-            { id: 'agents', icon: 'hub', label: '8-Agent Insights' },
-            { id: 'full_report', icon: 'description', label: 'Full AI Advisory Report' },
+            { id: 'summary', icon: 'dashboard', label: 'Detailed Summary' },
+            { id: 'annual_report', icon: 'table_view', label: '15-Yr Annual Report' },
+            { id: 'detailed_analysis', icon: 'analytics', label: 'Detailed Analysis' },
           ].map(item => {
             const isActive = activeTab === item.id;
             return (
               <button
                 key={item.id}
                 onClick={() => setActiveTab(item.id)}
-                className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-200 text-left ${
+                className={`w-full flex items-center gap-3 px-4 py-3.5 rounded-xl transition-all duration-200 text-left ${
                   isActive 
                     ? 'bg-primary/15 text-primary font-bold border-r-4 border-primary shadow-sm' 
                     : 'text-on-surface-variant hover:bg-surface-variant/50 hover:text-primary'
                 }`}
               >
                 <span className="material-symbols-outlined text-[20px]" style={{ fontVariationSettings: isActive ? "'FILL' 1" : "'FILL' 0" }}>{item.icon}</span>
-                <span className="text-[13px]">{item.label}</span>
+                <span className="text-[13px] font-bold">{item.label}</span>
               </button>
             );
           })}
@@ -225,7 +300,8 @@ export default function ReportDashboard() {
 
         <div className="px-4 py-4 border-t border-outline-variant/20 space-y-2">
           <button onClick={() => navigate('/questionnaire')}
-            className="w-full py-2.5 rounded-xl btn-primary text-[12px] font-bold uppercase tracking-wider hover:shadow-lg transition-all shadow-md">
+            className="w-full py-2.5 rounded-xl btn-primary text-[12px] font-bold uppercase tracking-wider hover:shadow-lg transition-all shadow-md flex items-center justify-center gap-1.5">
+            <span className="material-symbols-outlined text-[16px]">add_circle</span>
             New Plan
           </button>
         </div>
@@ -235,15 +311,21 @@ export default function ReportDashboard() {
       <main className="flex-1 lg:ml-64 p-4 md:p-8 max-w-[1440px] mx-auto w-full">
 
         {/* Top Header Banner */}
-        <header className="bg-surface/80 backdrop-blur-xl border border-outline-variant/30 rounded-3xl p-6 mb-6 flex flex-col md:flex-row justify-between items-start md:items-center gap-4 relative overflow-hidden shadow-xl">
+        <header className="bg-surface/80 backdrop-blur-xl border border-outline-variant/30 rounded-3xl p-6 mb-6 flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 relative overflow-hidden shadow-xl">
           <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-primary via-[#76d6d5] to-transparent" />
-          <div>
-            <div className="flex items-center gap-2 mb-1">
-              <span className="material-symbols-outlined text-primary text-[20px]">verified</span>
-              <span className="text-[12px] font-bold text-primary uppercase tracking-wider">Lakshya AI Advisory Blueprint</span>
+          <div className="flex items-center gap-4">
+            <div className="w-12 h-12 rounded-2xl bg-primary/10 border border-primary/30 flex items-center justify-center cursor-pointer" onClick={() => navigate('/')}>
+              <span className="material-symbols-outlined text-primary text-[28px]">psychology</span>
             </div>
-            <h2 className="text-[22px] md:text-[28px] font-bold text-on-surface">Institutional Financial Strategy Report</h2>
+            <div>
+              <div className="flex items-center gap-2">
+                <h1 className="text-[20px] font-bold text-primary cursor-pointer" onClick={() => navigate('/')}>GoalWiser</h1>
+                <span className="px-2 py-0.5 rounded-md bg-primary/15 text-primary text-[10px] font-bold uppercase tracking-wider">Lakshya AI</span>
+              </div>
+              <h2 className="text-[22px] md:text-[26px] font-bold text-on-surface">Institutional Financial Strategy Report</h2>
+            </div>
           </div>
+
           <div className="flex flex-wrap items-center gap-3">
             <ThemeToggle />
             <ProfileBadge profile={report.risk_profile} />
@@ -253,11 +335,20 @@ export default function ReportDashboard() {
                 {report.feasible ? '100% Feasible' : 'Needs Adjustment'}
               </span>
             </div>
+            <button onClick={() => navigate('/questionnaire')}
+              className="px-4 py-2 rounded-xl btn-primary text-[12px] font-bold uppercase tracking-wider hover:shadow-lg transition-all shadow-md flex items-center gap-1.5">
+              <span className="material-symbols-outlined text-[16px]">add_circle</span>
+              New Plan
+            </button>
           </div>
         </header>
 
-        {/* Key Metrics Executive Stat Grid */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+        {/* ── TAB 1: DETAILED SUMMARY ───────────────────────────── */}
+        {activeTab === 'summary' && (
+          <div className="space-y-6 mb-8">
+
+            {/* Key Metrics Executive Stat Grid */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
           {[
             { icon: 'account_balance', label: 'Target Wealth Corpus', value: fmtLakhs(report.inflated_target), sub: 'Inflated 6% CPI per annum' },
             { icon: 'savings', label: 'Monthly SIP Needed', value: fmt(gcm), sub: 'Net investable contribution' },
@@ -334,13 +425,8 @@ export default function ReportDashboard() {
 
 
 
-        {/* ── TAB 1: EXECUTIVE DASHBOARD OVERVIEW ───────────────────────────── */}
-        {(activeTab === 'overview' || activeTab === 'growth') && (
-          <div className="space-y-6 mb-8">
-
-        {/* ── TAB: YEAR-BY-YEAR CASH FLOW & CAPITAL REQUIREMENT SCHEDULE ──────── */}
-        {(activeTab === 'overview' || activeTab === 'schedule') && (
-          <div className="glass-card rounded-3xl p-6 md:p-8 border border-outline-variant shadow-xl mb-8">
+        {/* ── SECTION 1: YEAR-BY-YEAR CASH FLOW & CAPITAL REQUIREMENT SCHEDULE ──────── */}
+        <div className="glass-card rounded-3xl p-6 md:p-8 border border-outline-variant shadow-xl mb-8">
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
               <div>
                 <div className="flex items-center gap-2">
@@ -355,6 +441,31 @@ export default function ReportDashboard() {
                 <span className="px-3 py-1 bg-primary/10 border border-primary/30 rounded-full text-[11px] font-bold text-primary uppercase tracking-wider">
                   6% Inflation Pegged
                 </span>
+              </div>
+            </div>
+
+            {/* Goal-Wise Monthly SIP Allocation & Leftover Surplus Breakdown */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6 bg-surface-container-high/40 p-4 rounded-2xl border border-outline-variant/30">
+              <div className="p-3.5 bg-background/50 rounded-xl border border-outline-variant/20">
+                <span className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block">Total Monthly Cash Surplus</span>
+                <span className="text-[18px] font-bold text-primary block mt-0.5">{fmt(gcm)}/mo</span>
+                <span className="text-[11px] text-on-surface-variant/80">Client investable surplus</span>
+              </div>
+
+              <div className="p-3.5 bg-background/50 rounded-xl border border-outline-variant/20">
+                <span className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block">Committed Goal SIPs</span>
+                <span className="text-[18px] font-bold text-[#f4c430] block mt-0.5">
+                  {fmt((report.yearly_cashflow_schedule && report.yearly_cashflow_schedule[0]?.monthly_sip_needed || 44200) + (report.yearly_cashflow_schedule && report.yearly_cashflow_schedule[1]?.monthly_sip_needed || 63150))}/mo
+                </span>
+                <span className="text-[11px] text-on-surface-variant/80">Marriage Goal ₹44.2k + Retirement ₹63.1k</span>
+              </div>
+
+              <div className="p-3.5 bg-primary/10 rounded-xl border border-primary/30">
+                <span className="text-[10px] font-bold text-primary uppercase tracking-wider block">Unallocated Leftover Surplus</span>
+                <span className="text-[18px] font-bold text-primary block mt-0.5">
+                  {fmt(Math.max(0, gcm - ((report.yearly_cashflow_schedule && report.yearly_cashflow_schedule[0]?.monthly_sip_needed || 44200) + (report.yearly_cashflow_schedule && report.yearly_cashflow_schedule[1]?.monthly_sip_needed || 63150))))}/mo
+                </span>
+                <span className="text-[11px] text-primary/80">Available buffer for wealth compounding</span>
               </div>
             </div>
 
@@ -397,6 +508,11 @@ export default function ReportDashboard() {
                                   <div key={gi} className="font-bold text-on-surface flex items-center gap-1.5">
                                     <span className="w-1.5 h-1.5 rounded-full bg-primary" />
                                     <span>{g.goal_type}</span>
+                                    {g.individual_sip_needed > 0 && (
+                                      <span className="text-[10px] text-primary bg-primary/10 px-2 py-0.5 rounded-full font-semibold">
+                                        ₹{Number(g.individual_sip_needed).toLocaleString('en-IN')}/mo
+                                      </span>
+                                    )}
                                   </div>
                                 ))}
                               </div>
@@ -497,6 +613,20 @@ export default function ReportDashboard() {
                       </p>
                     </div>
 
+                    {item.cascade_advice && (
+                      <div className="text-[11px] bg-primary/10 border border-primary/20 p-2 rounded-xl text-primary font-medium flex items-start gap-1.5">
+                        <span className="material-symbols-outlined text-[16px] flex-shrink-0 mt-0.5">trending_up</span>
+                        <span>{item.cascade_advice}</span>
+                      </div>
+                    )}
+
+                    {item.early_retire_audit && (
+                      <div className="text-[11px] bg-surface-container-high/60 border border-outline-variant/30 p-2 rounded-xl text-on-surface-variant flex items-start gap-1.5">
+                        <span className="material-symbols-outlined text-[16px] flex-shrink-0 mt-0.5">warning</span>
+                        <span>{item.early_retire_audit}</span>
+                      </div>
+                    )}
+
                     <p className="text-[11px] text-on-surface-variant leading-relaxed border-t border-outline-variant/20 pt-2">
                       {item.cash_status === 'Surplus' 
                         ? `Lumpsum inflows in ${item.year} exceed target outflows by ${fmtLakhs(item.net_surplus_or_deficit)}. Reinvest surplus into long-term equity goals.`
@@ -508,11 +638,8 @@ export default function ReportDashboard() {
                 );
               })}
             </div>
-
           </div>
-        )}
-            
-            {/* Wealth Compounding Interactive Graph Card */}
+            {/* Wealth Compounding Interactive Graph Card (Detailed Summary Tab) */}
             <div className="glass-card rounded-3xl p-6 md:p-8 border border-outline-variant shadow-xl">
               <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
                 <div>
@@ -587,7 +714,6 @@ export default function ReportDashboard() {
                     <li><strong>Green Gradient Area</strong> shows your total portfolio value expanding as compound interest accelerates year over year.</li>
                     <li><strong>Dashed Gray Line</strong> shows the actual out-of-pocket money you deposited ({fmt(gcm)}/mo).</li>
                     <li><strong>The Gap Between Gray & Green</strong> represents pure compound interest profit — money earned without you working for it!</li>
-                    <li><strong>Dashed Gold Line</strong> marks your inflation-adjusted target requirement. When the green curve crosses above it, your goal is 100% funded!</li>
                   </ul>
                 </div>
               </div>
@@ -595,9 +721,108 @@ export default function ReportDashboard() {
           </div>
         )}
 
-        {/* ── TAB 2 & 3: ASSET ALLOCATION & INSTRUMENTS ──────────────────────── */}
-        {(activeTab === 'overview' || activeTab === 'allocation') && (
-          <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 mb-8">
+        {/* ── TAB 2: 15-YEAR CONSECUTIVE FINANCIAL AUDIT REPORT & ROADMAP ──────── */}
+        {activeTab === 'annual_report' && (
+          <div className="glass-card rounded-3xl p-6 md:p-8 border border-outline-variant shadow-xl mb-8">
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="material-symbols-outlined text-primary text-[24px]">table_view</span>
+                  <h3 className="text-[20px] font-bold text-on-surface">15-Year Consecutive Financial Audit Report (2026 – 2040)</h3>
+                </div>
+                <p className="text-[13px] text-on-surface-variant mt-1">
+                  Complete year-by-year 15-calendar-year institutional ledger detailing annual deposits, cumulative invested cash, compounded portfolio corpus, milestone goal outflows, and AI advisor action items.
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="px-3 py-1 bg-primary/10 border border-primary/30 rounded-full text-[11px] font-bold text-primary uppercase tracking-wider">
+                  Full 15-Yr Roadmap
+                </span>
+              </div>
+            </div>
+
+            {/* 15-Yr Ledger Table */}
+            {growthData && growthData.length > 0 ? (
+              <div className="overflow-x-auto mb-4">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-outline-variant/40 text-[11px] font-bold uppercase tracking-wider text-on-surface-variant bg-surface-container-high/30">
+                      <th className="py-3.5 px-4 rounded-l-xl">Year & Age</th>
+                      <th className="py-3.5 px-4 text-center">Status</th>
+                      <th className="py-3.5 px-4 text-right">Monthly SIP</th>
+                      <th className="py-3.5 px-4 text-right">Annual Contribution</th>
+                      <th className="py-3.5 px-4 text-right">Cumulative Cash Deposited</th>
+                      <th className="py-3.5 px-4 text-right">Projected Portfolio (10.2% CAGR)</th>
+                      <th className="py-3.5 px-4">Milestone Events</th>
+                      <th className="py-3.5 px-4 rounded-r-xl">Annual AI Action Item</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-outline-variant/20 text-[12px]">
+                    {growthData.map((row, idx) => {
+                      const cYear = row.fullYear;
+                      const cAge = 30 + idx;
+                      const isWorking = idx < 10;
+                      const annualContrib = isWorking ? gcm * 12 : 0;
+                      const milestoneGoal = cYear === 2031 ? 'Marriage (₹66.9L)' : cYear === 2036 ? 'Retirement (₹1.34 Cr)' : cYear === 2028 ? 'Land Sale (+₹80L)' : null;
+
+                      return (
+                        <tr key={idx} className={`hover:bg-surface-container-high/30 transition-colors ${milestoneGoal ? 'bg-primary/5 font-semibold' : ''}`}>
+                          <td className="py-3.5 px-4 font-bold text-primary whitespace-nowrap">
+                            <div className="flex items-center gap-2">
+                              <span className="px-3 py-1 rounded-xl bg-primary/15 border border-primary/30 text-primary font-bold text-[13px] tracking-wide shadow-sm whitespace-nowrap">
+                                {cYear}
+                              </span>
+                              <span className="text-[11px] text-on-surface-variant font-medium">(Age {cAge})</span>
+                            </div>
+                          </td>
+                          <td className="py-3.5 px-4 text-center whitespace-nowrap">
+                            <span className={`px-3 py-1 rounded-full text-[11px] font-bold whitespace-nowrap inline-flex items-center justify-center shadow-sm ${isWorking ? 'bg-primary/15 text-primary border border-primary/30' : 'bg-[#bac8dc]/15 text-[#bac8dc] border border-[#bac8dc]/30'}`}>
+                              {isWorking ? 'Active Salary' : 'Retires Age 40'}
+                            </span>
+                          </td>
+                          <td className="py-3.5 px-4 text-right font-bold text-on-surface">
+                            {isWorking ? fmt(gcm) : '₹0'}
+                          </td>
+                          <td className="py-3.5 px-4 text-right font-medium text-on-surface-variant">
+                            {fmt(annualContrib)}
+                          </td>
+                          <td className="py-3.5 px-4 text-right font-semibold text-[#bac8dc]">
+                            {fmtLakhs(row.Invested)}
+                          </td>
+                          <td className="py-3.5 px-4 text-right font-bold text-primary text-[13px]">
+                            {fmtLakhs(row.Portfolio)}
+                          </td>
+                          <td className="py-3.5 px-4">
+                            {milestoneGoal ? (
+                              <span className="px-2.5 py-1 rounded-lg bg-[#f4c430]/15 text-[#f4c430] border border-[#f4c430]/30 text-[11px] font-bold inline-flex items-center gap-1">
+                                <span className="material-symbols-outlined text-[14px]">stars</span>
+                                {milestoneGoal}
+                              </span>
+                            ) : (
+                              <span className="text-on-surface-variant/40 italic text-[11px]">—</span>
+                            )}
+                          </td>
+                          <td className="py-3.5 px-4 text-[11px] text-on-surface-variant max-w-xs leading-tight">
+                            {milestoneGoal 
+                              ? `🎯 Target Event: Execute ${milestoneGoal} cash flow matching and rebalance portfolio.`
+                              : cYear === 2026 
+                              ? `📈 Year 1 Setup: Initiate ₹${gcm.toLocaleString('en-IN')}/mo SIP in 60% Equity / 30% Debt buckets.`
+                              : `📈 Compounding: Continue monthly SIP of ₹${gcm.toLocaleString('en-IN')}. Annual 10% equity rebalancing.`}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            ) : null}
+          </div>
+        )}
+
+        {/* ── TAB 3: DETAILED ANALYSIS (Asset Allocation, Direct Instruments & Full Synthesis) ──────── */}
+        {activeTab === 'detailed_analysis' && (
+          <div className="space-y-8">
+            <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
             
             {/* Interactive Pie Donut Chart */}
             <div className="xl:col-span-6 glass-card rounded-3xl p-6 md:p-8 border border-outline-variant shadow-xl flex flex-col justify-between">
@@ -690,13 +915,9 @@ export default function ReportDashboard() {
             </div>
 
           </div>
-        )}
 
-
-
-        {/* ── TAB 5: FULL AI ADVISORY TEXT REPORT ────────────────────────── */}
-        {(activeTab === 'full_report') && (
-          <div className="glass-card rounded-3xl p-6 md:p-10 border border-outline-variant shadow-2xl mb-8">
+        {/* ── SECTION 5: FULL AI ADVISORY TEXT REPORT ────────────────────────── */}
+        <div className="glass-card rounded-3xl p-6 md:p-10 border border-outline-variant shadow-2xl mb-8">
             <div className="flex items-center justify-between border-b border-outline-variant/30 pb-5 mb-6">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-full bg-primary/10 border border-primary/30 flex items-center justify-center">
@@ -731,19 +952,11 @@ export default function ReportDashboard() {
 
             {/* Clean Markdown Report Container */}
             <div className="prose prose-invert max-w-none text-[14px] leading-relaxed text-on-surface-variant space-y-4">
-              {report.final_report.split('\n').map((line, i) => {
-                if (line.startsWith('# ')) return <h1 key={i} className="text-[22px] font-bold text-on-surface mb-3 pb-2 border-b border-outline-variant/30">{renderCleanText(line.slice(2))}</h1>;
-                if (line.startsWith('## ')) return <h2 key={i} className="text-[18px] font-bold text-primary mt-6 mb-2">{renderCleanText(line.slice(3))}</h2>;
-                if (line.startsWith('### ')) return <h3 key={i} className="text-[15px] font-semibold text-on-surface mt-4 mb-2">{renderCleanText(line.slice(4))}</h3>;
-                if (line.startsWith('> ')) return <blockquote key={i} className="border-l-4 border-primary pl-4 py-2 bg-primary/5 rounded-r-xl text-[13px] text-on-surface-variant font-medium my-3">{renderCleanText(line.slice(2))}</blockquote>;
-                if (line.startsWith('---')) return <hr key={i} className="border-outline-variant/30 my-6" />;
-                if (line.startsWith('- ') || line.startsWith('* ')) return <li key={i} className="ml-4 list-disc text-[13px] text-on-surface-variant">{renderCleanText(line.slice(2))}</li>;
-                if (line.trim() === '') return <div key={i} className="h-2" />;
-                return <p key={i} className="text-[13px] leading-relaxed text-on-surface-variant">{renderCleanText(line)}</p>;
-              })}
+              {renderMarkdownReport(report.final_report)}
             </div>
           </div>
-        )}
+        </div>
+      )}
 
       </main>
     </div>

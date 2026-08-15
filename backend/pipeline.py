@@ -359,10 +359,20 @@ async def goal_planning_node(state: PlanState) -> PlanState:
         "lumpsum_inflows": inflows,
     })
     
+    sb = state.get("section_b", {})
+    sc = state.get("section_c", {})
+    user_age = sb.get("age", 30)
+    retire_age = sb.get("retirement_age", 60)
+    nps_bal = sc.get("nps", {}).get("balance", 0) if sc.get("has_nps", False) else 0
+
     schedule_result = build_yearly_cashflow_schedule.invoke({
         "goals": goals_list,
         "lumpsum_inflows": inflows,
         "inflation_rate": inflation,
+        "user_age": user_age,
+        "retirement_age": retire_age,
+        "nps_balance": nps_bal,
+        "monthly_surplus": state.get("goal_contribution_monthly", 0),
     })
 
     sr_result = solve_required_return.invoke({
