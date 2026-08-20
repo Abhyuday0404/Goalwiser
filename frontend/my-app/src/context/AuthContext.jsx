@@ -10,6 +10,8 @@ const AuthContext = createContext({
   login: async () => {},
   register: async () => {},
   logout: () => {},
+  saveReport: async () => {},
+  fetchUserReport: async () => {},
 });
 
 export const AuthProvider = ({ children }) => {
@@ -45,7 +47,6 @@ export const AuthProvider = ({ children }) => {
         }
       } catch (err) {
         console.error('Failed to verify authentication session:', err);
-        // Fallback to offline user cached if desired, or clear
       } finally {
         setLoading(false);
       }
@@ -69,6 +70,11 @@ export const AuthProvider = ({ children }) => {
     localStorage.setItem('goalwiser_token', data.access_token);
     setToken(data.access_token);
     setUser(data.user);
+    if (data.user?.latest_report) {
+      try {
+        localStorage.setItem('goalwiser_last_report', JSON.stringify(data.user.latest_report));
+      } catch (e) {}
+    }
     return data.user;
   };
 
@@ -94,8 +100,58 @@ export const AuthProvider = ({ children }) => {
     return data.user;
   };
 
+  const saveReport = async (report) => {
+    try {
+      if (report) {
+        localStorage.setItem('goalwiser_last_report', JSON.stringify(report));
+      }
+      const currentToken = token || localStorage.getItem('goalwiser_token');
+      if (currentToken && report) {
+        const res = await fetch(`${API_BASE_URL}/api/auth/report`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${currentToken}`,
+          },
+          body: JSON.stringify({ report }),
+        });
+        if (res.ok) {
+          const resData = await res.json();
+          setUser((prev) => (prev ? { ...prev, has_report: true, latest_report: report } : prev));
+          return resData;
+        }
+      }
+    } catch (err) {
+      console.warn('Could not persist report to backend:', err);
+    }
+  };
+
+  const fetchUserReport = async () => {
+    const currentToken = token || localStorage.getItem('goalwiser_token');
+    if (!currentToken) return null;
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/auth/report`, {
+        headers: {
+          Authorization: `Bearer ${currentToken}`,
+        },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.has_report && data?.report) {
+          setUser((prev) => (prev ? { ...prev, has_report: true, latest_report: data.report } : prev));
+          localStorage.setItem('goalwiser_last_report', JSON.stringify(data.report));
+          return data.report;
+        }
+      }
+    } catch (e) {
+      console.warn('Failed to fetch user report:', e);
+    }
+    return null;
+  };
+
   const logout = () => {
     localStorage.removeItem('goalwiser_token');
+    localStorage.removeItem('goalwiser_last_report');
     setToken(null);
     setUser(null);
   };
@@ -110,6 +166,8 @@ export const AuthProvider = ({ children }) => {
         login,
         register,
         logout,
+        saveReport,
+        fetchUserReport,
       }}
     >
       {children}

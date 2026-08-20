@@ -331,14 +331,14 @@ const Toggle = ({ label, checked, onChange, hint }) => (
 
 export default function Questionnaire() {
   const navigate = useNavigate();
-  const { user, openAuthModal } = useAuth();
+  const { user, isAuthenticated, saveReport } = useAuth();
   const [step, setStep] = useState(1);
 
   useEffect(() => {
-    if (!user) {
-      openAuthModal('/questionnaire', 'signup');
+    if (!isAuthenticated) {
+      navigate('/login', { state: { from: { pathname: '/questionnaire' } } });
     }
-  }, [user]);
+  }, [isAuthenticated, navigate]);
   const [form, setForm] = useState(initialForm);
   const [currentRiskQ, setCurrentRiskQ] = useState(0);
   const [expandedGoalIndex, setExpandedGoalIndex] = useState(0);
@@ -482,6 +482,13 @@ export default function Questionnaire() {
                 const msg = NODE_MESSAGES[nodeName] || `Processing ${nodeName}...`;
                 setLoadingText(msg);
               } else if (data.type === "complete") {
+                if (saveReport) {
+                  try {
+                    await saveReport(data.report);
+                  } catch (e) {
+                    console.warn('Could not save report:', e);
+                  }
+                }
                 navigate('/dashboard', { state: { report: data.report } });
                 return;
               } else if (data.type === "error") {

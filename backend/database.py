@@ -7,25 +7,25 @@ from sqlalchemy import Column, Integer, String, Boolean, DateTime, Text, select
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
 from sqlalchemy.orm import declarative_base
 
-# Find database directory and fallback to SQLite if PostgreSQL is not specified/reachable
+from dotenv import load_dotenv
+
+# Load .env from Goalwiser project root
+_ENV_FILE = Path(__file__).resolve().parent.parent / ".env"
+load_dotenv(dotenv_path=_ENV_FILE, override=False)
+
+# Database directory and SQLite file path
 DB_DIR = Path(__file__).resolve().parent
 SQLITE_DB_PATH = DB_DIR / "goalwiser.db"
 
-raw_db_url = os.getenv("DATABASE_URL", "").strip()
+# SQLite Database URL
+DATABASE_URL = f"sqlite+aiosqlite:///{SQLITE_DB_PATH.as_posix()}"
 
-# Default to async SQLite if DATABASE_URL is empty or default postgres placeholder
-if not raw_db_url or "postgresql+asyncpg://goalwiser:password@localhost:5432" in raw_db_url:
-    # Use SQLite async driver
-    DATABASE_URL = f"sqlite+aiosqlite:///{SQLITE_DB_PATH.as_posix()}"
-else:
-    DATABASE_URL = raw_db_url
-
-# Configure engine
-engine_kwargs = {"echo": False}
-if DATABASE_URL.startswith("sqlite"):
-    engine_kwargs["connect_args"] = {"check_same_thread": False}
-
-engine = create_async_engine(DATABASE_URL, **engine_kwargs)
+# Configure SQLite engine with check_same_thread=False
+engine = create_async_engine(
+    DATABASE_URL,
+    echo=False,
+    connect_args={"check_same_thread": False}
+)
 AsyncSessionLocal = async_sessionmaker(
     bind=engine,
     class_=AsyncSession,
@@ -33,6 +33,8 @@ AsyncSessionLocal = async_sessionmaker(
     autocommit=False,
     autoflush=False,
 )
+
+print(f"GoalWiser Database Engine initialized with SQLite: {SQLITE_DB_PATH.as_posix()}")
 
 Base = declarative_base()
 
@@ -48,21 +50,44 @@ class User(Base):
     created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
     updated_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc), nullable=False)
     preferences = Column(Text, nullable=True)  # JSON-encoded profile or preferences
+    latest_report = Column(Text, nullable=True)  # JSON-encoded latest analysis report
 
     def to_dict(self):
+        import json
+        report_data = None
+        if self.latest_report:
+            try:
+                report_data = json.loads(self.latest_report)
+            except Exception:
+                report_data = None
+
         return {
             "id": self.id,
             "email": self.email,
             "full_name": self.full_name,
             "is_active": self.is_active,
             "created_at": self.created_at.isoformat() if self.created_at else None,
+            "has_report": bool(self.latest_report),
+            "latest_report": report_data,
         }
 
 
 async def init_db():
-    """Create all database tables if they do not exist."""
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
+    """Create all SQLite database tables if they do not exist, and perform safe migrations."""
+    global engine, AsyncSessionLocal
+    try:
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+            # Safe migration: ensure latest_report column exists if database was created previously
+            from sqlalchemy import text
+            try:
+                await conn.execute(text("ALTER TABLE users ADD COLUMN latest_report TEXT"))
+            except Exception:
+                pass  # Column already exists
+        print(f"[OK] GoalWiser SQLite database schema initialized ({SQLITE_DB_PATH.name}).")
+    except Exception as e:
+        print(f"[ERROR] Failed to initialize SQLite database: {e}")
+        raise e
 
 
 async def get_db() -> AsyncGenerator[AsyncSession, None]:

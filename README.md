@@ -85,8 +85,7 @@ Human Review  <- system never acts autonomously
 | Agent orchestration | LangGraph (state machine with concurrent nodes + conditional edges) |
 | Language model | Qwen3.5 4B via Ollama — fully offline, no external LLM API |
 | Backend API | FastAPI + Uvicorn |
-| Database | PostgreSQL (user profiles, goals, plans, FD rates) |
-| DB migrations | Alembic |
+| Database | SQLite via async SQLAlchemy & aiosqlite (user profiles, plans, and FD rates in `backend/goalwiser.db`) |
 | Frontend | React (multi-step questionnaire + report dashboard) |
 | Instrument data | IndianAPI (NSE/BSE index constituents, mutual fund categories, gold price) |
 
@@ -103,6 +102,8 @@ Goalwiser/
 ├── README.md
 └── backend/
     ├── main.py                 # FastAPI application entry point
+    ├── database.py             # SQLite async database models & connection
+    ├── goalwiser.db            # SQLite database file
     ├── llm_config.py           # Ollama model configuration
     ├── smoke_test.py           # End-to-end smoke test against all agents
     ├── summary.md              # Full project description & design rationale
@@ -118,7 +119,7 @@ Goalwiser/
     └── tools/
         ├── __init__.py            # Public tool API
         ├── lookup_instruments.py  # IndianAPI data fetchers + instrument categories
-        ├── fd_rates.py            # PostgreSQL-backed FD rate store (upsert + query)
+        ├── fd_rates.py            # SQLite-backed FD rate store (upsert + query)
         ├── static_data.py         # PPF, EPF, SGB static government tables
         └── cache.py               # Local JSON cache (demo-day protection)
 ```
@@ -132,7 +133,6 @@ Goalwiser/
 | Requirement | Notes |
 |---|---|
 | Python 3.11+ | Tested on 3.12 |
-| PostgreSQL 14+ | Local or Docker |
 | [Ollama](https://ollama.com) | Local LLM runtime |
 | IndianAPI key | Free tier at [indianapi.in](https://indianapi.in/dashboard) |
 
@@ -148,9 +148,6 @@ python -m venv .venv
 
 # Install dependencies — always use the venv's python.exe directly
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-
-# Install the sync Postgres driver used by fd_rates.py
-.\.venv\Scripts\python.exe -m pip install psycopg2-binary
 ```
 
 > **Note on pip:** If `pip.exe` gives a *"cannot find file"* error, use
@@ -177,8 +174,8 @@ OLLAMA_MODEL=qwen3.5:4b
 OLLAMA_TEMPERATURE=0.0
 OLLAMA_NUM_CTX=8192
 
-# PostgreSQL
-DATABASE_URL=postgresql+asyncpg://goalwiser:password@localhost:5432/goalwiser_db
+# SQLite Database (automatically initialized in backend/goalwiser.db)
+DATABASE_URL=sqlite+aiosqlite:///backend/goalwiser.db
 
 # FastAPI
 APP_ENV=development
@@ -191,36 +188,16 @@ CORS_ORIGINS=http://localhost:3000,http://localhost:5173
 
 ### Database Setup
 
-**1. Create the PostgreSQL database and user:**
+SQLite is automatically initialized on backend startup in `backend/goalwiser.db`. No separate database server installation or setup is required.
 
-```sql
-CREATE USER goalwiser WITH PASSWORD 'password';
-CREATE DATABASE goalwiser_db OWNER goalwiser;
-```
+**Optional: Pre-seed or reset admin user and FD rates:**
 
-**2. Initialize the FD rates table and seed it with current rates:**
+```powershell
+# 1. Create or reset Admin credentials (adminuser@gmail.com / admin)
+python backend/create_admin.py
 
-```python
-# Run once from the Goalwiser/ directory with the venv active
-from backend.tools.fd_rates import ensure_table, upsert_fd_rates
-
-ensure_table()  # creates fd_rates table if it doesn't exist
-
-upsert_fd_rates("SBI",                  {12: (6.25, 6.75), 36: (6.30, 6.80), 60: (6.05, 7.05)})
-upsert_fd_rates("HDFC Bank",            {12: (6.25, 6.75), 36: (6.45, 6.95), 60: (6.40, 6.90)})
-upsert_fd_rates("ICICI Bank",           {12: (6.25, 6.75), 36: (6.45, 6.95), 60: (6.50, 7.10)})
-upsert_fd_rates("Punjab National Bank", {12: (6.25, 6.75), 36: (6.30, 6.80), 60: (6.10, 6.60)})
-upsert_fd_rates("Axis Bank",            {12: (6.25, 6.75), 36: (6.60, 7.10), 60: (6.60, 7.35)})
-upsert_fd_rates("Bank of Baroda",       {12: (6.25, 6.75), 36: (6.25, 6.75), 60: (6.30, 6.90)})
-upsert_fd_rates("Canara Bank",          {12: (6.25, 6.75), 36: (6.25, 6.75), 60: (6.25, 6.75)})
-upsert_fd_rates("Kotak Mahindra Bank",  {12: (6.35, 6.85), 36: (6.40, 6.90), 60: (6.25, 6.75)})
-upsert_fd_rates("Union Bank of India",  {12: (6.20, 6.70), 36: (6.10, 6.60), 60: (6.00, 6.50)})
-upsert_fd_rates("IndusInd Bank",        {12: (6.75, 7.25), 36: (7.00, 7.50), 60: (6.65, 7.15)})
-upsert_fd_rates("IDFC First Bank",      {12: (6.50, 7.00), 36: (7.35, 7.85), 60: (6.75, 7.25)})
-upsert_fd_rates("Yes Bank",             {12: (6.65, 7.15), 36: (7.00, 7.75), 60: (6.75, 7.50)})
-upsert_fd_rates("Bank of Maharashtra",  {12: (6.20, 6.70), 36: (5.25, 5.75), 60: (5.00, 5.50)})
-upsert_fd_rates("Indian Bank",          {12: (6.10, 6.60), 36: (6.05, 6.55), 60: (6.00, 6.50)})
-upsert_fd_rates("IDBI Bank",            {12: (6.20, 6.70), 36: (6.35, 6.85), 60: (6.25, 6.75)})
+# 2. Seed/refresh FD rates in SQLite:
+python -c "from backend.tools.fd_rates import ensure_table, upsert_fd_rates; ensure_table(); upsert_fd_rates('SBI', {12: (6.25, 6.75), 36: (6.30, 6.80), 60: (6.05, 7.05)}); upsert_fd_rates('HDFC Bank', {12: (6.25, 6.75), 36: (6.45, 6.95), 60: (6.40, 6.90)}); upsert_fd_rates('ICICI Bank', {12: (6.25, 6.75), 36: (6.45, 6.95), 60: (6.50, 7.10)})"
 ```
 
 > The system **gracefully falls back** to embedded static rates when the database
@@ -251,25 +228,25 @@ ollama serve
 | Equity index constituents | IndianAPI — Nifty 50, Nifty 100, Nifty 500 |
 | Mutual fund categories | IndianAPI — AMFI-standard categories (category-level only) |
 | Live gold price | IndianAPI — 24K per 10g, INR; cached 1 hour |
-| **FD rates** | **PostgreSQL `fd_rates` table** — one row per `(bank_name, tenure_months)`, upserted weekly |
+| **FD rates** | **SQLite `fd_rates` table** — one row per `(bank_name, tenure_months)`, upserted weekly |
 | PPF rate | RBI Small Savings Scheme notification — updated quarterly in `static_data.py` |
 | EPF rate | EPFO circular — updated annually in `static_data.py` |
 | SGB details | RBI SGB issue schedule — updated per tranche in `static_data.py` |
 
 ### FD Rates — Seeding the Database
 
-The `fd_rates` table uses a **flat upsert design** — one row per `(bank_name, tenure_months)`, overwritten on each refresh. This is the correct design because the Instrument Recommendation Agent only needs today's best rate; it does not reason about rate trends.
+The `fd_rates` table uses a **flat upsert design** in SQLite — one row per `(bank_name, tenure_months)`, overwritten on each refresh. This is the correct design because the Instrument Recommendation Agent only needs today's best rate; it does not reason about rate trends.
 
-**Schema:**
+**Schema (SQLite):**
 
 ```sql
 CREATE TABLE IF NOT EXISTS fd_rates (
-    bank_name       VARCHAR(80)    NOT NULL,
-    tenure_months   INT            NOT NULL,
-    interest_rate   DECIMAL(5,2)   NOT NULL,
-    senior_rate     DECIMAL(5,2),
-    last_updated    DATE           NOT NULL DEFAULT CURRENT_DATE,
-    source          VARCHAR(20)    NOT NULL DEFAULT 'manual',
+    bank_name       TEXT    NOT NULL,
+    tenure_months   INTEGER NOT NULL,
+    interest_rate   REAL    NOT NULL,
+    senior_rate     REAL,
+    last_updated    TEXT    NOT NULL DEFAULT (DATE('now')),
+    source          TEXT    NOT NULL DEFAULT 'manual',
     PRIMARY KEY (bank_name, tenure_months)
 );
 ```

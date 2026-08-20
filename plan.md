@@ -17,12 +17,12 @@ This means the Instrument Recommendation Agent needs a genuinely new reasoning b
 ## Full phased build plan (14 weeks, updated)
 
 ### Phase 1 — Foundation (Weeks 1-2)
-- Finalize DB schema, repo structure, agent framework (LangGraph) setup
+- Finalize SQLite DB schema (`backend/goalwiser.db` via SQLAlchemy async/aiosqlite), repo structure, agent framework (LangGraph) setup
 - Set up Ollama with `qwen3:4b` for dev, confirm tool-calling works (`ollama show qwen3:4b`)
 - Write Section A risk-scoring function + unit tests
 - Write Affordability calculation function (surplus, emergency gap) + unit tests
 - Define 3-4 test personas with hand-calculated expected outputs
-- **Owner:** Person A (calc functions), Person D (repo/framework setup)
+- **Owner:** Person A (calc functions), Person D (repo/framework/SQLite DB setup)
 
 ### Phase 2 — Core calculation engine (Weeks 3-5)
 - Retirement Asset Aggregation logic (EPF/PPF/NPS)

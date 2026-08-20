@@ -20,9 +20,13 @@ const LandingPage = () => {
 
   const handleStartPlanning = () => {
     if (isAuthenticated) {
-      navigate('/questionnaire');
+      if (user?.has_report || user?.latest_report) {
+        navigate('/dashboard', { state: { report: user?.latest_report } });
+      } else {
+        navigate('/questionnaire');
+      }
     } else {
-      navigate('/login', { state: { from: { pathname: '/questionnaire' } } });
+      navigate('/login');
     }
   };
 
@@ -92,23 +96,13 @@ const LandingPage = () => {
           <div className="hidden md:flex items-center gap-4 flex-shrink-0">
             <ThemeToggle />
             {isAuthenticated ? (
-              <div className="flex items-center gap-3">
-                <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-surface-container border border-outline-variant/40">
-                  <div className="w-7 h-7 rounded-full bg-primary text-on-primary font-bold text-xs flex items-center justify-center">
-                    {user?.full_name ? user.full_name.charAt(0).toUpperCase() : 'U'}
-                  </div>
-                  <span className="text-xs font-semibold text-on-surface max-w-[100px] truncate">
-                    {user?.full_name || 'User'}
-                  </span>
-                </div>
-                <button
-                  onClick={logout}
-                  className="text-xs font-medium text-on-surface-variant hover:text-error transition-colors px-2 py-1"
-                  title="Sign Out"
-                >
-                  Sign Out
-                </button>
-              </div>
+              <button
+                onClick={logout}
+                className="text-[13px] font-semibold text-on-surface-variant hover:text-error transition-colors px-3 py-2"
+                title="Sign Out"
+              >
+                Sign Out
+              </button>
             ) : (
               <button
                 onClick={() => navigate('/login')}
@@ -121,7 +115,7 @@ const LandingPage = () => {
               onClick={handleStartPlanning}
               className="btn-primary px-6 py-2.5 rounded-xl font-bold text-[13px] uppercase tracking-wider shadow-md hover:shadow-lg transition-all"
             >
-              Start Planning
+              {isAuthenticated && (user?.has_report || user?.latest_report) ? 'View Dashboard' : 'Start Planning'}
             </button>
           </div>
           {/* Mobile Menu Toggle */}
@@ -143,7 +137,7 @@ const LandingPage = () => {
               </button>
             )}
             <button onClick={handleStartPlanning} className="btn-primary px-4 py-2 rounded-lg text-[12px] font-bold uppercase">
-              Start
+              {isAuthenticated && (user?.has_report || user?.latest_report) ? 'Results' : 'Start'}
             </button>
           </div>
         </div>
@@ -180,7 +174,11 @@ const LandingPage = () => {
                   onClick={handleStartPlanning}
                   className="btn-primary px-8 py-4 rounded-xl font-bold text-[14px] uppercase tracking-wider text-center shadow-lg hover:shadow-xl transition-all flex items-center justify-center gap-2"
                 >
-                  Build Your Plan Now <span className="material-symbols-outlined text-[20px]">arrow_forward</span>
+                  {isAuthenticated && (user?.has_report || user?.latest_report) ? (
+                    <>View Your Dashboard <span className="material-symbols-outlined text-[20px]">analytics</span></>
+                  ) : (
+                    <>Build Your Plan Now <span className="material-symbols-outlined text-[20px]">arrow_forward</span></>
+                  )}
                 </button>
                 <a href="#agents" className="glass-card px-8 py-4 rounded-xl font-semibold text-[14px] uppercase tracking-wider text-on-surface text-center hover:bg-surface-container-high transition-colors border border-outline-variant flex items-center justify-center gap-2">
                   Explore 8 AI Agents <span className="material-symbols-outlined text-[18px]">arrow_downward</span>

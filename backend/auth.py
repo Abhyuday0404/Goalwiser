@@ -79,10 +79,12 @@ def decode_access_token(token: str) -> Optional[dict]:
         return None
 
 
+import json
+
 # ── Pydantic Schemas ──────────────────────────────────────────────────────────
 class RegisterRequest(BaseModel):
     email: EmailStr
-    password: str = Field(..., min_length=6, description="Password must be at least 6 characters")
+    password: str = Field(..., min_length=3, description="Password must be at least 3 characters")
     full_name: str = Field(..., min_length=2, max_length=100)
 
 
@@ -97,12 +99,23 @@ class UserResponse(BaseModel):
     full_name: str
     is_active: bool
     created_at: Optional[str] = None
+    has_report: bool = False
+    latest_report: Optional[Dict[str, Any]] = None
 
 
 class AuthResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
     user: UserResponse
+
+
+class SaveReportRequest(BaseModel):
+    report: Dict[str, Any]
+
+
+class ReportResponse(BaseModel):
+    has_report: bool
+    report: Optional[Dict[str, Any]] = None
 
 
 # ── Dependency: Current User ──────────────────────────────────────────────────
@@ -221,3 +234,37 @@ async def login(req: LoginRequest, db: AsyncSession = Depends(get_db)):
 async def get_me(current_user: User = Depends(get_current_user)):
     """Retrieve details of the currently authenticated user."""
     return UserResponse(**current_user.to_dict())
+
+
+@router.get("/report", response_model=ReportResponse)
+async def get_user_report(current_user: User = Depends(get_current_user)):
+    """Retrieve the latest financial analysis report for the current user."""
+    report_data = None
+    if current_user.latest_report:
+        try:
+            report_data = json.loads(current_user.latest_report)
+        except Exception:
+            report_data = None
+
+    return ReportResponse(
+        has_report=bool(report_data),
+        report=report_data
+    )
+
+
+@router.post("/report", response_model=ReportResponse)
+async def save_user_report(
+    payload: SaveReportRequest,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+):
+    """Save or update the latest financial analysis report for the current user."""
+    current_user.latest_report = json.dumps(payload.report)
+    await db.commit()
+    await db.refresh(current_user)
+
+    return ReportResponse(
+        has_report=True,
+        report=payload.report
+    )
+

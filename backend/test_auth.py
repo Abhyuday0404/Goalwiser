@@ -5,7 +5,8 @@ from pathlib import Path
 # Add project root to sys.path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from backend.database import init_db, AsyncSessionLocal, User
+import backend.database as db
+from backend.database import init_db, User
 from backend.auth import hash_password, verify_password, create_access_token, decode_access_token
 from sqlalchemy import select
 
@@ -33,7 +34,7 @@ async def test_auth_flow():
 
     print("\n4. Testing User database CRUD operations...")
     test_email = "test_investor@goalwiser.ai"
-    async with AsyncSessionLocal() as session:
+    async with db.AsyncSessionLocal() as session:
         # Clean up existing test user if present
         stmt = select(User).where(User.email == test_email)
         result = await session.execute(stmt)

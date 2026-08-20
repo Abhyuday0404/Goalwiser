@@ -176,7 +176,7 @@ form a sequential chain, each depending on the outputs of those before it.
 - All instrument recommendations are grounded in externally retrieved data
   (mutual fund categories, FD rates) rather than generated from a
   language model's parametric knowledge.
-- **FD rate storage.** FD rates are stored in a PostgreSQL `fd_rates`
+- **FD rate storage.** FD rates are stored in an SQLite `fd_rates`
   table with one row per (bank_name, tenure_months) combination. Rows
   are upserted (not appended) on each weekly refresh — this is a
   current-snapshot design, not a history log, because the Instrument
@@ -198,7 +198,7 @@ form a sequential chain, each depending on the outputs of those before it.
 |---|---|
 | Stock and analyst data | NSE/BSE-focused MCP server (IndianAPI-powered) |
 | Mutual fund categories | IndianAPI "All Mutual Funds" endpoint (category-level, not performance-based) |
-| Fixed deposit rates | PostgreSQL `fd_rates` table — one row per (bank, tenure), refreshed weekly via `upsert_fd_rates()`. Falls back to static estimates when DB is unreachable (demo/dev safety net). |
+| Fixed deposit rates | SQLite `fd_rates` table — one row per (bank, tenure), refreshed weekly via `upsert_fd_rates()`. Falls back to static estimates when DB is unreachable (demo/dev safety net). |
 | PPF/EPF interest rates | RBI/EPFO official announcements (updated quarterly) |
 | Sovereign Gold Bond details | RBI SGB issue schedule |
 
@@ -240,8 +240,8 @@ the architectural choices made here.
   for reliable tool-calling behavior at low VRAM (~3 GB); all agents
   run entirely offline with no external API dependency
 - **Backend:** FastAPI
-- **Database:** PostgreSQL, storing user profiles, goals, questionnaire
-  responses, generated plans, and plan history
+- **Database:** SQLite (via async SQLAlchemy & aiosqlite), storing user
+  profiles, goals, questionnaire responses, generated plans, and FD rates
 - **Frontend:** React, providing a multi-step questionnaire intake and a
   dashboard presenting the final report
 

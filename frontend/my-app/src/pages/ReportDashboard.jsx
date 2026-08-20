@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, PieChart, Pie, Cell } from 'recharts';
 import ThemeToggle from '../components/ThemeToggle';
+import { useAuth } from '../context/AuthContext';
 
 const fmt = (n) => n ? `₹${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 0 })}` : '₹0';
 const fmtLakhs = (n) => {
@@ -136,9 +137,59 @@ const renderMarkdownReport = (text) => {
 export default function ReportDashboard() {
   const navigate = useNavigate();
   const location = useLocation();
-  const report = location.state?.report;
+  const { user, fetchUserReport, loading: authLoading } = useAuth();
 
+  const [report, setReport] = useState(() => {
+    if (location.state?.report) return location.state.report;
+    if (user?.latest_report) return user.latest_report;
+    try {
+      const cached = localStorage.getItem('goalwiser_last_report');
+      if (cached) return JSON.parse(cached);
+    } catch (e) {}
+    return null;
+  });
+  const [fetching, setFetching] = useState(!report && authLoading);
   const [activeTab, setActiveTab] = useState('summary'); // 'summary' | 'annual_report' | 'detailed_analysis'
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+
+  useEffect(() => {
+    if (location.state?.report) {
+      setReport(location.state.report);
+      setFetching(false);
+      return;
+    }
+
+    if (user?.latest_report) {
+      setReport(user.latest_report);
+      setFetching(false);
+      return;
+    }
+
+    // Try fetching from backend if user is authenticated
+    const loadReport = async () => {
+      if (fetchUserReport) {
+        const fetched = await fetchUserReport();
+        if (fetched) {
+          setReport(fetched);
+        }
+      }
+      setFetching(false);
+    };
+
+    loadReport();
+  }, [location.state, user, fetchUserReport]);
+
+  if (fetching) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center text-on-surface p-4">
+        <div className="text-center p-8 max-w-md bg-surface/80 rounded-3xl border border-outline-variant/30 backdrop-blur-xl shadow-2xl">
+          <span className="material-symbols-outlined text-[48px] text-primary animate-spin mb-4 block">sync</span>
+          <h2 className="text-[20px] font-bold mb-2">Loading Financial Blueprint...</h2>
+          <p className="text-on-surface-variant text-[13px]">Fetching your latest optimized multi-agent recommendations.</p>
+        </div>
+      </div>
+    );
+  }
 
   if (!report) {
     return (
@@ -262,9 +313,13 @@ export default function ReportDashboard() {
   return (
     <div className="bg-background text-on-surface min-h-screen font-body-md overflow-x-hidden flex antialiased">
       
-      {/* Sidebar Navigation */}
-      <nav className="hidden lg:flex flex-col fixed left-0 top-0 h-full w-64 bg-surface/80 backdrop-blur-2xl border-r border-outline-variant/20 shadow-2xl z-50">
-        <div className="px-6 py-5 border-b border-outline-variant/20">
+      {/* Full Sidebar Navigation */}
+      <nav
+        className={`hidden lg:flex flex-col fixed left-0 top-0 h-full w-64 bg-surface/80 backdrop-blur-2xl border-r border-outline-variant/20 shadow-2xl z-50 transition-all duration-300 ease-in-out ${
+          sidebarCollapsed ? '-translate-x-full opacity-0 pointer-events-none' : 'translate-x-0 opacity-100'
+        }`}
+      >
+        <div className="px-5 py-5 border-b border-outline-variant/20 flex items-center justify-between">
           <div className="flex items-center gap-3 cursor-pointer" onClick={() => navigate('/')}>
             <span className="material-symbols-outlined text-primary text-[28px]">psychology</span>
             <div>
@@ -272,6 +327,13 @@ export default function ReportDashboard() {
               <span className="text-[11px] text-on-surface-variant font-medium">Institutional AI Wealth</span>
             </div>
           </div>
+          <button
+            onClick={() => setSidebarCollapsed(true)}
+            className="p-1.5 rounded-xl hover:bg-surface-container border border-outline-variant/30 text-on-surface-variant hover:text-primary transition-all flex items-center justify-center"
+            title="Minimize sidebar"
+          >
+            <span className="material-symbols-outlined text-[20px]">left_panel_close</span>
+          </button>
         </div>
 
         <div className="flex-1 py-6 px-3 space-y-2">
@@ -307,8 +369,72 @@ export default function ReportDashboard() {
         </div>
       </nav>
 
+      {/* Mini Left Sidebar when Collapsed */}
+      <aside
+        className={`hidden lg:flex flex-col items-center fixed left-0 top-0 h-full w-20 bg-surface/80 backdrop-blur-2xl border-r border-outline-variant/20 shadow-2xl z-40 py-5 transition-all duration-300 ease-in-out ${
+          sidebarCollapsed ? 'translate-x-0 opacity-100' : '-translate-x-full opacity-0 pointer-events-none'
+        }`}
+      >
+        {/* Logo Icon */}
+        <div className="mb-4 cursor-pointer" onClick={() => navigate('/')} title="GoalWiser">
+          <div className="w-10 h-10 rounded-2xl bg-primary/10 border border-primary/30 flex items-center justify-center hover:scale-105 transition-transform">
+            <span className="material-symbols-outlined text-primary text-[24px]">psychology</span>
+          </div>
+        </div>
+
+        {/* Button to Open/Expand the Menu */}
+        <button
+          onClick={() => setSidebarCollapsed(false)}
+          className="mb-6 flex flex-col items-center gap-1 px-2.5 py-2.5 rounded-2xl bg-primary/10 hover:bg-primary/20 border border-primary/30 text-primary transition-all shadow-sm group hover:scale-105"
+          title="Open Menu"
+        >
+          <span className="material-symbols-outlined text-[20px] group-hover:scale-110 transition-transform">menu_open</span>
+          <span className="text-[10px] font-bold tracking-tight uppercase">Menu</span>
+        </button>
+
+        {/* Tab Icons */}
+        <div className="flex-1 space-y-3 w-full px-2.5">
+          {[
+            { id: 'summary', icon: 'dashboard', label: 'Detailed Summary' },
+            { id: 'annual_report', icon: 'table_view', label: '15-Yr Annual Report' },
+            { id: 'detailed_analysis', icon: 'analytics', label: 'Detailed Analysis' },
+          ].map(item => {
+            const isActive = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                onClick={() => setActiveTab(item.id)}
+                className={`w-full flex flex-col items-center justify-center py-3 rounded-2xl transition-all duration-200 ${
+                  isActive
+                    ? 'bg-primary text-on-primary font-bold shadow-md scale-105'
+                    : 'text-on-surface-variant hover:bg-surface-variant/60 hover:text-primary'
+                }`}
+                title={item.label}
+              >
+                <span className="material-symbols-outlined text-[20px]" style={{ fontVariationSettings: isActive ? "'FILL' 1" : "'FILL' 0" }}>{item.icon}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Bottom New Plan Icon */}
+        <div className="pt-4 border-t border-outline-variant/20 w-full px-3 flex justify-center">
+          <button
+            onClick={() => navigate('/questionnaire')}
+            className="w-10 h-10 rounded-2xl btn-primary flex items-center justify-center shadow-md hover:scale-110 transition-all"
+            title="Create New Plan"
+          >
+            <span className="material-symbols-outlined text-[20px]">add_circle</span>
+          </button>
+        </div>
+      </aside>
+
       {/* Main Content */}
-      <main className="flex-1 lg:ml-64 p-4 md:p-8 max-w-[1440px] mx-auto w-full">
+      <main
+        className={`flex-1 p-4 md:p-8 max-w-[1440px] mx-auto w-full transition-all duration-300 ease-in-out ${
+          sidebarCollapsed ? 'lg:ml-20' : 'lg:ml-64'
+        }`}
+      >
 
         {/* Top Header Banner */}
         <header className="bg-surface/80 backdrop-blur-xl border border-outline-variant/30 rounded-3xl p-6 mb-6 flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 relative overflow-hidden shadow-xl">
@@ -339,11 +465,6 @@ export default function ReportDashboard() {
               className="px-4 py-2 rounded-xl bg-primary/10 border border-primary/30 text-primary hover:bg-primary/20 text-[12px] font-bold uppercase tracking-wider hover:shadow-lg transition-all shadow-md flex items-center gap-1.5">
               <span className="material-symbols-outlined text-[16px]">download</span>
               Save PDF
-            </button>
-            <button onClick={() => navigate('/questionnaire')}
-              className="px-4 py-2 rounded-xl btn-primary text-[12px] font-bold uppercase tracking-wider hover:shadow-lg transition-all shadow-md flex items-center gap-1.5">
-              <span className="material-symbols-outlined text-[16px]">add_circle</span>
-              New Plan
             </button>
           </div>
         </header>

@@ -12,7 +12,7 @@ Data sources
     - NSE/BSE equity index constituents (Nifty50, Nifty100, Nifty500)
     - Mutual fund categories (AMFI categorization via IndianAPI)
 
-  Database (tools/fd_rates.py → PostgreSQL fd_rates table):
+  Database (tools/fd_rates.py → SQLite fd_rates table):
     - FD rates: one row per (bank_name, tenure_months), upserted on each
       weekly refresh. Falls back to static estimates if DB is unreachable.
 
@@ -341,7 +341,7 @@ def fetch_fd_rates(
     tenure_months: int | None = None,
 ) -> list[dict]:
     """
-    Return FD rates for major banks from the PostgreSQL fd_rates table.
+    Return FD rates for major banks from the SQLite fd_rates table.
 
     The table stores one row per (bank_name, tenure_months) and is refreshed
     in-place on each weekly update — no history, just the current snapshot.

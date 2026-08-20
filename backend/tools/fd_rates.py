@@ -1,106 +1,67 @@
 """
-fd_rates.py — PostgreSQL-backed FD rate store for Goalwiser
-============================================================
-Stores one row per (bank_name, tenure_months) combination.
+fd_rates.py — SQLite-backed FD rate store for Goalwiser
+======================================================
+Stores one row per (bank_name, tenure_months) combination in SQLite.
 Rows are UPSERTED (not appended) on each refresh — this is a
 current-snapshot table, not a history log.
 
-Design rationale
-----------------
-The Instrument Recommendation Agent only needs TODAY's best FD rate
-for a given tenure — it does not reason about rate trends. A flat
-upsert table (one row per bank/tenure, refreshed in-place) is therefore
-the correct design: simpler schema, no history clutter, and instant lookups.
-A last_updated column provides transparency ("when was this rate recorded?")
-without the overhead of a full history log.
-
-If trend-based reasoning is added in future work, migrate to an append-only
-table at that point — do not add the complexity pre-emptively now.
-
-Table DDL (run once against your PostgreSQL database)
------------------------------------------------------
+Table DDL (SQLite)
+------------------
     CREATE TABLE IF NOT EXISTS fd_rates (
-        bank_name       VARCHAR(80)    NOT NULL,
-        tenure_months   INT            NOT NULL,
-        interest_rate   DECIMAL(5,2)   NOT NULL,
-        senior_rate     DECIMAL(5,2),
-        last_updated    DATE           NOT NULL DEFAULT CURRENT_DATE,
-        source          VARCHAR(20)    NOT NULL DEFAULT 'manual',
+        bank_name       TEXT    NOT NULL,
+        tenure_months   INTEGER NOT NULL,
+        interest_rate   REAL    NOT NULL,
+        senior_rate     REAL,
+        last_updated    TEXT    NOT NULL DEFAULT (DATE('now')),
+        source          TEXT    NOT NULL DEFAULT 'manual',
         PRIMARY KEY (bank_name, tenure_months)
     );
-
-Usage
------
-    from backend.tools.fd_rates import get_fd_rates, upsert_fd_rates
-
-    # Lookup (returns list of dicts, falls back to static data if DB unavailable)
-    rates = get_fd_rates()                          # all banks/tenures
-    rates = get_fd_rates(bank_name="HDFC Bank")     # one bank
-    rates = get_fd_rates(tenure_months=12)          # all banks, 12-month tenure
-
-    # Insert/update (idempotent — safe to run repeatedly)
-    upsert_fd_rates("SBI", {12: (6.8, 7.3), 36: (6.5, 7.0)})
-    # Signature: upsert_fd_rates(bank_name, {tenure_months: (rate, senior_rate)})
 """
 
 from __future__ import annotations
 
 import os
+import sqlite3
 from datetime import date
 from pathlib import Path
 from typing import Optional
 
-# ── DB connection ─────────────────────────────────────────────────────────────
-# We use psycopg2 (sync) here to keep the tool layer simple — FastAPI's async
-# context is not available in tool functions called by LangGraph agents.
-# Install: pip install psycopg2-binary
-
-_ENV_FILE = Path(__file__).resolve().parent.parent.parent / ".env"
-try:
-    from dotenv import load_dotenv
-    load_dotenv(dotenv_path=_ENV_FILE, override=False)
-except ImportError:
-    pass
-
-DATABASE_URL: str = os.getenv("DATABASE_URL", "")
-
-# Convert asyncpg URL to psycopg2-compatible URL if needed
-# asyncpg:  postgresql+asyncpg://user:pass@host:port/db
-# psycopg2: postgresql://user:pass@host:port/db
-_PSYCOPG2_URL = DATABASE_URL.replace("postgresql+asyncpg://", "postgresql://")
+# ── SQLite DB Connection ──────────────────────────────────────────────────────
+DB_DIR = Path(__file__).resolve().parent.parent
+SQLITE_DB_PATH = DB_DIR / "goalwiser.db"
 
 
 def _get_connection():
-    """Return a psycopg2 connection, or raise ImportError / OperationalError."""
-    import psycopg2
-    return psycopg2.connect(_PSYCOPG2_URL)
+    """Return a standard sqlite3 connection."""
+    conn = sqlite3.connect(SQLITE_DB_PATH.as_posix(), timeout=10)
+    conn.row_factory = sqlite3.Row
+    return conn
 
 
 # ── DDL ───────────────────────────────────────────────────────────────────────
 
 CREATE_TABLE_SQL = """
 CREATE TABLE IF NOT EXISTS fd_rates (
-    bank_name       VARCHAR(80)    NOT NULL,
-    tenure_months   INT            NOT NULL,
-    interest_rate   DECIMAL(5,2)   NOT NULL,
-    senior_rate     DECIMAL(5,2),
-    last_updated    DATE           NOT NULL DEFAULT CURRENT_DATE,
-    source          VARCHAR(20)    NOT NULL DEFAULT 'manual',
+    bank_name       TEXT    NOT NULL,
+    tenure_months   INTEGER NOT NULL,
+    interest_rate   REAL    NOT NULL,
+    senior_rate     REAL,
+    last_updated    TEXT    NOT NULL DEFAULT (DATE('now')),
+    source          TEXT    NOT NULL DEFAULT 'manual',
     PRIMARY KEY (bank_name, tenure_months)
 );
 """
 
 
 def ensure_table() -> None:
-    """Create the fd_rates table if it does not already exist."""
+    """Create the fd_rates table in SQLite if it does not already exist."""
     try:
         conn = _get_connection()
         with conn:
-            with conn.cursor() as cur:
-                cur.execute(CREATE_TABLE_SQL)
+            conn.execute(CREATE_TABLE_SQL)
         conn.close()
     except Exception as exc:
-        print(f"[fd_rates] ⚠️  Could not create table: {exc}")
+        print(f"[fd_rates] [WARN] Could not create table: {exc}")
 
 
 # ── Write ─────────────────────────────────────────────────────────────────────
@@ -111,56 +72,35 @@ def upsert_fd_rates(
     source: str = "manual",
 ) -> int:
     """
-    Insert or update FD rates for a given bank.
-
-    Parameters
-    ----------
-    bank_name : str
-        Bank name exactly as you want it stored/displayed.
-    rates : dict[int, tuple[float, float | None]]
-        Mapping of tenure_months → (interest_rate_pct, senior_rate_pct).
-        Set senior_rate_pct to None if not available.
-    source : str
-        "manual" or "scraped" — informational only.
-
-    Returns
-    -------
-    int — number of rows upserted.
-
-    Example
-    -------
-    >>> upsert_fd_rates("SBI", {
-    ...     12: (6.8, 7.3),
-    ...     36: (6.5, 7.0),
-    ...     60: (6.5, 7.0),
-    ... })
+    Insert or update FD rates for a given bank in SQLite.
     """
+    ensure_table()
     UPSERT_SQL = """
         INSERT INTO fd_rates (bank_name, tenure_months, interest_rate, senior_rate,
                               last_updated, source)
-        VALUES (%s, %s, %s, %s, %s, %s)
+        VALUES (?, ?, ?, ?, ?, ?)
         ON CONFLICT (bank_name, tenure_months)
         DO UPDATE SET
-            interest_rate = EXCLUDED.interest_rate,
-            senior_rate   = EXCLUDED.senior_rate,
-            last_updated  = EXCLUDED.last_updated,
-            source        = EXCLUDED.source;
+            interest_rate = excluded.interest_rate,
+            senior_rate   = excluded.senior_rate,
+            last_updated  = excluded.last_updated,
+            source        = excluded.source;
     """
-    today = date.today()
+    today = date.today().isoformat()
     count = 0
     try:
         conn = _get_connection()
         with conn:
-            with conn.cursor() as cur:
-                for tenure_months, (rate, senior_rate) in rates.items():
-                    cur.execute(UPSERT_SQL,
-                                (bank_name, tenure_months, rate, senior_rate,
-                                 today, source))
-                    count += 1
+            for tenure_months, (rate, senior_rate) in rates.items():
+                conn.execute(
+                    UPSERT_SQL,
+                    (bank_name, tenure_months, rate, senior_rate, today, source),
+                )
+                count += 1
         conn.close()
-        print(f"[fd_rates] ✅ Upserted {count} rate(s) for {bank_name}")
+        print(f"[fd_rates] [OK] Upserted {count} rate(s) for {bank_name} in SQLite")
     except Exception as exc:
-        print(f"[fd_rates] ⚠️  Upsert failed for {bank_name}: {exc}")
+        print(f"[fd_rates] [WARN] Upsert failed for {bank_name}: {exc}")
     return count
 
 
@@ -171,7 +111,7 @@ def get_fd_rates(
     tenure_months: Optional[int] = None,
 ) -> list[dict]:
     """
-    Retrieve FD rates from the database.
+    Retrieve FD rates from the SQLite database.
 
     Parameters
     ----------
@@ -185,31 +125,33 @@ def get_fd_rates(
         last_updated, source
 
     Falls back to static estimates if the database is unreachable.
-
-    Example
-    -------
-    >>> get_fd_rates()                          # all rows
-    >>> get_fd_rates(bank_name="HDFC Bank")     # one bank, all tenures
-    >>> get_fd_rates(tenure_months=12)          # all banks, 12-month tenure
     """
-    QUERY = """
+    ensure_table()
+    params = []
+    clauses = []
+    if bank_name is not None:
+        clauses.append("bank_name = ?")
+        params.append(bank_name)
+    if tenure_months is not None:
+        clauses.append("tenure_months = ?")
+        params.append(tenure_months)
+
+    where_str = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    query = f"""
         SELECT bank_name, tenure_months, interest_rate, senior_rate,
                last_updated, source
         FROM fd_rates
-        WHERE (%s IS NULL OR bank_name = %s)
-          AND (%s IS NULL OR tenure_months = %s)
+        {where_str}
         ORDER BY bank_name, tenure_months;
     """
     try:
         conn = _get_connection()
-        with conn.cursor() as cur:
-            cur.execute(QUERY, (bank_name, bank_name, tenure_months, tenure_months))
-            cols = [desc[0] for desc in cur.description]
-            rows = [dict(zip(cols, row)) for row in cur.fetchall()]
+        cur = conn.cursor()
+        cur.execute(query, tuple(params))
+        rows = [dict(row) for row in cur.fetchall()]
         conn.close()
 
         if rows:
-            # Normalize Decimal → float for JSON serialisation
             for row in rows:
                 row["interest_rate"] = float(row["interest_rate"])
                 if row["senior_rate"] is not None:
@@ -219,12 +161,11 @@ def get_fd_rates(
             return rows
 
     except Exception as exc:
-        print(f"[fd_rates] ⚠️  DB read failed: {exc}")
+        print(f"[fd_rates] [WARN] SQLite DB read failed: {exc}")
 
     # ── Static fallback ───────────────────────────────────────────────────────
-    # Used when the database is unreachable (dev machines without Postgres,
-    # demo-day if DB connection drops, etc.). Verified rates as of Aug 2026.
-    print("[fd_rates] ℹ️  Using static FD rate fallback.")
+    # Used when the database is unreachable (demo-day if DB connection drops, etc.).
+    print("[fd_rates] [INFO] Using static FD rate fallback.")
     _D = "2026-08-01"  # last_updated date for all static entries
     fallback = [
         # ── SBI ──────────────────────────────────────────────────────────────

@@ -10,9 +10,9 @@ Modules
 lookup_instruments  — equity/debt/gold/REIT data via IndianAPI (NSE/BSE)
                       Includes live gold price, stock quotes, index constituents,
                       mutual fund categories, and FD rate lookups.
-fd_rates            — PostgreSQL-backed FD rate store; flat table (one row per
+fd_rates            — SQLite-backed FD rate store; flat table (one row per
                       bank/tenure, upserted in-place on each weekly refresh).
-                      Includes static fallback for demo/dev without Postgres.
+                      Includes static fallback for offline resilience.
 static_data         — PPF/EPF/SGB rates (static government tables)
 cache               — local JSON cache for demo-day protection
 """
@@ -41,7 +41,7 @@ __all__ = [
     "fetch_mutual_fund_categories",
     "fetch_fd_rates",          # thin wrapper → get_fd_rates (DB-backed)
     # FD rate DB store (direct access)
-    "get_fd_rates",            # read from PostgreSQL fd_rates table
+    "get_fd_rates",            # read from SQLite fd_rates table
     "upsert_fd_rates",         # write / refresh rates (weekly update)
     # Static government rate tables
     "get_ppf_rate",

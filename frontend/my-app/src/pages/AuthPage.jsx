@@ -5,7 +5,7 @@ import { useAuth } from '../context/AuthContext';
 const AuthPage = ({ defaultTab = 'signin' }) => {
   const navigate = useNavigate();
   const location = useLocation();
-  const { login, register, isAuthenticated } = useAuth();
+  const { login, register, isAuthenticated, user } = useAuth();
 
   const [activeTab, setActiveTab] = useState(defaultTab); // 'signin' or 'signup'
   const [showPassword, setShowPassword] = useState(false);
@@ -27,10 +27,14 @@ const AuthPage = ({ defaultTab = 'signin' }) => {
   // Redirect if already logged in
   useEffect(() => {
     if (isAuthenticated) {
-      const from = location.state?.from?.pathname || '/';
-      navigate(from, { replace: true });
+      if (user?.has_report || user?.latest_report) {
+        navigate('/dashboard', { state: { report: user?.latest_report }, replace: true });
+      } else {
+        const from = location.state?.from?.pathname || '/questionnaire';
+        navigate(from, { replace: true });
+      }
     }
-  }, [isAuthenticated, navigate, location]);
+  }, [isAuthenticated, user, navigate, location]);
 
   const handleSignIn = async (e) => {
     e.preventDefault();
@@ -39,11 +43,15 @@ const AuthPage = ({ defaultTab = 'signin' }) => {
     setLoading(true);
 
     try {
-      await login(signInEmail, signInPassword);
+      const loggedUser = await login(signInEmail, signInPassword);
       setSuccessMessage('Successfully authenticated. Redirecting...');
       setTimeout(() => {
-        const from = location.state?.from?.pathname || '/questionnaire';
-        navigate(from, { replace: true });
+        if (loggedUser?.has_report || loggedUser?.latest_report) {
+          navigate('/dashboard', { state: { report: loggedUser.latest_report }, replace: true });
+        } else {
+          const from = location.state?.from?.pathname || '/questionnaire';
+          navigate(from, { replace: true });
+        }
       }, 500);
     } catch (err) {
       setErrorMessage(err.message || 'Sign in failed. Please try again.');
@@ -62,8 +70,8 @@ const AuthPage = ({ defaultTab = 'signin' }) => {
       return;
     }
 
-    if (signUpPassword.length < 6) {
-      setErrorMessage('Password must be at least 6 characters.');
+    if (signUpPassword.length < 3) {
+      setErrorMessage('Password must be at least 3 characters.');
       return;
     }
 
@@ -76,10 +84,9 @@ const AuthPage = ({ defaultTab = 'signin' }) => {
 
     try {
       await register(signUpEmail, signUpPassword, signUpFullName);
-      setSuccessMessage('Account created successfully! Redirecting...');
+      setSuccessMessage('Account created successfully! Redirecting to questionnaire...');
       setTimeout(() => {
-        const from = location.state?.from?.pathname || '/questionnaire';
-        navigate(from, { replace: true });
+        navigate('/questionnaire', { replace: true });
       }, 600);
     } catch (err) {
       setErrorMessage(err.message || 'Account creation failed. Please try again.');
