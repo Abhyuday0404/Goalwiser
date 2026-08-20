@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import ThemeToggle from '../components/ThemeToggle';
+import { useAuth } from '../context/AuthContext';
 
 // ── Risk question definitions ─────────────────────────────────────────────────
 const RISK_QUESTIONS = [
@@ -235,33 +236,33 @@ export function getAmountWordsDisplay(val, isLakhs = false) {
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
-const Input = ({ 
-  label, 
-  name, 
-  value, 
-  onChange, 
-  type = 'number', 
-  placeholder = '', 
-  hint = '', 
-  prefix = '', 
-  suffix = '', 
-  min, 
-  max, 
+const Input = ({
+  label,
+  name,
+  value,
+  onChange,
+  type = 'number',
+  placeholder = '',
+  hint = '',
+  prefix = '',
+  suffix = '',
+  min,
+  max,
   step,
   required,
   showWords,
   isLakhs
 }) => {
   const shouldShowWords = showWords ?? (
-    prefix === 'currency_rupee' || 
-    prefix === 'attach_money' || 
-    prefix === 'home' || 
-    prefix === 'shopping_cart' || 
-    prefix === 'savings' || 
-    suffix === '₹' || 
+    prefix === 'currency_rupee' ||
+    prefix === 'attach_money' ||
+    prefix === 'home' ||
+    prefix === 'shopping_cart' ||
+    prefix === 'savings' ||
+    suffix === '₹' ||
     suffix === 'Lakhs'
   );
-  
+
   const wordsObj = shouldShowWords ? getAmountWordsDisplay(value, isLakhs || suffix === 'Lakhs') : null;
 
   return (
@@ -280,18 +281,18 @@ const Input = ({
         )}
         <input
           className={`w-full bg-surface-container-high border border-outline-variant/80 rounded-xl py-3 ${prefix ? 'pl-11' : 'pl-4'} ${suffix ? 'pr-16' : 'pr-4'} text-on-surface text-[14px] font-semibold focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none transition-all placeholder:text-on-surface-variant/40 shadow-inner`}
-          type={type} 
-          name={name} 
-          value={value} 
+          type={type}
+          name={name}
+          value={value}
           onChange={onChange}
-          placeholder={placeholder} 
-          min={min} 
+          placeholder={placeholder}
+          min={min}
           max={max}
-          step={step} 
+          step={step}
           required={required}
         />
       </div>
-      
+
       {wordsObj && (
         <div className="mt-1.5 px-3 py-1.5 bg-primary/10 rounded-lg border border-primary/20 flex items-center gap-1.5 text-primary animate-fadeIn">
           <span className="material-symbols-outlined text-[15px]">translate</span>
@@ -315,16 +316,14 @@ const Toggle = ({ label, checked, onChange, hint }) => (
     <button
       type="button"
       onClick={onChange}
-      className={`relative inline-flex h-7 w-12 flex-shrink-0 cursor-pointer rounded-full border border-outline-variant transition-colors duration-200 ease-in-out focus:outline-none ${
-        checked ? 'bg-primary' : 'bg-surface-variant/90 hover:bg-surface-variant'
-      }`}
+      className={`relative inline-flex h-7 w-12 flex-shrink-0 cursor-pointer rounded-full border border-outline-variant transition-colors duration-200 ease-in-out focus:outline-none ${checked ? 'bg-primary' : 'bg-surface-variant/90 hover:bg-surface-variant'
+        }`}
       role="switch"
       aria-checked={checked}
     >
       <span
-        className={`pointer-events-none inline-block h-5 w-5 transform rounded-full shadow-md ring-0 transition duration-200 ease-in-out mt-0.5 ${
-          checked ? 'translate-x-5 bg-white' : 'translate-x-0.5 bg-outline'
-        }`}
+        className={`pointer-events-none inline-block h-5 w-5 transform rounded-full shadow-md ring-0 transition duration-200 ease-in-out mt-0.5 ${checked ? 'translate-x-5 bg-white' : 'translate-x-0.5 bg-outline'
+          }`}
       />
     </button>
   </div>
@@ -332,7 +331,14 @@ const Toggle = ({ label, checked, onChange, hint }) => (
 
 export default function Questionnaire() {
   const navigate = useNavigate();
+  const { user, openAuthModal } = useAuth();
   const [step, setStep] = useState(1);
+
+  useEffect(() => {
+    if (!user) {
+      openAuthModal('/questionnaire', 'signup');
+    }
+  }, [user]);
   const [form, setForm] = useState(initialForm);
   const [currentRiskQ, setCurrentRiskQ] = useState(0);
   const [expandedGoalIndex, setExpandedGoalIndex] = useState(0);
@@ -443,7 +449,7 @@ export default function Questionnaire() {
         }
         throw new Error(errMsg);
       }
-      
+
       const NODE_MESSAGES = {
         start: 'Initializing AI Strategy Pipeline...',
         risk_profiling: 'Scoring Risk Tolerance Profile...',
@@ -645,7 +651,7 @@ export default function Questionnaire() {
                         <Input label="Your Age" name="age" value={form.age} onChange={handleChange} placeholder="e.g. 32" min="18" max="75" required hint="Used to calculate investment horizon." />
                         <Input label="Target Retirement Age" name="retirement_age" value={form.retirement_age} onChange={handleChange} placeholder="e.g. 60" min="40" max="85" hint="Default: 60." />
                       </div>
-                      
+
                       {/* Quick Age Presets */}
                       <div className="space-y-1.5 pt-1">
                         <span className="text-[11px] font-semibold text-on-surface-variant uppercase tracking-wider">Quick Select Age</span>
@@ -874,15 +880,15 @@ export default function Questionnaire() {
 
                         {form.has_life_insurance && (
                           <div className="pt-2 border-t border-outline-variant/30 space-y-2.5 animate-fadeIn">
-                            <Input 
-                              label="Total Sum Assured (across all policies)" 
-                              name="life_sum_assured" 
-                              value={form.life_sum_assured} 
-                              onChange={handleChange} 
-                              prefix="currency_rupee" 
-                              suffix="₹" 
-                              placeholder="e.g. 10000000 (1 Crore)" 
-                              hint="Sum assured of all your active term / life insurance policies." 
+                            <Input
+                              label="Total Sum Assured (across all policies)"
+                              name="life_sum_assured"
+                              value={form.life_sum_assured}
+                              onChange={handleChange}
+                              prefix="currency_rupee"
+                              suffix="₹"
+                              placeholder="e.g. 10000000 (1 Crore)"
+                              hint="Sum assured of all your active term / life insurance policies."
                             />
 
                             {/* Quick Amount Presets for Life Insurance */}
@@ -939,14 +945,14 @@ export default function Questionnaire() {
 
                         {form.has_health_insurance && (
                           <div className="pt-2 border-t border-outline-variant/30 space-y-3 animate-fadeIn">
-                            <Input 
-                              label="Total Sum Insured (Family/Individual)" 
-                              name="health_sum_insured" 
-                              value={form.health_sum_insured} 
-                              onChange={handleChange} 
-                              prefix="currency_rupee" 
-                              suffix="₹" 
-                              placeholder="e.g. 1000000 (10 Lakhs)" 
+                            <Input
+                              label="Total Sum Insured (Family/Individual)"
+                              name="health_sum_insured"
+                              value={form.health_sum_insured}
+                              onChange={handleChange}
+                              prefix="currency_rupee"
+                              suffix="₹"
+                              placeholder="e.g. 1000000 (10 Lakhs)"
                             />
 
                             {/* Quick Amount Presets for Health Insurance */}
@@ -970,11 +976,11 @@ export default function Questionnaire() {
                               ))}
                             </div>
 
-                            <Toggle 
-                              label="Policy covers all dependents" 
-                              checked={form.covers_all_dependents} 
-                              onChange={() => set('covers_all_dependents', !form.covers_all_dependents)} 
-                              hint="Includes spouse, children, or dependent parents." 
+                            <Toggle
+                              label="Policy covers all dependents"
+                              checked={form.covers_all_dependents}
+                              onChange={() => set('covers_all_dependents', !form.covers_all_dependents)}
+                              hint="Includes spouse, children, or dependent parents."
                             />
                           </div>
                         )}
@@ -1009,8 +1015,8 @@ export default function Questionnaire() {
 
                         if (!isExpanded) {
                           return (
-                            <div 
-                              key={i} 
+                            <div
+                              key={i}
                               onClick={() => setExpandedGoalIndex(i)}
                               className="mb-3 p-4 bg-surface-container-high/40 hover:bg-surface-container-high/70 rounded-xl border border-outline-variant/50 hover:border-primary/50 transition-all cursor-pointer flex items-center justify-between group shadow-sm"
                             >
@@ -1041,9 +1047,9 @@ export default function Questionnaire() {
                                   expand_more
                                 </span>
                                 {form.goals.length > 1 && (
-                                  <button 
-                                    type="button" 
-                                    onClick={(e) => { e.stopPropagation(); removeGoal(i); }} 
+                                  <button
+                                    type="button"
+                                    onClick={(e) => { e.stopPropagation(); removeGoal(i); }}
                                     className="ml-2 p-1.5 text-[#ffb4ab] hover:text-[#ff8a80] hover:bg-error/15 rounded-lg transition-colors"
                                     title="Delete Goal"
                                   >
@@ -1067,17 +1073,17 @@ export default function Questionnaire() {
                                 </h3>
                               </div>
                               <div className="flex items-center gap-2">
-                                <button 
-                                  type="button" 
+                                <button
+                                  type="button"
                                   onClick={() => setExpandedGoalIndex(null)}
                                   className="text-[12px] text-on-surface-variant hover:text-primary flex items-center gap-1 px-3 py-1 rounded-lg bg-surface-container-high border border-outline-variant/40 hover:border-primary/40 transition-all font-medium"
                                 >
                                   <span className="material-symbols-outlined text-[16px]">expand_less</span> Minimize
                                 </button>
                                 {form.goals.length > 1 && (
-                                  <button 
-                                    type="button" 
-                                    onClick={() => removeGoal(i)} 
+                                  <button
+                                    type="button"
+                                    onClick={() => removeGoal(i)}
                                     className="text-[#ffb4ab] hover:text-[#ff8a80] text-[12px] flex items-center gap-1 px-3 py-1 rounded-lg bg-error/10 border border-error/20 hover:bg-error/20 transition-all font-medium"
                                   >
                                     <span className="material-symbols-outlined text-[16px]">delete</span> Delete
@@ -1130,17 +1136,17 @@ export default function Questionnaire() {
                                     National Currency (₹ Lakhs)
                                   </span>
                                 </div>
-                                
-                                <Input 
-                                  label="" 
-                                  name={`goal_amount_${i}`} 
-                                  value={goal.goal_amount} 
-                                  onChange={e => updateGoal(i, 'goal_amount', e.target.value)} 
-                                  prefix="currency_rupee" 
-                                  suffix="Lakhs" 
-                                  placeholder="e.g. 50 (for 50 Lakhs) or 5000000" 
-                                  required 
-                                  hint="Enter target amount in Lakhs (e.g., enter 50 for ₹ 50 Lakhs)." 
+
+                                <Input
+                                  label=""
+                                  name={`goal_amount_${i}`}
+                                  value={goal.goal_amount}
+                                  onChange={e => updateGoal(i, 'goal_amount', e.target.value)}
+                                  prefix="currency_rupee"
+                                  suffix="Lakhs"
+                                  placeholder="e.g. 50 (for 50 Lakhs) or 5000000"
+                                  required
+                                  hint="Enter target amount in Lakhs (e.g., enter 50 for ₹ 50 Lakhs)."
                                 />
 
                                 {/* Quick Amount Presets */}
@@ -1186,25 +1192,25 @@ export default function Questionnaire() {
                               </div>
 
                               <div className="grid grid-cols-2 gap-4">
-                                <Input 
-                                  label="Target Timeline (years)" 
-                                  name={`timeline_years_${i}`} 
-                                  value={goal.timeline_years} 
-                                  onChange={e => updateGoal(i, 'timeline_years', e.target.value)} 
-                                  placeholder="e.g. 10" 
-                                  min="1" 
-                                  hint="Years from now." 
+                                <Input
+                                  label="Target Timeline (years)"
+                                  name={`timeline_years_${i}`}
+                                  value={goal.timeline_years}
+                                  onChange={e => updateGoal(i, 'timeline_years', e.target.value)}
+                                  placeholder="e.g. 10"
+                                  min="1"
+                                  hint="Years from now."
                                 />
-                                
+
                                 <div>
-                                  <Input 
-                                    label="Existing Savings (in Lakhs)" 
-                                    name={`existing_goal_savings_${i}`} 
-                                    value={goal.existing_goal_savings} 
-                                    onChange={e => updateGoal(i, 'existing_goal_savings', e.target.value)} 
-                                    suffix="Lakhs" 
-                                    placeholder="e.g. 5" 
-                                    hint="Saved specifically for this goal." 
+                                  <Input
+                                    label="Existing Savings (in Lakhs)"
+                                    name={`existing_goal_savings_${i}`}
+                                    value={goal.existing_goal_savings}
+                                    onChange={e => updateGoal(i, 'existing_goal_savings', e.target.value)}
+                                    suffix="Lakhs"
+                                    placeholder="e.g. 5"
+                                    hint="Saved specifically for this goal."
                                   />
                                   {savingsWords && (
                                     <div className="mt-1 text-[11px] text-primary font-semibold">
@@ -1216,14 +1222,14 @@ export default function Questionnaire() {
 
                               <div className="space-y-2">
                                 <label className="text-[11px] text-on-surface uppercase tracking-wider">Loan Financing %</label>
-                                <input 
-                                  type="range" 
-                                  min="0" 
-                                  max="80" 
-                                  step="5" 
+                                <input
+                                  type="range"
+                                  min="0"
+                                  max="80"
+                                  step="5"
                                   value={goal.loan_financed_pct}
                                   onChange={e => updateGoal(i, 'loan_financed_pct', e.target.value)}
-                                  className="w-full accent-primary" 
+                                  className="w-full accent-primary"
                                 />
                                 <div className="flex justify-between text-[12px] text-on-surface-variant">
                                   <span>0%</span>
@@ -1244,7 +1250,7 @@ export default function Questionnaire() {
                   <>
                     {sectionTitle('savings', 'Expected Future Lumpsum Inflows', 'Known one-time future cash inflows (property sale, inheritance, maturing policy) to help achieve your goals.')}
                     <div className="space-y-4">
-                      
+
                       <div className="p-4 bg-primary/10 border border-primary/20 rounded-xl space-y-2">
                         <div className="flex items-center gap-2 text-primary font-bold text-[13px]">
                           <span className="material-symbols-outlined text-[18px]">info</span>
@@ -1257,9 +1263,9 @@ export default function Questionnaire() {
 
                       <div className="flex items-center justify-between pt-2">
                         <label className="text-[11px] text-on-surface uppercase tracking-wider font-semibold">Future Inflow List</label>
-                        <button 
-                          type="button" 
-                          onClick={addInflow} 
+                        <button
+                          type="button"
+                          onClick={addInflow}
                           className="flex items-center gap-1.5 text-[12px] font-bold text-primary bg-primary/10 hover:bg-primary/20 px-3 py-1.5 rounded-lg border border-primary/30 transition-all"
                         >
                           <span className="material-symbols-outlined text-[16px]">add_circle</span> Add Inflow
@@ -1285,9 +1291,9 @@ export default function Questionnaire() {
                                     <span className="w-5 h-5 rounded-md bg-primary/20 text-primary flex items-center justify-center text-[11px]">#{i + 1}</span>
                                     Inflow Entry #{i + 1}
                                   </span>
-                                  <button 
-                                    type="button" 
-                                    onClick={() => removeInflow(i)} 
+                                  <button
+                                    type="button"
+                                    onClick={() => removeInflow(i)}
                                     className="text-[#ffb4ab] hover:text-[#ff8a80] text-[12px] flex items-center gap-1 px-2.5 py-1 rounded-lg bg-error/10 hover:bg-error/20 transition-all font-medium"
                                   >
                                     <span className="material-symbols-outlined text-[16px]">delete</span> Delete
@@ -1296,23 +1302,23 @@ export default function Questionnaire() {
 
                                 <div className="space-y-3">
                                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                                    <Input 
-                                      label="Inflow Amount (₹)" 
-                                      name={`inflow_amount_${i}`} 
-                                      value={inflow.amount} 
-                                      onChange={e => updateInflow(i, 'amount', e.target.value)} 
-                                      prefix="currency_rupee" 
-                                      suffix="₹" 
-                                      placeholder="e.g. 1000000" 
+                                    <Input
+                                      label="Inflow Amount (₹)"
+                                      name={`inflow_amount_${i}`}
+                                      value={inflow.amount}
+                                      onChange={e => updateInflow(i, 'amount', e.target.value)}
+                                      prefix="currency_rupee"
+                                      suffix="₹"
+                                      placeholder="e.g. 1000000"
                                     />
-                                    
+
                                     <div className="space-y-1.5">
-                                      <Input 
-                                        label="Expected Year" 
-                                        name={`inflow_year_${i}`} 
-                                        value={inflow.expected_year} 
-                                        onChange={e => updateInflow(i, 'expected_year', e.target.value)} 
-                                        placeholder={currentYr + 5} 
+                                      <Input
+                                        label="Expected Year"
+                                        name={`inflow_year_${i}`}
+                                        value={inflow.expected_year}
+                                        onChange={e => updateInflow(i, 'expected_year', e.target.value)}
+                                        placeholder={currentYr + 5}
                                         min={currentYr}
                                         max={currentYr + 40}
                                       />

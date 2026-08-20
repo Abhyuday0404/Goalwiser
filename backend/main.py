@@ -42,6 +42,15 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+from backend.database import init_db
+from backend.auth import router as auth_router
+
+app.include_router(auth_router)
+
+@app.on_event("startup")
+async def on_startup():
+    await init_db()
+
 @app.exception_handler(RequestValidationError)
 async def validation_exception_handler(request: Request, exc: RequestValidationError):
     body = await request.body()

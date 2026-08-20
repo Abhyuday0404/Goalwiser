@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import ThemeToggle from '../components/ThemeToggle';
 import MarketTicker from '../components/MarketTicker';
+import { useAuth } from '../context/AuthContext';
 
 const NAV_ITEMS = [
   { id: 'platform', label: 'Platform' },
@@ -13,8 +14,17 @@ const NAV_ITEMS = [
 
 const LandingPage = () => {
   const navigate = useNavigate();
+  const { user, isAuthenticated, logout } = useAuth();
   const [openFaq, setOpenFaq] = useState(null);
   const [activeNav, setActiveNav] = useState('platform');
+
+  const handleStartPlanning = () => {
+    if (isAuthenticated) {
+      navigate('/questionnaire');
+    } else {
+      navigate('/login', { state: { from: { pathname: '/questionnaire' } } });
+    }
+  };
 
   const toggleFaq = (idx) => {
     setOpenFaq(openFaq === idx ? null : idx);
@@ -68,11 +78,10 @@ const LandingPage = () => {
                   key={item.id}
                   href={`#${item.id}`}
                   onClick={(e) => scrollToSection(e, item.id)}
-                  className={`text-[14px] transition-all duration-200 pb-1 relative font-semibold ${
-                    isActive 
-                      ? 'text-primary border-b-2 border-primary font-bold' 
+                  className={`text-[14px] transition-all duration-200 pb-1 relative font-semibold ${isActive
+                      ? 'text-primary border-b-2 border-primary font-bold'
                       : 'text-on-surface-variant hover:text-primary'
-                  }`}
+                    }`}
                 >
                   {item.label}
                 </a>
@@ -82,8 +91,34 @@ const LandingPage = () => {
           {/* Trailing Action */}
           <div className="hidden md:flex items-center gap-4 flex-shrink-0">
             <ThemeToggle />
-            <button 
-              onClick={() => navigate('/questionnaire')}
+            {isAuthenticated ? (
+              <div className="flex items-center gap-3">
+                <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-surface-container border border-outline-variant/40">
+                  <div className="w-7 h-7 rounded-full bg-primary text-on-primary font-bold text-xs flex items-center justify-center">
+                    {user?.full_name ? user.full_name.charAt(0).toUpperCase() : 'U'}
+                  </div>
+                  <span className="text-xs font-semibold text-on-surface max-w-[100px] truncate">
+                    {user?.full_name || 'User'}
+                  </span>
+                </div>
+                <button
+                  onClick={logout}
+                  className="text-xs font-medium text-on-surface-variant hover:text-error transition-colors px-2 py-1"
+                  title="Sign Out"
+                >
+                  Sign Out
+                </button>
+              </div>
+            ) : (
+              <button
+                onClick={() => navigate('/login')}
+                className="text-[13px] font-semibold text-primary hover:text-on-surface transition-colors px-3 py-2"
+              >
+                Sign In
+              </button>
+            )}
+            <button
+              onClick={handleStartPlanning}
               className="btn-primary px-6 py-2.5 rounded-xl font-bold text-[13px] uppercase tracking-wider shadow-md hover:shadow-lg transition-all"
             >
               Start Planning
@@ -92,7 +127,22 @@ const LandingPage = () => {
           {/* Mobile Menu Toggle */}
           <div className="md:hidden flex items-center gap-3">
             <ThemeToggle />
-            <button onClick={() => navigate('/questionnaire')} className="btn-primary px-4 py-2 rounded-lg text-[12px] font-bold uppercase">
+            {isAuthenticated ? (
+              <button
+                onClick={logout}
+                className="text-[11px] font-medium text-error px-2 py-1"
+              >
+                Logout
+              </button>
+            ) : (
+              <button
+                onClick={() => navigate('/login')}
+                className="text-[12px] font-bold text-primary px-2 py-1"
+              >
+                Sign In
+              </button>
+            )}
+            <button onClick={handleStartPlanning} className="btn-primary px-4 py-2 rounded-lg text-[12px] font-bold uppercase">
               Start
             </button>
           </div>
@@ -110,7 +160,7 @@ const LandingPage = () => {
         {/* Hero Section */}
         <section className="relative py-16 md:py-24 px-6 overflow-hidden" id="platform">
           <div className="max-w-[1440px] mx-auto grid grid-cols-1 lg:grid-cols-12 gap-12 items-center relative z-10">
-            
+
             {/* Left Column: Headline & CTA */}
             <div className="lg:col-span-7 flex flex-col gap-6 max-w-2xl">
               <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-primary/30 bg-primary/10 text-primary text-[12px] font-bold uppercase tracking-wider w-fit">
@@ -118,16 +168,16 @@ const LandingPage = () => {
                 Institutional Autonomous AI Wealth Planning
               </div>
               <h1 className="text-[36px] sm:text-[48px] lg:text-[58px] font-bold text-on-surface leading-[1.12]">
-                Unbiased Wealth Strategy, <br/>
+                Unbiased Wealth Strategy, <br />
                 <span className="text-transparent bg-clip-text bg-gradient-to-r from-primary via-[#76d6d5] to-primary-container">Tailored 100% to Your Life</span>
               </h1>
               <p className="text-[16px] md:text-[18px] text-on-surface-variant leading-relaxed">
                 Powered by an autonomous engine of <strong className="text-on-surface font-semibold">8 specialized AI agents</strong> that audit your cash flows, EPF/PPF/NPS holdings, inflation rates, and insurance gaps — generating an institutional-grade, zero-commission roadmap in under 60 seconds.
               </p>
-              
+
               <div className="pt-2 flex flex-col sm:flex-row gap-4">
-                <button 
-                  onClick={() => navigate('/questionnaire')}
+                <button
+                  onClick={handleStartPlanning}
                   className="btn-primary px-8 py-4 rounded-xl font-bold text-[14px] uppercase tracking-wider text-center shadow-lg hover:shadow-xl transition-all flex items-center justify-center gap-2"
                 >
                   Build Your Plan Now <span className="material-symbols-outlined text-[20px]">arrow_forward</span>
@@ -201,7 +251,7 @@ const LandingPage = () => {
                       <p className="text-[11px] text-on-surface-variant uppercase tracking-wider">Required Monthly SIP</p>
                       <p className="text-[18px] font-bold text-primary">₹32,500 / month</p>
                     </div>
-                    <button onClick={() => navigate('/questionnaire')} className="px-4 py-2 btn-primary rounded-xl text-[12px] font-bold shadow-md">
+                    <button onClick={handleStartPlanning} className="px-4 py-2 btn-primary rounded-xl text-[12px] font-bold shadow-md">
                       Customize Yours
                     </button>
                   </div>
@@ -223,7 +273,7 @@ const LandingPage = () => {
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-              
+
               {/* Pillar 1: Unbiased Fiduciary Trust */}
               <div className="glass-card rounded-3xl p-8 border border-outline-variant hover:border-primary/40 transition-all duration-300 relative overflow-hidden flex flex-col justify-between">
                 <div>
@@ -330,7 +380,7 @@ const LandingPage = () => {
                 Each AI agent specializes in a distinct financial domain, collaborating sequentially to audit your complete wealth ecosystem.
               </p>
             </div>
-            
+
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
               {[
                 { step: '01', icon: 'psychology', title: 'Risk Tolerance Agent', desc: 'Evaluates your behavioral loss sensitivity using 8 standard psychometric loss-sensitivity tests.' },
@@ -458,7 +508,7 @@ const LandingPage = () => {
                 { q: 'Is my personal financial data secure?', a: 'Yes. All data processing occurs securely in your encrypted session. GoalWiser never stores or sells your personal financial records to third parties.' },
               ].map((item, idx) => (
                 <div key={idx} className="glass-card rounded-2xl border border-outline-variant/40 overflow-hidden">
-                  <button 
+                  <button
                     onClick={() => toggleFaq(idx)}
                     className="w-full p-6 text-left font-bold text-[16px] text-on-surface flex justify-between items-center gap-4 hover:text-primary transition-colors"
                   >
@@ -484,8 +534,8 @@ const LandingPage = () => {
             <p className="text-[16px] text-on-surface-variant max-w-2xl mx-auto mb-8">
               Generate your unbiased, 8-agent AI financial planning blueprint tailored 100% to your life goals in under 60 seconds.
             </p>
-            <button 
-              onClick={() => navigate('/questionnaire')}
+            <button
+              onClick={handleStartPlanning}
               className="btn-primary px-10 py-4 rounded-xl font-bold text-[14px] uppercase tracking-wider shadow-xl hover:shadow-2xl transition-all"
             >
               Start Questionnaire
