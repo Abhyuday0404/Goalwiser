@@ -497,11 +497,17 @@ def build_yearly_cashflow_schedule(
             early_retire_audit = f"✅ Active Working Years: Goals funded via monthly salary surplus. If premature retirement occurs before {yr}, 80% of NPS must be annuitized and goal SIPs shifted to liquid reserves."
 
         # Sequential Goal Cascade Advice
-        if yr == sorted(yearly_map.keys())[0]:
-            cascade_advice = f"🎯 Primary Focus Goal: Allocate ₹{yr_sip_sum:,.0f}/mo SIP to {data['goals'][0]['goal_type']} until {yr}."
+        if data.get("goals") and len(data["goals"]) > 0:
+            first_goal = data["goals"][0].get("goal_type", "Target Goal")
+            if yr == sorted(yearly_map.keys())[0]:
+                cascade_advice = f"🎯 Primary Focus Goal: Allocate ₹{yr_sip_sum:,.0f}/mo SIP to {first_goal} until {yr}."
+            else:
+                prev_yr = sorted(yearly_map.keys())[0]
+                cascade_advice = f"⚡ Sequential SIP Cascade: In {prev_yr}, after Primary Goal is completed, its freed-up SIP automatically cascades into Year {yr} target, accelerating compounding."
+        elif inflows > 0:
+            cascade_advice = f"💰 Lumpsum Inflow Year: ₹{inflows:,.0f} scheduled in {yr}. Reinvest into future milestone portfolios."
         else:
-            prev_yr = sorted(yearly_map.keys())[0]
-            cascade_advice = f"⚡ Sequential SIP Cascade: In {prev_yr}, after Primary Goal is completed, its freed-up SIP automatically cascades into Year {yr} target, accelerating compounding."
+            cascade_advice = f"📈 Active Compounding Year: Continue structured monthly contributions."
 
         schedule.append({
             "year": yr,
@@ -548,10 +554,12 @@ def build_yearly_cashflow_schedule(
         yr_outflow = sum(g.get("inflated_amount", 0) for g in yr_goals)
         yr_inflow_sum = sum(inf.get("amount", 0) for inf in yr_inflows)
 
-        if yr_outflow > 0:
-            action = f"🎯 Milestone Outflow: Execute {yr_goals[0]['goal_type']} target payout of ₹{yr_outflow:,.0f}. Reallocate remaining portfolio."
-        elif yr_inflow_sum > 0:
-            action = f"💰 Lumpsum Inflow: Receive ₹{yr_inflow_sum:,.0f} ({yr_inflows[0]['description']}). Reinvest immediately into growth funds."
+        if yr_outflow > 0 and yr_goals:
+            goal_desc = yr_goals[0].get('goal_type', 'Target Goal')
+            action = f"🎯 Milestone Outflow: Execute {goal_desc} target payout of ₹{yr_outflow:,.0f}. Reallocate remaining portfolio."
+        elif yr_inflow_sum > 0 and yr_inflows:
+            inflow_desc = yr_inflows[0].get('description', 'Lumpsum Inflow')
+            action = f"💰 Lumpsum Inflow: Receive ₹{yr_inflow_sum:,.0f} ({inflow_desc}). Reinvest immediately into growth funds."
         elif c_yr == retire_year:
             action = f"🎉 Retirement Year (Age {c_age}): Initiate 60% tax-free NPS lump sum (Sec 10(12A)) and convert 40% into annuity pension."
         else:
