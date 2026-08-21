@@ -74,6 +74,18 @@ const ProfileBadge = ({ profile, score }) => {
   );
 };
 
+const getGoalIcon = (name = '') => {
+  const n = (name || '').toLowerCase();
+  if (n.includes('edu') || n.includes('child') || n.includes('school') || n.includes('college')) return 'school';
+  if (n.includes('home') || n.includes('house') || n.includes('reno') || n.includes('flat') || n.includes('property') || n.includes('villa')) return 'cottage';
+  if (n.includes('retire') || n.includes('pension')) return 'beach_access';
+  if (n.includes('inflow') || n.includes('lump') || n.includes('bonus') || n.includes('sale')) return 'payments';
+  if (n.includes('car') || n.includes('vehicle') || n.includes('auto')) return 'directions_car';
+  if (n.includes('marr') || n.includes('wedding')) return 'favorite';
+  if (n.includes('travel') || n.includes('vacation')) return 'flight_takeoff';
+  return 'flag';
+};
+
 const InstrumentCard = ({ instruments, label, color }) => {
   if (!instruments || instruments.length === 0) return null;
   return (
@@ -278,7 +290,7 @@ export default function ReportDashboard() {
       const gainPct = invested > 0 ? ((gain / invested) * 100).toFixed(1) : 0;
 
       return (
-        <div className="bg-[#071327]/95 border border-primary/40 p-4 rounded-2xl shadow-2xl backdrop-blur-xl max-w-xs text-[12px] space-y-2 text-on-surface">
+        <div className="bg-surface/95 border border-outline-variant p-4 rounded-2xl shadow-xl backdrop-blur-xl max-w-xs text-[12px] space-y-2 text-on-surface">
           <div className="flex justify-between items-center border-b border-outline-variant/30 pb-2">
             <span className="font-bold text-primary text-[13px]">{label} ({data.fullYear})</span>
             <span className="text-[10px] uppercase font-bold text-on-surface-variant">Milestone Audit</span>
@@ -427,26 +439,26 @@ export default function ReportDashboard() {
   return (
     <div className="bg-background text-on-surface min-h-screen font-body-md overflow-x-hidden flex antialiased">
 
-      {/* Full Sidebar Navigation */}
+      {/* Full Sidebar Navigation (Deep Spruce Green & Warm Amber Theme) */}
       <nav
-        className={`hidden lg:flex flex-col fixed left-0 top-0 h-full w-64 bg-surface/90 backdrop-blur-2xl border-r border-outline-variant/30 shadow-2xl z-50 transition-all duration-300 ease-in-out ${
+        className={`hidden lg:flex flex-col fixed left-0 top-0 h-full w-64 bg-[#17302d] text-[#b2c5c2] border-r border-[#20403c] shadow-2xl z-50 transition-all duration-300 ease-in-out ${
           sidebarCollapsed ? '-translate-x-full opacity-0 pointer-events-none' : 'translate-x-0 opacity-100'
         }`}
       >
         {/* Brand Header */}
-        <div className="px-5 py-5 border-b border-outline-variant/20 flex items-center justify-between">
+        <div className="px-5 py-5 border-b border-[#20403c] flex items-center justify-between">
           <div className="flex items-center gap-3 cursor-pointer" onClick={() => navigate('/')}>
-            <div className="w-10 h-10 rounded-2xl bg-primary/10 border border-primary/30 flex items-center justify-center shadow-inner">
-              <span className="material-symbols-outlined text-primary text-[24px]">psychology</span>
+            <div className="w-9 h-9 rounded-xl bg-[#f59e0b] text-[#17302d] flex items-center justify-center font-extrabold text-lg shadow-sm">
+              G
             </div>
             <div>
-              <h1 className="text-[17px] font-bold text-primary leading-tight">GoalWiser</h1>
-              <span className="text-[10px] text-on-surface-variant font-semibold tracking-wider uppercase">Lakshya AI Wealth</span>
+              <h1 className="text-[18px] font-bold text-white leading-tight">GoalWiser</h1>
+              <span className="text-[10px] text-[#8ea8a4] font-semibold tracking-wider uppercase">Lakshya AI Wealth</span>
             </div>
           </div>
           <button
             onClick={() => setSidebarCollapsed(true)}
-            className="p-1.5 rounded-xl hover:bg-surface-container-high border border-outline-variant/30 text-on-surface-variant hover:text-primary transition-all flex items-center justify-center cursor-pointer"
+            className="p-1.5 rounded-xl hover:bg-white/10 border border-white/10 text-[#8ea8a4] hover:text-white transition-all flex items-center justify-center cursor-pointer"
             title="Collapse Sidebar"
           >
             <span className="material-symbols-outlined text-[18px]">left_panel_close</span>
@@ -455,8 +467,8 @@ export default function ReportDashboard() {
 
         {/* Navigation Tabs */}
         <div className="flex-1 py-5 px-3 space-y-1.5">
-          <div className="px-3 pb-2 text-[10px] font-bold uppercase tracking-wider text-on-surface-variant/70">
-            Strategy Reports
+          <div className="px-3 pb-2 text-[10px] font-bold uppercase tracking-wider text-[#7d9995]">
+            YOUR COMMAND CENTER
           </div>
           {[
             { id: 'summary', icon: 'dashboard', label: 'Detailed Summary', sub: 'Executive KPIs & Mix' },
@@ -470,16 +482,16 @@ export default function ReportDashboard() {
                 onClick={() => setActiveTab(item.id)}
                 className={`w-full flex items-center gap-3 px-3.5 py-3 rounded-2xl transition-all duration-200 text-left cursor-pointer ${
                   isActive
-                    ? 'bg-primary text-on-primary font-bold shadow-md shadow-primary/20 scale-[1.02]'
-                    : 'text-on-surface-variant hover:bg-surface-container-high hover:text-primary'
+                    ? 'bg-white/10 text-white font-bold border-l-4 border-[#f59e0b] shadow-sm'
+                    : 'text-[#a2bab6] hover:bg-white/5 hover:text-white'
                 }`}
               >
-                <div className={`w-8 h-8 rounded-xl flex items-center justify-center ${isActive ? 'bg-on-primary/20 text-on-primary' : 'bg-surface-container border border-outline-variant/30 text-primary'}`}>
+                <div className={`w-8 h-8 rounded-xl flex items-center justify-center ${isActive ? 'bg-[#f59e0b] text-[#17302d]' : 'bg-white/5 text-[#a2bab6]'}`}>
                   <span className="material-symbols-outlined text-[18px]" style={{ fontVariationSettings: isActive ? "'FILL' 1" : "'FILL' 0" }}>{item.icon}</span>
                 </div>
                 <div className="flex-1 min-w-0">
                   <div className="text-[13px] font-bold leading-tight truncate">{item.label}</div>
-                  <div className={`text-[10px] font-medium leading-tight truncate mt-0.5 ${isActive ? 'text-on-primary/80' : 'text-on-surface-variant/70'}`}>{item.sub}</div>
+                  <div className={`text-[10px] font-medium leading-tight truncate mt-0.5 ${isActive ? 'text-[#f59e0b]' : 'text-[#7d9995]'}`}>{item.sub}</div>
                 </div>
               </button>
             );
@@ -487,22 +499,22 @@ export default function ReportDashboard() {
         </div>
 
         {/* Sidebar Footer: User Details & New Plan Button */}
-        <div className="p-3 border-t border-outline-variant/20 space-y-2.5">
+        <div className="p-3 border-t border-[#20403c] space-y-2.5">
           {/* User mini profile card with sign out */}
-          <div className="flex items-center gap-2.5 p-2.5 rounded-2xl bg-surface-container border border-outline-variant/30">
-            <div className="w-8 h-8 rounded-full bg-primary text-on-primary font-bold text-xs flex items-center justify-center shadow-inner flex-shrink-0">
+          <div className="flex items-center gap-2.5 p-2.5 rounded-2xl bg-white/5 border border-white/10">
+            <div className="w-8 h-8 rounded-full bg-[#f59e0b] text-[#17302d] font-extrabold text-xs flex items-center justify-center shadow-inner flex-shrink-0">
               {user?.full_name ? user.full_name.charAt(0).toUpperCase() : (user?.email ? user.email.charAt(0).toUpperCase() : 'A')}
             </div>
             <div className="flex-1 min-w-0">
-              <div className="text-xs font-bold text-on-surface truncate">{user?.full_name || 'GoalWiser Investor'}</div>
-              <div className="text-[10px] text-on-surface-variant truncate">{user?.email || 'adminuser@gmail.com'}</div>
+              <div className="text-xs font-bold text-white truncate">{user?.full_name || 'GoalWiser Investor'}</div>
+              <div className="text-[10px] text-[#8ea8a4] truncate">{user?.email || 'adminuser@gmail.com'}</div>
             </div>
             <button
               onClick={() => {
                 logout();
                 navigate('/');
               }}
-              className="p-1.5 rounded-xl hover:bg-error/10 text-on-surface-variant hover:text-error transition-colors cursor-pointer"
+              className="p-1.5 rounded-xl hover:bg-red-500/20 text-[#8ea8a4] hover:text-red-400 transition-colors cursor-pointer"
               title="Sign Out"
             >
               <span className="material-symbols-outlined text-[18px]">logout</span>
@@ -511,7 +523,7 @@ export default function ReportDashboard() {
 
           <button
             onClick={() => navigate('/questionnaire')}
-            className="w-full py-2.5 rounded-xl btn-primary text-[12px] font-bold uppercase tracking-wider hover:shadow-lg transition-all shadow-md flex items-center justify-center gap-1.5 cursor-pointer"
+            className="w-full py-2.5 rounded-xl bg-[#f59e0b] hover:bg-[#d97706] text-[#17302d] text-[12px] font-bold uppercase tracking-wider hover:shadow-lg transition-all shadow-md flex items-center justify-center gap-1.5 cursor-pointer"
           >
             <span className="material-symbols-outlined text-[16px]">add_circle</span>
             New Plan
@@ -636,73 +648,21 @@ export default function ReportDashboard() {
               </div>
             </div>
 
-            {/* ── 8 AI AGENT EXECUTIVE ANALYSIS ───────────────────────────── */}
-            <div className="space-y-4 mb-8">
-              <div className="flex items-center gap-2 mb-2">
-                <span className="material-symbols-outlined text-primary text-[22px]">hub</span>
-                <h3 className="text-[20px] font-bold text-on-surface">8 AI Agent Executive Analysis</h3>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-
-                <div className="glass-card rounded-2xl p-6 border border-outline-variant/40 hover:border-primary/40 transition-all shadow-md">
-                  <div className="flex items-center gap-2 mb-3">
-                    <span className="material-symbols-outlined text-primary text-[20px]">psychology</span>
-                    <h4 className="text-[14px] font-bold text-on-surface">1. Risk Profiler</h4>
-                  </div>
-                  <p className="text-[20px] font-bold text-primary">{report.risk_profile}</p>
-                  <p className="text-[12px] text-on-surface-variant mt-1">Calculated Score: {report.risk_score ? report.risk_score.toFixed(2) : '1.00'} / 5.0</p>
-                </div>
-
-                <div className="glass-card rounded-2xl p-6 border border-outline-variant/40 hover:border-primary/40 transition-all shadow-md">
-                  <div className="flex items-center gap-2 mb-3">
-                    <span className="material-symbols-outlined text-primary text-[20px]">payments</span>
-                    <h4 className="text-[14px] font-bold text-on-surface">2. Cashflow Surplus</h4>
-                  </div>
-                  <p className="text-[20px] font-bold text-primary">{fmt(gcm)}/mo</p>
-                  <p className="text-[12px] text-on-surface-variant mt-1">Allocated to target goals</p>
-                </div>
-
-                <div className="glass-card rounded-2xl p-6 border border-outline-variant/40 hover:border-primary/40 transition-all shadow-md">
-                  <div className="flex items-center gap-2 mb-3">
-                    <span className="material-symbols-outlined text-primary text-[20px]">account_balance</span>
-                    <h4 className="text-[14px] font-bold text-on-surface">3. Retirement Cushion</h4>
-                  </div>
-                  <p className="text-[20px] font-bold text-primary capitalize">{report.retirement_cushion_strength || 'Moderate'}</p>
-                  <p className="text-[12px] text-on-surface-variant mt-1">EPF / PPF / NPS compounding</p>
-                </div>
-
-                <div className="glass-card rounded-2xl p-6 border border-outline-variant/40 hover:border-primary/40 transition-all shadow-md">
-                  <div className="flex items-center gap-2 mb-3">
-                    <span className="material-symbols-outlined text-primary text-[20px]">verified_user</span>
-                    <h4 className="text-[14px] font-bold text-on-surface">4. Safety Net</h4>
-                  </div>
-                  <p className={`text-[20px] font-bold ${report.life_cover_adequate ? 'text-primary' : 'text-error'}`}>
-                    {report.life_cover_adequate ? 'Protected' : 'Gap Flagged'}
-                  </p>
-                  <p className="text-[12px] text-on-surface-variant mt-1">Life & health cover audit</p>
-                </div>
-
-              </div>
-            </div>
-
-
-
-            {/* ── SECTION 1: YEAR-BY-YEAR CASH FLOW & CAPITAL REQUIREMENT SCHEDULE ──────── */}
+            {/* ── SECTION 1: GOAL MILESTONES & LIQUIDITY ROADMAP ──────── */}
             <div className="glass-card rounded-3xl p-6 md:p-8 border border-outline-variant shadow-xl mb-8">
               <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
                 <div>
                   <div className="flex items-center gap-2">
-                    <span className="material-symbols-outlined text-primary text-[24px]">calendar_month</span>
-                    <h3 className="text-[20px] font-bold text-on-surface">Year-by-Year Financial Requirements & Cash Flow Schedule</h3>
+                    <span className="material-symbols-outlined text-primary text-[24px]">flag_circle</span>
+                    <h3 className="text-[20px] font-bold text-on-surface">Goal Milestones & Liquidity Roadmap</h3>
                   </div>
                   <p className="text-[13px] text-on-surface-variant mt-1">
-                    Chronological liquidity matching of client goals, inflation-adjusted outflows, and matched lumpsum inflows per target year.
+                    Visual progress, inflation-pegged target requirements, and execution roadmap for every key milestone.
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
                   <span className="px-3 py-1 bg-primary/10 border border-primary/30 rounded-full text-[11px] font-bold text-primary uppercase tracking-wider">
-                    6% Inflation Pegged
+                    6% Inflation Adjusted
                   </span>
                 </div>
               </div>
@@ -734,162 +694,121 @@ export default function ReportDashboard() {
                 </div>
               </div>
 
-              {/* Schedule Table */}
+              {/* Interactive Goal Milestone Cards Grid */}
               {report.yearly_cashflow_schedule && report.yearly_cashflow_schedule.length > 0 ? (
-                <div className="overflow-x-auto mb-6">
-                  <table className="w-full text-left border-collapse">
-                    <thead>
-                      <tr className="border-b border-outline-variant/40 text-[11px] font-bold uppercase tracking-wider text-on-surface-variant/80">
-                        <th className="py-4 px-6">TARGET YEAR</th>
-                        <th className="py-4 px-6">GOAL</th>
-                        <th className="py-4 px-6 text-right">TARGET NEEDED</th>
-                        <th className="py-4 px-6 text-right">AVAILABLE</th>
-                        <th className="py-4 px-6 text-center">COVERAGE</th>
-                        <th className="py-4 px-6 text-center">STATUS</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-outline-variant/20 text-[14px]">
-                      {report.yearly_cashflow_schedule.map((item, idx) => {
-                        const hasGoals = item.goals && item.goals.length > 0;
-                        const hasInflows = item.lumpsum_inflows && item.lumpsum_inflows.length > 0;
-                        const isShortfall = item.cash_status === 'Shortfall';
-                        const avail = item.total_available_funds !== undefined ? item.total_available_funds : ((item.total_lumpsum_inflows || 0) + (item.total_existing_savings || 0));
-                        const covPct = item.coverage_pct !== undefined ? item.coverage_pct : (item.total_inflated_required > 0 ? Math.min(100, Math.round((avail / item.total_inflated_required) * 100)) : 100);
-                        
-                        // Goal title
-                        let goalName = "General Milestone";
-                        if (hasGoals) {
-                          goalName = item.goals.map(g => g.goal_type).join(', ');
-                        } else if (hasInflows) {
-                          goalName = item.lumpsum_inflows[0].description || "Lumpsum Inflow Buffer";
-                        }
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                  {report.yearly_cashflow_schedule.map((item, idx) => {
+                    const hasGoals = item.goals && item.goals.length > 0;
+                    const hasInflows = item.lumpsum_inflows && item.lumpsum_inflows.length > 0;
+                    const isShortfall = item.cash_status === 'Shortfall';
+                    const avail = item.total_available_funds !== undefined ? item.total_available_funds : ((item.total_lumpsum_inflows || 0) + (item.total_existing_savings || 0));
+                    const covPct = item.coverage_pct !== undefined ? item.coverage_pct : (item.total_inflated_required > 0 ? Math.min(100, Math.round((avail / item.total_inflated_required) * 100)) : 100);
+                    
+                    let goalName = "General Milestone";
+                    if (hasGoals) {
+                      goalName = item.goals.map(g => g.goal_type).join(', ');
+                    } else if (hasInflows) {
+                      goalName = item.lumpsum_inflows[0].description || "Lumpsum Inflow Buffer";
+                    }
 
-                        // Target Needed text
-                        const targetNeededText = hasGoals ? fmtLakhs(item.total_inflated_required) : "—";
-                        
-                        // Available text
-                        const availableText = hasGoals 
-                          ? fmtLakhs(avail) 
-                          : (hasInflows ? `+${fmtLakhs(item.total_lumpsum_inflows)}` : fmtLakhs(avail));
+                    const currentYear = new Date().getFullYear();
+                    const yearsAway = Math.max(0, item.year - currentYear);
+                    const timeBadge = yearsAway === 0 ? 'Due This Year' : `In ${yearsAway} Year${yearsAway > 1 ? 's' : ''}`;
+                    const iconName = getGoalIcon(goalName);
 
-                        // Coverage text
-                        const coverageText = hasGoals ? `${covPct}%` : "—";
+                    // Status pill
+                    let statusLabel = "100% Feasible";
+                    let statusStyle = "bg-[#e6f4ea] text-[#137333] border-[#ceebd6]";
+                    if (!hasGoals && hasInflows) {
+                      statusLabel = "Inflow On Track";
+                      statusStyle = "bg-[#e0f2f1] text-[#00695c] border-[#b2dfdb]";
+                    } else if (isShortfall || covPct < 100) {
+                      statusLabel = `${covPct}% Covered (Needs Adjustment)`;
+                      statusStyle = "bg-[#fef7e0] text-[#b06000] border-[#ffe082]";
+                    }
 
-                        // Status Badge styling
-                        let statusLabel = "Feasible";
-                        let statusStyle = "bg-[#e6f4ea] text-[#137333] dark:bg-primary/20 dark:text-primary";
-                        
-                        if (!hasGoals && hasInflows) {
-                          statusLabel = "On Track";
-                          statusStyle = "bg-[#e0f2f1] text-[#00695c] dark:bg-primary/20 dark:text-primary";
-                        } else if (isShortfall || covPct < 100) {
-                          statusLabel = "Needs Adjustment";
-                          statusStyle = "bg-[#fef7e0] text-[#b06000] dark:bg-[#f4c430]/20 dark:text-[#f4c430]";
-                        } else {
-                          statusLabel = "Feasible";
-                          statusStyle = "bg-[#e6f4ea] text-[#137333] dark:bg-primary/20 dark:text-primary";
-                        }
+                    const adviceText = item.cascade_advice || (
+                      item.cash_status === 'Surplus'
+                        ? `Lumpsum inflows in ${item.year} exceed target outflows by ${fmtLakhs(item.net_surplus_or_deficit || avail)}. Surplus safely accelerates subsequent goals.`
+                        : isShortfall
+                          ? `Shortfall of ${fmtLakhs(item.net_capital_needed)} projected. Dedicated monthly SIP of ₹${Number(item.monthly_sip_needed || 15000).toLocaleString('en-IN')}/mo closes the gap.`
+                          : `Capital requirement of ${fmtLakhs(item.total_inflated_required)} is 100% funded and ready for execution.`
+                    );
 
-                        return (
-                          <tr key={idx} className="hover:bg-surface-container-high/40 transition-colors">
-                            <td className="py-5 px-6 font-extrabold text-[16px] text-on-surface whitespace-nowrap">
-                              {item.year}
-                            </td>
-                            <td className="py-5 px-6 font-semibold text-[14px] text-on-surface">
-                              {goalName}
-                            </td>
-                            <td className="py-5 px-6 text-right font-medium text-[14px] text-on-surface-variant">
-                              {targetNeededText}
-                            </td>
-                            <td className="py-5 px-6 text-right font-medium text-[14px] text-on-surface-variant">
-                              {availableText}
-                            </td>
-                            <td className="py-5 px-6 text-center font-bold text-[14px] text-on-surface">
-                              {coverageText}
-                            </td>
-                            <td className="py-5 px-6 text-center">
-                              <span className={`px-4 py-1 rounded-full text-[12px] font-bold tracking-wide inline-flex items-center justify-center ${statusStyle}`}>
-                                {statusLabel}
+                    return (
+                      <div
+                        key={idx}
+                        className="bg-surface rounded-2xl p-5 border border-outline-variant/40 hover:border-primary/40 transition-all shadow-sm flex flex-col justify-between space-y-4"
+                      >
+                        {/* Milestone Card Header */}
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="flex items-center gap-3">
+                            <div className="w-10 h-10 rounded-2xl bg-primary/10 border border-primary/20 flex items-center justify-center flex-shrink-0 text-primary">
+                              <span className="material-symbols-outlined text-[22px]">{iconName}</span>
+                            </div>
+                            <div>
+                              <h4 className="text-[16px] font-bold text-on-surface leading-tight">
+                                {goalName}
+                              </h4>
+                              <div className="flex items-center gap-2 mt-1">
+                                <span className="text-[11px] font-bold text-primary bg-primary/10 px-2 py-0.5 rounded-md">
+                                  {item.year} · {timeBadge}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                          <span className={`px-3 py-1 rounded-full text-[11px] font-bold border tracking-wide whitespace-nowrap ${statusStyle}`}>
+                            {statusLabel}
+                          </span>
+                        </div>
+
+                        {/* Financial Metrics & Progress */}
+                        <div className="space-y-2 bg-surface-container-high/30 p-3.5 rounded-xl border border-outline-variant/20">
+                          <div className="flex justify-between items-center text-[12px]">
+                            <span className="text-on-surface-variant font-medium">Funding Progress</span>
+                            <span className="font-bold text-on-surface">{covPct}%</span>
+                          </div>
+                          
+                          {/* Progress Bar */}
+                          <div className="w-full h-2.5 bg-outline-variant/30 rounded-full overflow-hidden">
+                            <div
+                              className={`h-full rounded-full transition-all duration-500 ${
+                                covPct >= 100 ? 'bg-[#137333]' : 'bg-[#d97706]'
+                              }`}
+                              style={{ width: `${Math.min(100, Math.max(5, covPct))}%` }}
+                            />
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-2 pt-1">
+                            <div>
+                              <span className="text-[10px] text-on-surface-variant uppercase font-semibold block">Target Needed</span>
+                              <span className="text-[14px] font-bold text-on-surface">
+                                {hasGoals ? fmtLakhs(item.total_inflated_required) : '—'}
                               </span>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
+                            </div>
+                            <div className="text-right">
+                              <span className="text-[10px] text-on-surface-variant uppercase font-semibold block">Available Capital</span>
+                              <span className="text-[14px] font-bold text-primary">
+                                {hasGoals ? fmtLakhs(avail) : (hasInflows ? `+${fmtLakhs(item.total_lumpsum_inflows)}` : fmtLakhs(avail))}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* AI Strategy Advice Note */}
+                        <div className="text-[11px] bg-primary/5 border border-primary/15 p-2.5 rounded-xl text-on-surface-variant flex items-start gap-2">
+                          <span className="material-symbols-outlined text-primary text-[16px] flex-shrink-0 mt-0.5">tips_and_updates</span>
+                          <span className="leading-snug">{adviceText}</span>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               ) : (
                 <div className="p-6 bg-surface-container-high/30 rounded-2xl border border-outline-variant/30 text-center">
                   <p className="text-on-surface-variant text-[13px]">No multi-year schedule available for the current inputs.</p>
                 </div>
               )}
-
-              {/* Detailed Year-by-Year Feasibility & Breakdown Cards */}
-              <div className="mt-6 pt-6 border-t border-outline-variant/30 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {report.yearly_cashflow_schedule && report.yearly_cashflow_schedule.map((item, idx) => {
-                  const avail = item.total_available_funds !== undefined ? item.total_available_funds : ((item.total_lumpsum_inflows || 0) + (item.total_existing_savings || 0));
-                  const covPct = item.coverage_pct !== undefined ? item.coverage_pct : (item.total_inflated_required > 0 ? Math.min(100, Math.round((avail / item.total_inflated_required) * 100)) : 100);
-
-                  return (
-                    <div key={idx} className="p-4 bg-surface-container-high/40 rounded-2xl border border-outline-variant/30 space-y-3">
-                      <div className="flex items-center justify-between">
-                        <span className="text-[13px] font-bold text-primary uppercase tracking-wider">Year {item.year} Roadmap</span>
-                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${item.cash_status === 'Surplus' ? 'bg-primary/20 text-primary' : 'bg-error/20 text-error'}`}>
-                          {item.cash_status}
-                        </span>
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-2 text-[11px] bg-background/50 p-2.5 rounded-xl border border-outline-variant/20">
-                        <div>
-                          <span className="text-on-surface-variant font-medium block">Money Needed:</span>
-                          <span className="font-bold text-on-surface text-[12px]">{fmt(item.total_inflated_required)}</span>
-                        </div>
-                        <div>
-                          <span className="text-on-surface-variant font-medium block">Money Available:</span>
-                          <span className="font-bold text-primary text-[12px]">{fmt(avail)}</span>
-                        </div>
-                        <div>
-                          <span className="text-on-surface-variant font-medium block">Coverage:</span>
-                          <span className="font-bold text-on-surface text-[12px]">{covPct}%</span>
-                        </div>
-                        <div>
-                          <span className="text-on-surface-variant font-medium block">Net Shortfall:</span>
-                          <span className="font-bold text-error text-[12px]">{fmt(item.net_capital_needed)}</span>
-                        </div>
-                      </div>
-
-                      <div>
-                        <span className="text-[11px] font-bold text-primary block mb-0.5">Is it possible to reach goal?</span>
-                        <p className="text-[12px] text-on-surface font-semibold">
-                          {item.feasibility_verdict || (item.cash_status === 'Surplus' ? '✅ 100% Feasible (Fully Covered)' : '⚠️ Feasible via Monthly SIP')}
-                        </p>
-                      </div>
-
-                      {item.cascade_advice && (
-                        <div className="text-[11px] bg-primary/10 border border-primary/20 p-2 rounded-xl text-primary font-medium flex items-start gap-1.5">
-                          <span className="material-symbols-outlined text-[16px] flex-shrink-0 mt-0.5">trending_up</span>
-                          <span>{item.cascade_advice}</span>
-                        </div>
-                      )}
-
-                      {item.early_retire_audit && (
-                        <div className="text-[11px] bg-surface-container-high/60 border border-outline-variant/30 p-2 rounded-xl text-on-surface-variant flex items-start gap-1.5">
-                          <span className="material-symbols-outlined text-[16px] flex-shrink-0 mt-0.5">warning</span>
-                          <span>{item.early_retire_audit}</span>
-                        </div>
-                      )}
-
-                      <p className="text-[11px] text-on-surface-variant leading-relaxed border-t border-outline-variant/20 pt-2">
-                        {item.cash_status === 'Surplus'
-                          ? `Lumpsum inflows in ${item.year} exceed target outflows by ${fmtLakhs(item.net_surplus_or_deficit)}. Reinvest surplus into long-term equity goals.`
-                          : item.cash_status === 'Shortfall'
-                            ? `Shortfall of ${fmtLakhs(item.net_capital_needed)} in ${item.year}. ${item.monthly_sip_needed ? `Start a ₹${Number(item.monthly_sip_needed).toLocaleString('en-IN')}/mo SIP.` : 'Allocate monthly surplus or explore education loan options.'}`
-                            : `Capital requirement in ${item.year} is fully balanced.`}
-                      </p>
-                    </div>
-                  );
-                })}
-              </div>
             </div>
             {/* Wealth Compounding Interactive Graph Card (Detailed Summary Tab) */}
             <div className="glass-card rounded-3xl p-6 md:p-8 border border-outline-variant shadow-xl">
