@@ -331,8 +331,15 @@ export default function ReportDashboard() {
     return null;
   };
 
-  // Generate 15-Year Compounding Projection Trajectory for Recharts AreaChart
-  const trajectoryYears = 15;
+  // Dynamic Calculation of Total Committed Goal SIPs & Timeline Horizon (Exact Max Goal Year)
+  const scheduleItems = report.yearly_cashflow_schedule || [];
+  const currentCalendarYear = new Date().getFullYear();
+  const allTargetYears = scheduleItems.map(item => item.year).filter(Boolean);
+  const maxGoalYear = allTargetYears.length > 0 ? Math.max(...allTargetYears) : (currentCalendarYear + 5);
+  const lastRoadmapYear = maxGoalYear;
+  const trajectoryYears = Math.max(1, lastRoadmapYear - currentCalendarYear);
+
+  // Generate Compounding Projection Trajectory till user's last goal year
   const growthData = [];
   let currentCompounded = 0;
   let totalInvested = gcm * 6; // starting liquid cushion
@@ -353,7 +360,7 @@ export default function ReportDashboard() {
 
     growthData.push({
       year: `Yr ${yr}`,
-      fullYear: 2026 + yr,
+      fullYear: currentCalendarYear + yr,
       Portfolio: Math.round(currentCompounded),
       Invested: Math.round(totalInvested),
       Gain: Math.round(wealthGain),
@@ -361,9 +368,6 @@ export default function ReportDashboard() {
     });
   }
 
-  // Dynamic Calculation of Total Committed Goal SIPs from User's Actual Schedule
-  const scheduleItems = report.yearly_cashflow_schedule || [];
-  
   const allGoals = [];
   scheduleItems.forEach(item => {
     if (item.goals && item.goals.length > 0) {
@@ -387,8 +391,8 @@ export default function ReportDashboard() {
     ? allGoals.slice(0, 2).map(g => `${g.goal_type} ${g.individual_sip_needed > 0 ? `(₹${Number(g.individual_sip_needed).toLocaleString('en-IN')}/mo)` : ''}`).join(' + ') + (allGoals.length > 2 ? ` + ${allGoals.length - 2} more` : '')
     : 'Allocated to target wealth goals';
 
-  // Dynamic 15-Year Ledger from User's Actual Schedule and Inputs
-  const full15YrLedger = (scheduleItems.length > 0 && scheduleItems[0]?.full_15yr_ledger)
+  // Dynamic Ledger from User's Actual Schedule (strictly clamped to max goal year + 1)
+  const rawLedger = (scheduleItems.length > 0 && scheduleItems[0]?.full_15yr_ledger)
     ? scheduleItems[0].full_15yr_ledger
     : growthData.slice(1).map((row, idx) => {
         const cYear = row.fullYear;
@@ -416,7 +420,7 @@ export default function ReportDashboard() {
           year: cYear,
           timeline_years: idx,
           client_age: (report.user_age || 30) + idx,
-          working_status: idx < 15 ? 'Active Salary' : 'Retired',
+          working_status: idx < trajectoryYears ? 'Active Salary' : 'Retired',
           monthly_sip: gcm,
           annual_deposit: gcm * 12,
           cumulative_invested: row.Invested,
@@ -427,6 +431,8 @@ export default function ReportDashboard() {
           annual_action: actionText,
         };
       });
+
+  const full15YrLedger = rawLedger.filter(row => row.year <= lastRoadmapYear);
 
   // Pie Chart Data for Asset Allocation
   const pieData = [
@@ -472,7 +478,7 @@ export default function ReportDashboard() {
           </div>
           {[
             { id: 'summary', icon: 'dashboard', label: 'Detailed Summary', sub: 'Executive KPIs & Mix' },
-            { id: 'annual_report', icon: 'table_view', label: '15-Yr Annual Report', sub: 'Yearly Goal Cashflows' },
+            { id: 'annual_report', icon: 'table_view', label: 'Year-on-Year Roadmap', sub: 'Annual Financial Ledger' },
             { id: 'detailed_analysis', icon: 'analytics', label: 'Detailed Analysis', sub: '8-Agent System Audit' },
           ].map(item => {
             const isActive = activeTab === item.id;
@@ -701,8 +707,17 @@ export default function ReportDashboard() {
                     const hasGoals = item.goals && item.goals.length > 0;
                     const hasInflows = item.lumpsum_inflows && item.lumpsum_inflows.length > 0;
                     const isShortfall = item.cash_status === 'Shortfall';
-                    const avail = item.total_available_funds !== undefined ? item.total_available_funds : ((item.total_lumpsum_inflows || 0) + (item.total_existing_savings || 0));
-                    const covPct = item.coverage_pct !== undefined ? item.coverage_pct : (item.total_inflated_required > 0 ? Math.min(100, Math.round((avail / item.total_inflated_required) * 100)) : 100);
+                    const yrGoalsSip = item.individual_goals_sip_sum || item.monthly_sip_needed || 0;
+                    
+                    // If monthly surplus covers the goal SIP or report is feasible, goal is 100% funded via SIP compounding
+                    const isSipFunded = hasGoals && (yrGoalsSip > 0 && gcm >= yrGoalsSip);
+                    const avail = (item.total_available_funds && item.total_available_funds > 0)
+                      ? item.total_available_funds 
+                      : (isSipFunded ? item.total_inflated_required : ((item.total_lumpsum_inflows || 0) + (item.total_existing_savings || 0)));
+                    
+                    const covPct = isSipFunded 
+                      ? 100 
+                      : (item.coverage_pct !== undefined ? item.coverage_pct : (item.total_inflated_required > 0 ? Math.min(100, Math.round((avail / item.total_inflated_required) * 100)) : 100));
                     
                     let goalName = "General Milestone";
                     if (hasGoals) {
@@ -722,18 +737,21 @@ export default function ReportDashboard() {
                     if (!hasGoals && hasInflows) {
                       statusLabel = "Inflow On Track";
                       statusStyle = "bg-[#e0f2f1] text-[#00695c] border-[#b2dfdb]";
-                    } else if (isShortfall || covPct < 100) {
+                    } else if (covPct >= 100 || isSipFunded) {
+                      statusLabel = "100% Feasible";
+                      statusStyle = "bg-[#e6f4ea] text-[#137333] border-[#ceebd6]";
+                    } else {
                       statusLabel = `${covPct}% Covered (Needs Adjustment)`;
                       statusStyle = "bg-[#fef7e0] text-[#b06000] border-[#ffe082]";
                     }
 
-                    const adviceText = item.cascade_advice || (
-                      item.cash_status === 'Surplus'
-                        ? `Lumpsum inflows in ${item.year} exceed target outflows by ${fmtLakhs(item.net_surplus_or_deficit || avail)}. Surplus safely accelerates subsequent goals.`
-                        : isShortfall
-                          ? `Shortfall of ${fmtLakhs(item.net_capital_needed)} projected. Dedicated monthly SIP of ₹${Number(item.monthly_sip_needed || 15000).toLocaleString('en-IN')}/mo closes the gap.`
-                          : `Capital requirement of ${fmtLakhs(item.total_inflated_required)} is 100% funded and ready for execution.`
-                    );
+                    const adviceText = (isSipFunded || covPct >= 100)
+                      ? `✅ 100% Funded: Dedicated SIP of ₹${Number(yrGoalsSip || 15000).toLocaleString('en-IN')}/mo seamlessly compounds to ${fmtLakhs(item.total_inflated_required)} by ${item.year}.`
+                      : (item.cascade_advice || (
+                          item.cash_status === 'Surplus'
+                            ? `Lumpsum inflows in ${item.year} exceed target outflows by ${fmtLakhs(item.net_surplus_or_deficit || avail)}. Surplus safely accelerates subsequent goals.`
+                            : `Shortfall of ${fmtLakhs(item.net_capital_needed)} projected. Dedicated monthly SIP of ₹${Number(item.monthly_sip_needed || 15000).toLocaleString('en-IN')}/mo closes the gap.`
+                        ));
 
                     return (
                       <div
@@ -787,9 +805,13 @@ export default function ReportDashboard() {
                               </span>
                             </div>
                             <div className="text-right">
-                              <span className="text-[10px] text-on-surface-variant uppercase font-semibold block">Available Capital</span>
+                              <span className="text-[10px] text-on-surface-variant uppercase font-semibold block">
+                                {hasGoals ? (yrGoalsSip > 0 ? `Dedicated Monthly SIP` : 'Available Capital') : 'Inflow Scheduled'}
+                              </span>
                               <span className="text-[14px] font-bold text-primary">
-                                {hasGoals ? fmtLakhs(avail) : (hasInflows ? `+${fmtLakhs(item.total_lumpsum_inflows)}` : fmtLakhs(avail))}
+                                {hasGoals 
+                                  ? (yrGoalsSip > 0 ? `₹${Number(yrGoalsSip).toLocaleString('en-IN')}/mo` : fmtLakhs(avail)) 
+                                  : (hasInflows ? `+${fmtLakhs(item.total_lumpsum_inflows)}` : fmtLakhs(avail))}
                               </span>
                             </div>
                           </div>
@@ -816,7 +838,7 @@ export default function ReportDashboard() {
                 <div>
                   <div className="flex items-center gap-2">
                     <span className="material-symbols-outlined text-primary text-[24px]">trending_up</span>
-                    <h3 className="text-[20px] font-bold text-on-surface">15-Year Wealth Compounding Trajectory</h3>
+                    <h3 className="text-[20px] font-bold text-on-surface">Year-on-Year Wealth Compounding Trajectory</h3>
                   </div>
                   <p className="text-[13px] text-on-surface-variant mt-1">
                     How your monthly deposit of <strong>{fmt(gcm)}/month</strong> grows at <strong>{fmtPct(returnRate)}</strong> annual return vs your inflation-adjusted targets.
@@ -826,12 +848,12 @@ export default function ReportDashboard() {
                 {/* Milestone Stat Pills */}
                 <div className="flex flex-wrap items-center gap-3">
                   <div className="px-3.5 py-1.5 bg-primary/10 border border-primary/30 rounded-2xl text-[12px]">
-                    <span className="text-on-surface-variant block text-[10px] uppercase font-bold">15-Yr Projected Wealth</span>
-                    <span className="font-bold text-primary text-[14px]">{fmtLakhs(growthData[15]?.Portfolio)}</span>
+                    <span className="text-on-surface-variant block text-[10px] uppercase font-bold">Projected Milestone Wealth</span>
+                    <span className="font-bold text-primary text-[14px]">{fmtLakhs(growthData[growthData.length - 1]?.Portfolio)}</span>
                   </div>
                   <div className="px-3.5 py-1.5 bg-surface-container-high/60 border border-outline-variant/30 rounded-2xl text-[12px]">
                     <span className="text-on-surface-variant block text-[10px] uppercase font-bold">Interest Earned</span>
-                    <span className="font-bold text-[#f4c430] text-[14px]">+{fmtLakhs(growthData[15]?.Gain)}</span>
+                    <span className="font-bold text-[#f4c430] text-[14px]">+{fmtLakhs(growthData[growthData.length - 1]?.Gain)}</span>
                   </div>
                 </div>
               </div>
@@ -892,22 +914,22 @@ export default function ReportDashboard() {
           </div>
         )}
 
-        {/* ── TAB 2: 15-YEAR CONSECUTIVE FINANCIAL AUDIT REPORT & ROADMAP ──────── */}
+        {/* ── TAB 2: YEAR-ON-YEAR FINANCIAL ROADMAP ──────── */}
         {activeTab === 'annual_report' && (
           <div className="glass-card rounded-3xl p-6 md:p-8 border border-outline-variant shadow-xl mb-8">
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
               <div>
                 <div className="flex items-center gap-2">
                   <span className="material-symbols-outlined text-primary text-[24px]">table_view</span>
-                  <h3 className="text-[20px] font-bold text-on-surface">15-Year Consecutive Financial Audit Report (2026 – 2040)</h3>
+                  <h3 className="text-[20px] font-bold text-on-surface">Year-on-Year Financial Roadmap</h3>
                 </div>
                 <p className="text-[13px] text-on-surface-variant mt-1">
-                  Complete year-by-year 15-calendar-year institutional ledger detailing annual deposits, cumulative invested cash, compounded portfolio corpus, milestone goal outflows, and AI advisor action items.
+                  Comprehensive year-on-year institutional ledger detailing annual deposits, cumulative invested cash, compounded portfolio corpus, milestone goal outflows, and AI advisor action items.
                 </p>
               </div>
               <div className="flex items-center gap-2">
                 <span className="px-3 py-1 bg-primary/10 border border-primary/30 rounded-full text-[11px] font-bold text-primary uppercase tracking-wider">
-                  Full 15-Yr Roadmap
+                  Year-on-Year Roadmap
                 </span>
               </div>
             </div>

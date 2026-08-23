@@ -444,13 +444,6 @@ def build_yearly_cashflow_schedule(
         loan_fin = data["total_loan_financed"]
         inflows = data["total_lumpsum_inflows"]
 
-        net_needed = max(0.0, inflated_req - existing_sav - loan_fin - inflows)
-        net_diff = inflows + existing_sav + loan_fin - inflated_req
-        total_available = existing_sav + inflows + loan_fin
-
-        coverage_pct = round((total_available / inflated_req * 100), 1) if inflated_req > 0 else 100.0
-        coverage_pct = min(100.0, max(0.0, coverage_pct))
-
         # Sum goal SIPs for this year
         yr_sip_sum = sum(g.get("individual_sip_needed", 0) for g in data["goals"])
         total_active_sip_needed += yr_sip_sum
@@ -461,23 +454,33 @@ def build_yearly_cashflow_schedule(
             r_monthly = 0.10 / 12
             sip_needed = net_needed * r_monthly / (((1 + r_monthly) ** n_months - 1) * (1 + r_monthly))
             sip_needed = round(sip_needed, 2)
-            if sip_needed > 100000:
-                verdict = f"Requires ₹{sip_needed/100000:.2f}L/mo SIP (High Gap)"
+            
+            effective_sip = yr_sip_sum if yr_sip_sum > 0 else sip_needed
+            if monthly_surplus >= effective_sip:
+                # User has sufficient cashflow surplus to fund the required SIP
+                projected_sip_corpus = effective_sip * (((1 + r_monthly) ** n_months - 1) / r_monthly) * (1 + r_monthly)
+                total_available = round(existing_sav + inflows + loan_fin + projected_sip_corpus, 2)
+                coverage_pct = 100.0
+                verdict = f"✅ 100% Feasible via ₹{effective_sip:,.0f}/mo SIP"
+                status = "Surplus"
             else:
-                verdict = f"Achievable via ₹{sip_needed:,.0f}/mo SIP"
+                total_available = round(existing_sav + inflows + loan_fin, 2)
+                coverage_pct = round((total_available / inflated_req * 100), 1) if inflated_req > 0 else 100.0
+                coverage_pct = min(100.0, max(0.0, coverage_pct))
+                verdict = f"Requires ₹{sip_needed:,.0f}/mo SIP"
+                status = "Shortfall"
         elif net_needed <= 0:
             sip_needed = 0.0
+            total_available = round(existing_sav + inflows + loan_fin, 2)
+            coverage_pct = 100.0
             verdict = "Fully Covered / 100% Feasible"
+            status = "Surplus" if net_diff >= 0 else "Balanced"
         else:
             sip_needed = net_needed
+            total_available = round(existing_sav + inflows + loan_fin, 2)
+            coverage_pct = round((total_available / inflated_req * 100), 1) if inflated_req > 0 else 100.0
             verdict = "Immediate Capital Required"
-
-        if net_diff > 1000:
-            status = "Surplus"
-        elif net_diff < -1000:
             status = "Shortfall"
-        else:
-            status = "Balanced"
 
         # PFRDA NPS & Pension withdrawal advice per year
         if yr < retire_year:
@@ -532,13 +535,18 @@ def build_yearly_cashflow_schedule(
             "cash_status": status,
         })
 
-    # Compute consecutive 15-Year Financial Audit Ledger (2026 - 2040)
+    # Compute dynamic Financial Audit Ledger till the user's last target goal year
+    all_target_years = list(yearly_map.keys())
+    max_goal_year = max(all_target_years) if all_target_years else (current_year + 5)
+    last_roadmap_year = max_goal_year
+    total_roadmap_years = max(1, (last_roadmap_year - current_year) + 1)
+
     full_15yr_ledger = []
     compounded_val = monthly_surplus * 6  # starting liquid cushion
     cum_invested = monthly_surplus * 6
     r_monthly = 0.102 / 12  # 10.2% expected CAGR
 
-    for yr_idx in range(15):
+    for yr_idx in range(total_roadmap_years):
         c_yr = current_year + yr_idx
         c_age = user_age + yr_idx
         is_working = c_yr < retire_year
