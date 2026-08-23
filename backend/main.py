@@ -230,6 +230,8 @@ class AnalyzeResponse(BaseModel):
     emergency_fund_status: str
     retirement_cushion_strength: str
     yearly_cashflow_schedule: List[Dict[str, Any]] = Field(default_factory=list)
+    user_age: int = Field(30, description="User's current age")
+    retirement_age: int = Field(60, description="User's target retirement age")
 
 
 # ── In-memory chat storage ─────────────────────────────────────────────────────
@@ -359,6 +361,8 @@ async def analyze(payload: AnalyzeRequest):
                         emergency_fund_status=final_state.get("emergency_fund_status", "adequate"),
                         retirement_cushion_strength=final_state.get("retirement_cushion_strength", "moderate"),
                         yearly_cashflow_schedule=final_state.get("yearly_cashflow_schedule", []),
+                        user_age=input_state.get("user_age", 30),
+                        retirement_age=input_state.get("retirement_age", 60),
                     ).model_dump()
                     yield f"data: {json.dumps({'type': 'complete', 'report': response_data})}\n\n"
                 else:

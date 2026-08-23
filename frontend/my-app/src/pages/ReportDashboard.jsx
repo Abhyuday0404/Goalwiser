@@ -479,7 +479,7 @@ export default function ReportDashboard() {
           {[
             { id: 'summary', icon: 'dashboard', label: 'Detailed Summary', sub: 'Executive KPIs & Mix' },
             { id: 'annual_report', icon: 'table_view', label: 'Year-on-Year Roadmap', sub: 'Annual Financial Ledger' },
-            { id: 'detailed_analysis', icon: 'analytics', label: 'Detailed Analysis', sub: '8-Agent System Audit' },
+            { id: 'detailed_analysis', icon: 'pie_chart', label: 'Corpus Allocation', sub: 'Asset & Instrument Mix' },
           ].map(item => {
             const isActive = activeTab === item.id;
             return (
@@ -726,10 +726,14 @@ export default function ReportDashboard() {
                       goalName = item.lumpsum_inflows[0].description || "Lumpsum Inflow Buffer";
                     }
 
+                    const isRetireGoal = goalName.toLowerCase().includes('retire');
                     const currentYear = new Date().getFullYear();
                     const yearsAway = Math.max(0, item.year - currentYear);
-                    const timeBadge = yearsAway === 0 ? 'Due This Year' : `In ${yearsAway} Year${yearsAway > 1 ? 's' : ''}`;
-                    const iconName = getGoalIcon(goalName);
+                    const clientAgeAtMilestone = (Number(report.user_age) || 30) + yearsAway;
+                    const timeBadge = isRetireGoal 
+                      ? `${item.year} · In ${yearsAway} Yrs (Age ${clientAgeAtMilestone})` 
+                      : (yearsAway === 0 ? 'Due This Year' : `In ${yearsAway} Year${yearsAway > 1 ? 's' : ''}`);
+                    const iconName = isRetireGoal ? 'beach_access' : getGoalIcon(goalName);
 
                     // Status pill
                     let statusLabel = "100% Feasible";
@@ -738,7 +742,7 @@ export default function ReportDashboard() {
                       statusLabel = "Inflow On Track";
                       statusStyle = "bg-[#e0f2f1] text-[#00695c] border-[#b2dfdb]";
                     } else if (covPct >= 100 || isSipFunded) {
-                      statusLabel = "100% Feasible";
+                      statusLabel = isRetireGoal ? `🟢 Age ${clientAgeAtMilestone} Ready` : "100% Feasible";
                       statusStyle = "bg-[#e6f4ea] text-[#137333] border-[#ceebd6]";
                     } else {
                       statusLabel = `${covPct}% Covered (Needs Adjustment)`;
@@ -746,7 +750,10 @@ export default function ReportDashboard() {
                     }
 
                     const adviceText = (isSipFunded || covPct >= 100)
-                      ? `✅ 100% Funded: Dedicated SIP of ₹${Number(yrGoalsSip || 15000).toLocaleString('en-IN')}/mo seamlessly compounds to ${fmtLakhs(item.total_inflated_required)} by ${item.year}.`
+                      ? (isRetireGoal
+                          ? `🎯 Retirement Horizon (Age ${clientAgeAtMilestone}): Dedicated monthly SIP of ₹${Number(yrGoalsSip || 15000).toLocaleString('en-IN')}/mo compounds to ${fmtLakhs(item.total_inflated_required)} by ${item.year}. At maturity, withdraw 60% tax-free under PFRDA Sec 10(12A) and convert 40% into monthly annuity.`
+                          : `✅ 100% Funded: Dedicated SIP of ₹${Number(yrGoalsSip || 15000).toLocaleString('en-IN')}/mo seamlessly compounds to ${fmtLakhs(item.total_inflated_required)} by ${item.year}.`
+                        )
                       : (item.cascade_advice || (
                           item.cash_status === 'Surplus'
                             ? `Lumpsum inflows in ${item.year} exceed target outflows by ${fmtLakhs(item.net_surplus_or_deficit || avail)}. Surplus safely accelerates subsequent goals.`

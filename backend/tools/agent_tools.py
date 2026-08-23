@@ -261,12 +261,14 @@ def check_insurance_adequacy(
 @tool
 def inflate_targets(
     goals: list,
-    inflation_rate: float,
-    lumpsum_inflows: list,
+    inflation_rate: float = 0.06,
+    lumpsum_inflows: list = [],
+    user_age: int = 30,
+    retirement_age: int = 60,
 ) -> dict:
     """
-    Computes inflation-adjusted targets and net amounts for a list of goals.
-    lumpsum_inflows: list of {amount, expected_year}
+    Inflates multiple goals individually, computes their future calendar years,
+    and returns total inflated target and total net amount needed.
     """
     import datetime
     current_year = datetime.date.today().year
@@ -277,13 +279,21 @@ def inflate_targets(
     goal_results = []
 
     for goal in goals:
-        g_amount = goal.get("goal_amount", 0)
+        g_type = goal.get("goal_type", "Financial Goal")
+        g_amount = float(goal.get("goal_amount", 0))
         is_fv = goal.get("amount_is_future_value", False)
-        t_years = goal.get("timeline_years", 10)
-        savings = goal.get("existing_goal_savings", 0)
-        loan_pct = goal.get("loan_financed_pct", 0)
+        t_years = float(goal.get("timeline_years", 0) or 0)
+        savings = float(goal.get("existing_goal_savings", 0))
+        loan_pct = float(goal.get("loan_financed_pct", 0))
         
-        goal_year = current_year + int(t_years)
+        # If goal is retirement, always enforce timeline = retirement_age - user_age
+        if "retire" in str(g_type).lower():
+            t_years = max(1.0, float(retirement_age - user_age))
+            goal_year = current_year + int(round(t_years))
+        else:
+            if t_years <= 0:
+                t_years = 10.0
+            goal_year = current_year + int(round(t_years))
         
         if is_fv:
             inflated_target = g_amount
@@ -339,6 +349,7 @@ def build_yearly_cashflow_schedule(
     NPS/Pension withdrawal advice, and cash status (Surplus / Shortfall / Balanced).
     """
     import datetime
+    from typing import Any
     current_year = datetime.date.today().year
     retire_year = current_year + max(0, retirement_age - user_age)
 
@@ -348,11 +359,18 @@ def build_yearly_cashflow_schedule(
         g_type = goal.get("goal_type", "Financial Goal")
         g_amount = float(goal.get("goal_amount", 0))
         is_fv = goal.get("amount_is_future_value", False)
-        t_years = float(goal.get("timeline_years", 1.0))
+        t_years = float(goal.get("timeline_years", 0) or 0)
         savings = float(goal.get("existing_goal_savings", 0))
         loan_pct = float(goal.get("loan_financed_pct", 0))
 
-        goal_year = current_year + int(round(t_years))
+        # If goal is retirement, always enforce timeline = retirement_age - user_age
+        if "retire" in str(g_type).lower():
+            t_years = max(1.0, float(retirement_age - user_age))
+            goal_year = retire_year
+        else:
+            if t_years <= 0:
+                t_years = 1.0
+            goal_year = current_year + int(round(t_years))
 
         if is_fv:
             inflated_amount = g_amount
@@ -443,6 +461,9 @@ def build_yearly_cashflow_schedule(
         existing_sav = data["total_existing_savings"]
         loan_fin = data["total_loan_financed"]
         inflows = data["total_lumpsum_inflows"]
+
+        net_needed = max(0.0, inflated_req - existing_sav - loan_fin - inflows)
+        net_diff = inflows + existing_sav + loan_fin - inflated_req
 
         # Sum goal SIPs for this year
         yr_sip_sum = sum(g.get("individual_sip_needed", 0) for g in data["goals"])

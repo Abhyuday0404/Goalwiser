@@ -349,13 +349,28 @@ export default function Questionnaire() {
   const progressPct = Math.round((step / STEPS.length) * 100);
 
   // ── Generic handlers ─────────────────────────────────────────────────────
-  const set = (key, val) => setForm(f => ({ ...f, [key]: val }));
+  const set = (key, val) => setForm(f => {
+    const nextForm = { ...f, [key]: val };
+    if (key === 'age' || key === 'retirement_age') {
+      const userAge = Number(key === 'age' ? val : f.age) || 30;
+      const retAge = Number(key === 'retirement_age' ? val : f.retirement_age) || 60;
+      const yearsToRetire = Math.max(1, retAge - userAge);
+      nextForm.goals = (f.goals || []).map(g => {
+        if (g.goal_type && String(g.goal_type).toLowerCase().includes('retire')) {
+          return { ...g, timeline_years: String(yearsToRetire) };
+        }
+        return g;
+      });
+    }
+    return nextForm;
+  });
   const setNested = (parent, key, val) => setForm(f => ({ ...f, [parent]: { ...f[parent], [key]: val } }));
   const setRiskAnswer = (qid, score) => setForm(f => ({ ...f, section_a: { ...f.section_a, [qid]: score } }));
 
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;
-    set(name, type === 'checkbox' ? checked : value);
+    const finalVal = type === 'checkbox' ? checked : value;
+    set(name, finalVal);
   };
 
   // ── Loan helpers ─────────────────────────────────────────────────────────
@@ -387,7 +402,25 @@ export default function Questionnaire() {
       return { ...f, goals: updated };
     });
   };
-  const updateGoal = (i, field, val) => setForm(f => ({ ...f, goals: f.goals.map((g, idx) => idx === i ? { ...g, [field]: val } : g) }));
+  const updateGoal = (i, field, val) => {
+    setForm(f => {
+      const userAge = Number(f.age) || 30;
+      const retAge = Number(f.retirement_age) || 60;
+      const yearsToRetire = Math.max(1, retAge - userAge);
+
+      const updatedGoals = f.goals.map((g, idx) => {
+        if (idx !== i) return g;
+        const updated = { ...g, [field]: val };
+        // If the goal is set to Retirement, automatically calculate and set timeline to (retirement_age - user_age)
+        if (field === 'goal_type' && (String(val).toLowerCase().includes('retire') || val === 'Retirement Corpus')) {
+          updated.timeline_years = String(yearsToRetire);
+        }
+        return updated;
+      });
+
+      return { ...f, goals: updatedGoals };
+    });
+  };
 
   // ── Navigation ────────────────────────────────────────────────────────────
   const handleNext = async (e) => {
@@ -541,14 +574,21 @@ export default function Questionnaire() {
       other: form.other_retirement.balance ? { description: form.other_retirement.description, balance: parseFloat(form.other_retirement.balance) || 0 } : null,
     },
     section_d: {
-      goals: form.goals.map(g => ({
-        goal_type: g.goal_type,
-        goal_amount: parseAmountToRupees(g.goal_amount),
-        amount_is_future_value: g.amount_is_future_value,
-        timeline_years: parseFloat(g.timeline_years) || 10,
-        existing_goal_savings: parseAmountToRupees(g.existing_goal_savings),
-        loan_financed_pct: parseFloat(g.loan_financed_pct) / 100 || 0,
-      }))
+      goals: form.goals.map(g => {
+        const isRetire = g.goal_type && String(g.goal_type).toLowerCase().includes('retire');
+        const retireTimeline = Math.max(1, (parseInt(form.retirement_age) || 60) - (parseInt(form.age) || 30));
+        const timelineYears = isRetire
+          ? retireTimeline
+          : (parseFloat(g.timeline_years) || 10);
+        return {
+          goal_type: g.goal_type,
+          goal_amount: parseAmountToRupees(g.goal_amount),
+          amount_is_future_value: g.amount_is_future_value,
+          timeline_years: timelineYears,
+          existing_goal_savings: parseAmountToRupees(g.existing_goal_savings),
+          loan_financed_pct: parseFloat(g.loan_financed_pct) / 100 || 0,
+        };
+      })
     },
     section_f: {
       has_life_insurance: form.has_life_insurance,
@@ -1206,7 +1246,11 @@ export default function Questionnaire() {
                                   onChange={e => updateGoal(i, 'timeline_years', e.target.value)}
                                   placeholder="e.g. 10"
                                   min="1"
-                                  hint="Years from now."
+                                  hint={
+                                    (goal.goal_type && String(goal.goal_type).toLowerCase().includes('retire'))
+                                      ? `🎯 Auto-pegged to Retirement Age ${form.retirement_age || 60} (${goal.timeline_years || (Math.max(1, (Number(form.retirement_age || 60) - Number(form.age || 30))))} yrs).`
+                                      : "Years from now."
+                                  }
                                 />
 
                                 <div>
