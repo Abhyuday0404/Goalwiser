@@ -662,859 +662,682 @@ export default function Questionnaire() {
     assumed_inflation_rate: 0.06,
   });
 
-  // ── Render helpers ────────────────────────────────────────────────────────
-  const cardClass = "w-full max-w-2xl glass-card rounded-[24px] border border-outline-variant p-6 md:p-10 shadow-xl relative overflow-hidden";
-  const sectionTitle = (icon, text, sub) => (
-    <div className="mb-6 text-center">
-      <div className="w-12 h-12 rounded-full bg-primary/10 border border-primary/30 flex items-center justify-center mx-auto mb-3">
-        <span className="material-symbols-outlined text-primary">{icon}</span>
-      </div>
-      <h1 className="text-[22px] md:text-[26px] font-bold text-on-surface mb-1">{text}</h1>
-      <p className="text-[14px] text-on-surface-variant">{sub}</p>
-    </div>
-  );
-
   const currentRiskQuestion = RISK_QUESTIONS[currentRiskQ];
   const currentRiskAnswer = form.section_a[currentRiskQuestion?.id];
-
   const canProceedStep2 = step === 2 ? (currentRiskAnswer > 0) : true;
 
   return (
-    <div className="bg-background text-on-surface min-h-screen flex overflow-hidden font-body-md relative antialiased">
-      <div className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[80vw] h-[80vh] bg-[radial-gradient(circle,rgba(118,214,213,0.05)_0%,rgba(7,19,39,0)_70%)] -z-10 pointer-events-none" />
-      <div className="fixed inset-0 bg-background -z-20" />
-
-      {/* Header */}
-      <header className="bg-surface/60 backdrop-blur-md border-b border-outline-variant/30 fixed top-0 w-full z-50 flex justify-between items-center px-4 md:px-6 py-4">
-        <div className="font-bold text-[20px] text-primary cursor-pointer flex items-center gap-2" onClick={() => navigate('/')}>
-          <span className="material-symbols-outlined text-[26px]">psychology</span> GoalWiser
-        </div>
-        <div className="flex items-center gap-3">
-          <ThemeToggle />
-          <button className="text-on-surface-variant hover:text-primary transition-colors"><span className="material-symbols-outlined text-[20px]">account_circle</span></button>
-        </div>
-      </header>
-
-      {/* Sidebar */}
-      <nav className="hidden md:flex flex-col fixed left-0 h-full bg-surface/80 backdrop-blur-xl border-r border-outline-variant/20 shadow-2xl w-64 top-0 z-40 pt-20 pb-6 px-4">
-        <div className="mb-6 px-2">
-          <div className="flex items-center gap-3 mb-3">
-            <div className="w-9 h-9 rounded-full bg-primary/10 border border-primary/30 flex items-center justify-center">
-              <span className="material-symbols-outlined text-primary text-[18px]">psychology</span>
-            </div>
-            <div>
-              <p className="text-[14px] font-semibold text-primary">Questionnaire</p>
-              <p className="text-[11px] text-on-surface-variant">{progressPct}% Complete</p>
-            </div>
+    <div className="bg-[#f8f7f4] text-[#1e293b] min-h-screen flex overflow-x-hidden font-sans antialiased">
+      {/* ── Left Sidebar ────────────────────────────────────────────────── */}
+      <nav className="hidden md:flex flex-col fixed left-0 top-0 h-full w-72 bg-[#132625] text-slate-300 border-r border-[#1e3a38] z-40">
+        {/* Brand Header */}
+        <div className="p-6 border-b border-[#1e3a38]">
+          <div className="flex items-center gap-2.5 text-[#f59e0b] font-extrabold text-[20px] cursor-pointer" onClick={() => navigate('/')}>
+            <span className="material-symbols-outlined text-[24px]">account_balance</span>
+            <span className="text-white tracking-tight">GoalWiser</span>
           </div>
-          <div className="w-full h-1 bg-surface-variant rounded-full overflow-hidden">
-            <div className="h-full bg-primary shadow-[0_0_8px_#76d6d5] transition-all duration-500" style={{ width: `${progressPct}%` }} />
-          </div>
+          <p className="text-[11px] text-[#8a9a97] font-medium tracking-wide mt-1">Institutional Wealth Planning</p>
         </div>
-        <ul className="flex-1 space-y-1">
-          {STEPS.map(s => (
-            <li key={s.id}>
-              <button
-                onClick={() => setStep(s.id)}
-                className={`w-full flex items-center gap-3 px-3.5 py-3 rounded-xl transition-all duration-200 text-left ${step === s.id ? 'text-primary font-bold bg-primary/15 shadow-sm' : step > s.id ? 'text-primary/80 font-medium' : 'text-on-surface-variant hover:bg-surface-container-high/50'}`}
+
+        {/* Navigation Steps */}
+        <div className="py-4 space-y-1 flex-1 overflow-y-auto">
+          {STEPS.map((s) => {
+            const isActive = step === s.id;
+            const isCompleted = step > s.id;
+            return (
+              <div
+                key={s.id}
+                onClick={() => { if (s.id < step) setStep(s.id); }}
+                className={`flex items-center gap-3.5 px-6 py-3.5 text-[13px] font-semibold transition-all cursor-pointer relative ${
+                  isActive
+                    ? 'bg-[#1c3634] text-white border-l-4 border-[#f59e0b]'
+                    : isCompleted
+                    ? 'text-slate-300 hover:bg-[#182e2c]'
+                    : 'text-[#6c7d7a] hover:text-slate-300'
+                }`}
               >
-                <span className="material-symbols-outlined text-[20px]" style={{ fontVariationSettings: step === s.id ? "'FILL' 1" : "'FILL' 0" }}>{s.icon}</span>
-                <span className="text-[12px] uppercase tracking-wider">{s.label}</span>
-                {step > s.id && <span className="ml-auto material-symbols-outlined text-[16px] text-primary/80">check_circle</span>}
-              </button>
-            </li>
-          ))}
-        </ul>
-        <div className="border-t border-outline-variant/30 pt-4">
-          <button className="w-full bg-transparent border border-outline-variant text-primary py-2 px-4 rounded-xl hover:bg-primary/5 transition-all text-[12px] uppercase tracking-wider flex items-center justify-center gap-2 font-semibold">
-            <span className="material-symbols-outlined text-[16px]">save</span> Save Progress
+                <span className={`material-symbols-outlined text-[18px] ${isActive ? 'text-[#f59e0b]' : isCompleted ? 'text-[#f59e0b]' : 'text-[#526461]'}`}>
+                  {isCompleted ? 'check_circle' : s.icon}
+                </span>
+                <span>{s.label}</span>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Sidebar Footer */}
+        <div className="p-6 border-t border-[#1e3a38] mt-auto">
+          <div className="mb-2 flex items-center justify-between text-[11px] font-semibold text-[#8a9a97]">
+            <span>Step {step} of 7</span>
+            <span>{progressPct}%</span>
+          </div>
+          <div className="w-full h-1.5 bg-[#1e3a38] rounded-full overflow-hidden mb-4">
+            <div className="h-full bg-[#f59e0b] transition-all duration-300" style={{ width: `${progressPct}%` }} />
+          </div>
+          <button type="button" className="flex items-center gap-2 text-[12px] text-[#8a9a97] hover:text-white transition-colors">
+            <span className="material-symbols-outlined text-[16px]">save</span>
+            <span>Save Draft</span>
           </button>
         </div>
       </nav>
 
-      {/* Main */}
-      <main className="flex-1 flex flex-col pt-20 md:pl-64 overflow-y-auto pb-20">
-        <div className="w-full max-w-4xl mx-auto flex flex-col items-center justify-center min-h-[calc(100vh-140px)] py-8 px-4 md:px-6">
+      {/* ── Main Content Area ────────────────────────────────────────────── */}
+      <main className="flex-1 flex flex-col md:pl-72 pb-24 min-h-screen">
+        {/* Mobile Header */}
+        <header className="md:hidden bg-[#132625] border-b border-[#1e3a38] px-4 py-3 flex items-center justify-between text-white sticky top-0 z-30">
+          <div className="flex items-center gap-2 text-[#f59e0b] font-bold text-[18px]" onClick={() => navigate('/')}>
+            <span className="material-symbols-outlined">account_balance</span>
+            <span className="text-white">GoalWiser</span>
+          </div>
+          <span className="text-[12px] text-[#8a9a97] font-semibold">Step {step} of 7</span>
+        </header>
 
-          {/* Mobile step dots */}
-          <div className="md:hidden flex gap-2 mb-6">
-            {STEPS.map(s => (
-              <div key={s.id} className={`w-2 h-2 rounded-full transition-all ${step === s.id ? 'bg-primary w-6' : step > s.id ? 'bg-primary/40' : 'bg-surface-variant'}`} />
-            ))}
+        {/* Canvas & Form Container */}
+        <div className="w-full max-w-4xl mx-auto px-4 md:px-10 pt-8 md:pt-12">
+          {/* Section Header */}
+          <div className="mb-8">
+            <h1 className="text-[32px] md:text-[36px] font-extrabold text-[#0f172a] tracking-tight mb-2">
+              {step === 1 && "Personal Profile"}
+              {step === 2 && "Risk Assessment"}
+              {step === 3 && "Income & Expenses"}
+              {step === 4 && "Retirement Assets"}
+              {step === 5 && "Insurance Coverage"}
+              {step === 6 && "Financial Goals"}
+              {step === 7 && "Review & Submit"}
+            </h1>
+            <p className="text-[14px] md:text-[15px] text-[#64748b] font-normal">
+              {step === 1 && "Define your core personal details to build a targeted plan."}
+              {step === 2 && "Understand your risk mindset to determine optimal asset allocation."}
+              {step === 3 && "Define your monthly net cash flow and investable surplus."}
+              {step === 4 && "Aggregate your existing long-term retirement accounts and EPF/PPF/NPS."}
+              {step === 5 && "Check health and life protection net before allocating long-term investments."}
+              {step === 6 && "Define what you are saving towards to build a targeted plan."}
+              {step === 7 && "Review expected lump-sum inflows and execute your personalized strategy."}
+            </p>
+            <div className="h-px bg-[#e2e8f0] w-full mt-6" />
           </div>
 
-          <form className="w-full flex flex-col items-center" onSubmit={handleNext}>
-            <div className={cardClass}>
-              <div className="absolute top-0 left-1/2 -translate-x-1/2 w-3/4 h-24 bg-primary/10 blur-[40px] rounded-full pointer-events-none opacity-40" />
-              <div className="relative z-10">
-
-                {/* ── STEP 1: Profile ──────────────────────────────────── */}
-                {step === 1 && (
-                  <>
-                    {sectionTitle('person', "Let's start with your profile", 'Basic details about your age, retirement horizon, and family count.')}
-                    <div className="space-y-4">
-                      <div className="grid grid-cols-2 gap-4">
-                        <Input label="Your Age" name="age" value={form.age} onChange={handleChange} placeholder="e.g. 32" min="18" max="75" required hint="Used to calculate investment horizon." />
-                        <Input label="Target Retirement Age" name="retirement_age" value={form.retirement_age} onChange={handleChange} placeholder="e.g. 60" min="40" max="85" hint="Default: 60." />
-                      </div>
-
-                      {/* Quick Age Presets */}
-                      <div className="space-y-1.5 pt-1">
-                        <span className="text-[11px] font-semibold text-on-surface-variant uppercase tracking-wider">Quick Select Age</span>
-                        <div className="flex flex-wrap gap-2">
-                          {['25', '30', '35', '40', '45'].map(a => (
-                            <button
-                              key={a}
-                              type="button"
-                              onClick={() => set('age', a)}
-                              className={`px-3.5 py-1.5 rounded-xl border text-[12px] font-medium transition-all ${form.age === a ? 'border-primary bg-primary/15 text-primary font-bold shadow-sm' : 'border-outline-variant text-on-surface-variant hover:border-primary/50'}`}
-                            >
-                              {a} yrs old
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-
-                      <Input label="Number of Dependents" name="dependents" value={form.dependents} onChange={handleChange} placeholder="0" min="0" hint="People who rely on your income (spouse, children, parents)." />
+          <form onSubmit={handleNext}>
+            {/* Main Content Card */}
+            <div className="bg-white rounded-xl border border-[#e2e8f0] shadow-sm p-6 md:p-8 mb-6">
+              {/* ── STEP 1: Profile ──────────────────────────────────── */}
+              {step === 1 && (
+                <div className="space-y-6">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                    <div>
+                      <label className="block text-[11px] font-bold text-[#475569] uppercase tracking-wider mb-2">Your Age</label>
+                      <input
+                        type="number"
+                        name="age"
+                        value={form.age}
+                        onChange={handleChange}
+                        placeholder="e.g. 32"
+                        min="18"
+                        max="75"
+                        required
+                        className="w-full bg-[#f8fafc] border border-[#cbd5e1] focus:border-[#132625] focus:bg-white text-[14px] text-[#0f172a] font-medium px-4 py-3 rounded-lg outline-none transition-all"
+                      />
+                      <p className="text-[11px] text-[#64748b] mt-1.5">Used to calculate investment horizon.</p>
                     </div>
-                  </>
-                )}
 
-                {/* ── STEP 2: Risk (8 MCQ questions) ──────────────────── */}
-                {step === 2 && (
-                  <>
-                    {sectionTitle('query_stats', 'Understanding your risk mindset', `Question ${currentRiskQ + 1} of ${RISK_QUESTIONS.length} — answer naturally based on what feels right for you.`)}
-                    <div className="mb-2">
-                      <div className="w-full h-1 bg-surface-variant rounded-full mb-6 overflow-hidden">
-                        <div className="h-full bg-primary/60 transition-all duration-300" style={{ width: `${((currentRiskQ + (currentRiskAnswer > 0 ? 1 : 0)) / RISK_QUESTIONS.length) * 100}%` }} />
-                      </div>
-                      <p className="text-[15px] text-on-surface font-medium leading-relaxed mb-5">
-                        {currentRiskQuestion.text}
-                      </p>
-                      <div className="space-y-2">
-                        {currentRiskQuestion.options.map(opt => (
-                          <button
-                            key={opt.score}
-                            type="button"
-                            onClick={() => setRiskAnswer(currentRiskQuestion.id, opt.score)}
-                            className={`w-full text-left p-4 rounded-xl border transition-all duration-200 ${currentRiskAnswer === opt.score ? 'border-primary bg-primary/10 text-primary font-medium shadow-sm' : 'border-outline-variant bg-surface-container-high/30 text-on-surface hover:border-primary/50 hover:bg-primary/5'}`}
-                          >
-                            <div className="flex items-start gap-3">
-                              <div className={`w-5 h-5 rounded-full border-2 flex-shrink-0 mt-0.5 flex items-center justify-center ${currentRiskAnswer === opt.score ? 'border-primary bg-primary' : 'border-outline-variant'}`}>
-                                {currentRiskAnswer === opt.score && <div className="w-2 h-2 rounded-full bg-[#002020]" />}
-                              </div>
-                              <span className="text-[13px] leading-relaxed">{opt.label}</span>
-                            </div>
-                          </button>
-                        ))}
-                      </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-[#475569] uppercase tracking-wider mb-2">Target Retirement Age</label>
+                      <input
+                        type="number"
+                        name="retirement_age"
+                        value={form.retirement_age}
+                        onChange={handleChange}
+                        placeholder="e.g. 60"
+                        min="40"
+                        max="85"
+                        className="w-full bg-[#f8fafc] border border-[#cbd5e1] focus:border-[#132625] focus:bg-white text-[14px] text-[#0f172a] font-medium px-4 py-3 rounded-lg outline-none transition-all"
+                      />
+                      <p className="text-[11px] text-[#64748b] mt-1.5">Default: 60.</p>
                     </div>
-                  </>
-                )}
+                  </div>
 
-                {/* ── STEP 3: Finances ─────────────────────────────────── */}
-                {step === 3 && (
-                  <>
-                    {sectionTitle('payments', 'Monthly Cash Flow', 'Tell us about your net income and expenses so we can calculate your true surplus.')}
-                    <div className="space-y-4">
-                      <Input label="Monthly Take-Home Income" name="monthly_income" value={form.monthly_income} onChange={handleChange} placeholder="0" prefix="attach_money" suffix="₹" required hint="Net after taxes." />
-                      <div className="space-y-2">
-                        <label className="block text-[11px] text-on-surface uppercase tracking-wider font-semibold">Income Type</label>
-                        <div className="flex gap-3">
-                          {['fixed', 'variable'].map(t => (
-                            <button key={t} type="button" onClick={() => set('income_type', t)}
-                              className={`flex-1 py-3 rounded-xl border text-[13px] capitalize transition-all ${form.income_type === t ? 'border-primary bg-primary/10 text-primary font-bold' : 'border-outline-variant text-on-surface-variant hover:border-primary/50'}`}>
-                              {t === 'fixed' ? '🏢 Fixed (Salaried)' : '📈 Variable (Freelance/Business)'}
-                            </button>
-                          ))}
-                        </div>
-                        {form.income_type === 'variable' && <p className="text-[12px] text-primary/80">A 20% buffer will be applied to your surplus for safety.</p>}
-                      </div>
-                      <div className="grid grid-cols-2 gap-4">
-                        <Input label="Fixed Monthly Expenses" name="fixed_expenses" value={form.fixed_expenses} onChange={handleChange} prefix="home" suffix="₹" placeholder="0" hint="Rent, EMIs, utilities." />
-                        <Input label="Discretionary Expenses" name="discretionary_expenses" value={form.discretionary_expenses} onChange={handleChange} prefix="shopping_cart" suffix="₹" placeholder="0" hint="Food, entertainment, etc." />
-                      </div>
-                      <Input label="Liquid Savings / Emergency Fund" name="liquid_savings" value={form.liquid_savings} onChange={handleChange} prefix="savings" suffix="₹" placeholder="0" hint="Cash in savings/FD easily accessible." />
+                  {/* Quick Age Presets */}
+                  <div>
+                    <span className="block text-[11px] font-bold text-[#475569] uppercase tracking-wider mb-2">Quick Select Age</span>
+                    <div className="flex flex-wrap gap-2">
+                      {['25', '30', '35', '40', '45'].map(a => (
+                        <button
+                          key={a}
+                          type="button"
+                          onClick={() => set('age', a)}
+                          className={`px-4 py-2 rounded-lg border text-[12px] font-bold transition-all ${form.age === a ? 'bg-[#f59e0b] border-[#f59e0b] text-white shadow-xs' : 'bg-[#f8fafc] border-[#e2e8f0] text-slate-600 hover:border-slate-300'}`}
+                        >
+                          {a} yrs old
+                        </button>
+                      ))}
+                    </div>
+                  </div>
 
-                      {/* Loans */}
-                      <div className="pt-2">
-                        <div className="flex items-center justify-between mb-3">
-                          <label className="text-[11px] text-on-surface uppercase tracking-wider font-semibold">Active Loans</label>
-                          <button type="button" onClick={addLoan} className="flex items-center gap-1 text-[12px] text-primary hover:text-primary/80 transition-colors font-semibold">
-                            <span className="material-symbols-outlined text-[16px]">add_circle</span> Add Loan
-                          </button>
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#475569] uppercase tracking-wider mb-2">Number of Dependents</label>
+                    <input
+                      type="number"
+                      name="dependents"
+                      value={form.dependents}
+                      onChange={handleChange}
+                      placeholder="0"
+                      min="0"
+                      className="w-full bg-[#f8fafc] border border-[#cbd5e1] focus:border-[#132625] focus:bg-white text-[14px] text-[#0f172a] font-medium px-4 py-3 rounded-lg outline-none transition-all"
+                    />
+                    <p className="text-[11px] text-[#64748b] mt-1.5">People who rely on your income (spouse, children, parents).</p>
+                  </div>
+                </div>
+              )}
+
+              {/* ── STEP 2: Risk (8 MCQ questions) ──────────────────── */}
+              {step === 2 && (
+                <div className="space-y-6">
+                  <div className="flex items-center justify-between text-[12px] font-bold text-[#64748b]">
+                    <span>Question {currentRiskQ + 1} of {RISK_QUESTIONS.length}</span>
+                    <span>{Math.round(((currentRiskQ + (currentRiskAnswer > 0 ? 1 : 0)) / RISK_QUESTIONS.length) * 100)}% Answered</span>
+                  </div>
+                  <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                    <div className="h-full bg-[#f59e0b] transition-all duration-300" style={{ width: `${((currentRiskQ + (currentRiskAnswer > 0 ? 1 : 0)) / RISK_QUESTIONS.length) * 100}%` }} />
+                  </div>
+
+                  <p className="text-[16px] text-[#0f172a] font-semibold leading-relaxed">
+                    {currentRiskQuestion.text}
+                  </p>
+
+                  <div className="space-y-3 pt-2">
+                    {currentRiskQuestion.options.map(opt => (
+                      <button
+                        key={opt.score}
+                        type="button"
+                        onClick={() => setRiskAnswer(currentRiskQuestion.id, opt.score)}
+                        className={`w-full text-left p-4 rounded-xl border transition-all flex items-start gap-3.5 ${
+                          currentRiskAnswer === opt.score
+                            ? 'border-[#132625] bg-[#f0f7f6] text-[#0f172a] font-semibold shadow-xs'
+                            : 'border-[#e2e8f0] bg-[#f8fafc] text-[#334155] hover:border-slate-300'
+                        }`}
+                      >
+                        <div className={`w-5 h-5 rounded-full border-2 flex-shrink-0 mt-0.5 flex items-center justify-center ${currentRiskAnswer === opt.score ? 'border-[#132625] bg-[#132625]' : 'border-slate-300'}`}>
+                          {currentRiskAnswer === opt.score && <div className="w-2 h-2 rounded-full bg-[#f59e0b]" />}
                         </div>
-                        {form.loans.length === 0 && (
-                          <div className="text-center py-4 text-[13px] text-on-surface-variant/60 border border-dashed border-outline-variant/60 rounded-xl">
-                            No active loans. Click "Add Loan" if you pay monthly EMIs.
-                          </div>
-                        )}
+                        <span className="text-[13.5px] leading-relaxed">{opt.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* ── STEP 3: Finances ─────────────────────────────────── */}
+              {step === 3 && (
+                <div className="space-y-6">
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#475569] uppercase tracking-wider mb-2">Monthly Take-Home Income</label>
+                    <div className="relative">
+                      <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 font-bold">₹</span>
+                      <input
+                        type="number"
+                        name="monthly_income"
+                        value={form.monthly_income}
+                        onChange={handleChange}
+                        placeholder="0"
+                        required
+                        className="w-full bg-[#f8fafc] border border-[#cbd5e1] focus:border-[#132625] focus:bg-white text-[14px] text-[#0f172a] font-medium pl-9 pr-4 py-3 rounded-lg outline-none transition-all"
+                      />
+                    </div>
+                    <p className="text-[11px] text-[#64748b] mt-1.5">Net after taxes.</p>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#475569] uppercase tracking-wider mb-2">Income Type</label>
+                    <div className="grid grid-cols-2 gap-3">
+                      {['fixed', 'variable'].map(t => (
+                        <button
+                          key={t}
+                          type="button"
+                          onClick={() => set('income_type', t)}
+                          className={`py-3 rounded-lg border text-[13px] font-bold capitalize transition-all ${
+                            form.income_type === t ? 'border-[#132625] bg-[#f0f7f6] text-[#132625]' : 'border-[#e2e8f0] bg-[#f8fafc] text-slate-600 hover:border-slate-300'
+                          }`}
+                        >
+                          {t === 'fixed' ? '🏢 Fixed (Salaried)' : '📈 Variable (Business)'}
+                        </button>
+                      ))}
+                    </div>
+                    {form.income_type === 'variable' && <p className="text-[12px] text-[#f59e0b] font-medium mt-1.5">A 20% safety buffer will be applied to your surplus.</p>}
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                    <div>
+                      <label className="block text-[11px] font-bold text-[#475569] uppercase tracking-wider mb-2">Fixed Monthly Expenses</label>
+                      <div className="relative">
+                        <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 font-bold">₹</span>
+                        <input
+                          type="number"
+                          name="fixed_expenses"
+                          value={form.fixed_expenses}
+                          onChange={handleChange}
+                          placeholder="0"
+                          className="w-full bg-[#f8fafc] border border-[#cbd5e1] focus:border-[#132625] focus:bg-white text-[14px] text-[#0f172a] font-medium pl-9 pr-4 py-3 rounded-lg outline-none transition-all"
+                        />
+                      </div>
+                      <p className="text-[11px] text-[#64748b] mt-1.5">Rent, EMIs, utilities.</p>
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-bold text-[#475569] uppercase tracking-wider mb-2">Discretionary Expenses</label>
+                      <div className="relative">
+                        <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 font-bold">₹</span>
+                        <input
+                          type="number"
+                          name="discretionary_expenses"
+                          value={form.discretionary_expenses}
+                          onChange={handleChange}
+                          placeholder="0"
+                          className="w-full bg-[#f8fafc] border border-[#cbd5e1] focus:border-[#132625] focus:bg-white text-[14px] text-[#0f172a] font-medium pl-9 pr-4 py-3 rounded-lg outline-none transition-all"
+                        />
+                      </div>
+                      <p className="text-[11px] text-[#64748b] mt-1.5">Food, entertainment, lifestyle.</p>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#475569] uppercase tracking-wider mb-2">Liquid Savings / Emergency Fund</label>
+                    <div className="relative">
+                      <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 font-bold">₹</span>
+                      <input
+                        type="number"
+                        name="liquid_savings"
+                        value={form.liquid_savings}
+                        onChange={handleChange}
+                        placeholder="0"
+                        className="w-full bg-[#f8fafc] border border-[#cbd5e1] focus:border-[#132625] focus:bg-white text-[14px] text-[#0f172a] font-medium pl-9 pr-4 py-3 rounded-lg outline-none transition-all"
+                      />
+                    </div>
+                    <p className="text-[11px] text-[#64748b] mt-1.5">Cash in savings/FD easily accessible.</p>
+                  </div>
+
+                  {/* Active Loans */}
+                  <div className="pt-4 border-t border-[#e2e8f0]">
+                    <div className="flex items-center justify-between mb-4">
+                      <span className="text-[11px] font-bold text-[#475569] uppercase tracking-wider">Active Loans</span>
+                      <button type="button" onClick={addLoan} className="flex items-center gap-1 text-[12px] font-bold text-[#f59e0b] hover:text-[#b45309] transition-colors">
+                        <span className="material-symbols-outlined text-[16px]">add_circle</span> Add Loan
+                      </button>
+                    </div>
+
+                    {form.loans.length === 0 ? (
+                      <p className="text-[12px] text-slate-400 italic">No active loans added.</p>
+                    ) : (
+                      <div className="space-y-4">
                         {form.loans.map((loan, i) => (
-                          <div key={i} className="mb-3 p-4 bg-surface-container-high/30 rounded-xl border border-outline-variant/40">
-                            <div className="flex justify-between items-center mb-3">
-                              <span className="text-[13px] text-on-surface font-medium">Loan #{i + 1}</span>
-                              <button type="button" onClick={() => removeLoan(i)} className="text-[#ffb4ab] hover:text-[#ff8a80] text-[12px] flex items-center gap-1">
-                                <span className="material-symbols-outlined text-[16px]">delete</span>
+                          <div key={i} className="p-4 rounded-lg bg-[#f8fafc] border border-[#e2e8f0] space-y-3">
+                            <div className="flex justify-between items-center">
+                              <span className="text-[12px] font-bold text-[#0f172a]">Loan #{i + 1}</span>
+                              <button type="button" onClick={() => removeLoan(i)} className="text-red-500 hover:text-red-700 text-[12px] flex items-center gap-1 font-bold">
+                                <span className="material-symbols-outlined text-[16px]">delete</span> Delete
                               </button>
                             </div>
-                            <div className="space-y-3">
-                              <div className="space-y-1">
-                                <label className="text-[11px] text-on-surface-variant uppercase tracking-wider font-semibold">Loan Type</label>
-                                <select className="w-full bg-surface-container-high/50 border border-outline-variant rounded-xl py-3 px-4 text-[14px] text-on-surface outline-none focus:border-primary"
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                              <div>
+                                <label className="block text-[10px] font-bold text-[#64748b] uppercase tracking-wider mb-1">Loan Type</label>
+                                <select className="w-full bg-white border border-[#cbd5e1] rounded-lg py-2.5 px-3 text-[13px] font-medium outline-none"
                                   value={loan.type} onChange={e => updateLoan(i, 'type', e.target.value)}>
                                   {LOAN_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
                                 </select>
                               </div>
-                              <div className="grid grid-cols-2 gap-3">
-                                <Input label="Outstanding Amount" name={`loan_outstanding_${i}`} value={loan.outstanding} onChange={e => updateLoan(i, 'outstanding', e.target.value)} suffix="₹" placeholder="0" />
-                                <Input label="Interest Rate (%)" name={`loan_rate_${i}`} value={loan.rate_pct} onChange={e => updateLoan(i, 'rate_pct', e.target.value)} suffix="%" placeholder="e.g. 8.5" step="0.1" />
-                                <Input label="EMI / Month" name={`loan_emi_${i}`} value={loan.emi} onChange={e => updateLoan(i, 'emi', e.target.value)} suffix="₹" placeholder="0" />
-                                <Input label="Remaining Tenure" name={`loan_tenure_${i}`} value={loan.tenure_months} onChange={e => updateLoan(i, 'tenure_months', e.target.value)} suffix="mos" placeholder="0" />
+                              <div>
+                                <label className="block text-[10px] font-bold text-[#64748b] uppercase tracking-wider mb-1">Outstanding (₹)</label>
+                                <input type="number" value={loan.outstanding} onChange={e => updateLoan(i, 'outstanding', e.target.value)} placeholder="0" className="w-full bg-white border border-[#cbd5e1] rounded-lg py-2.5 px-3 text-[13px] outline-none" />
+                              </div>
+                              <div>
+                                <label className="block text-[10px] font-bold text-[#64748b] uppercase tracking-wider mb-1">Interest Rate (%)</label>
+                                <input type="number" step="0.1" value={loan.rate_pct} onChange={e => updateLoan(i, 'rate_pct', e.target.value)} placeholder="e.g. 8.5" className="w-full bg-white border border-[#cbd5e1] rounded-lg py-2.5 px-3 text-[13px] outline-none" />
+                              </div>
+                              <div>
+                                <label className="block text-[10px] font-bold text-[#64748b] uppercase tracking-wider mb-1">EMI / Month (₹)</label>
+                                <input type="number" value={loan.emi} onChange={e => updateLoan(i, 'emi', e.target.value)} placeholder="0" className="w-full bg-white border border-[#cbd5e1] rounded-lg py-2.5 px-3 text-[13px] outline-none" />
                               </div>
                             </div>
                           </div>
                         ))}
                       </div>
-                    </div>
-                  </>
-                )}
-
-                {/* ── STEP 4: Retirement Assets ─────────────────────────── */}
-                {step === 4 && (
-                  <>
-                    {sectionTitle('account_balance', 'Existing Long-Term Savings', 'EPF, PPF, NPS, or other retirement accounts you already have saved.')}
-                    <div className="space-y-4">
-                      {/* EPF */}
-                      <Toggle label="Employees' Provident Fund (EPF)" checked={form.has_epf} onChange={() => set('has_epf', !form.has_epf)} hint="Salaried employees with EPF deductions." />
-                      {form.has_epf && (
-                        <div className="ml-4 p-4 bg-surface-container-high/20 rounded-xl border border-primary/20 space-y-3">
-                          <Input label="Current EPF Balance" name="balance" value={form.epf.balance} onChange={e => setNested('epf', 'balance', e.target.value)} suffix="₹" placeholder="0" />
-                          <div className="grid grid-cols-2 gap-3">
-                            <Input label="Your Monthly Contribution" name="monthly_employee" value={form.epf.monthly_employee} onChange={e => setNested('epf', 'monthly_employee', e.target.value)} suffix="₹" placeholder="0" />
-                            <Input label="Employer's Monthly Contribution" name="monthly_employer" value={form.epf.monthly_employer} onChange={e => setNested('epf', 'monthly_employer', e.target.value)} suffix="₹" placeholder="0" />
-                          </div>
-                        </div>
-                      )}
-                      {/* PPF */}
-                      <Toggle label="Public Provident Fund (PPF)" checked={form.has_ppf} onChange={() => set('has_ppf', !form.has_ppf)} />
-                      {form.has_ppf && (
-                        <div className="ml-4 p-4 bg-surface-container-high/20 rounded-xl border border-primary/20 space-y-3">
-                          <div className="grid grid-cols-2 gap-3">
-                            <Input label="PPF Balance" name="balance" value={form.ppf.balance} onChange={e => setNested('ppf', 'balance', e.target.value)} suffix="₹" placeholder="0" />
-                            <Input label="Monthly Contribution" name="monthly_contribution" value={form.ppf.monthly_contribution} onChange={e => setNested('ppf', 'monthly_contribution', e.target.value)} suffix="₹" placeholder="0" hint="Max ₹12,500/month (₹1.5L/yr)." />
-                          </div>
-                        </div>
-                      )}
-                      {/* NPS */}
-                      <Toggle label="National Pension Scheme (NPS)" checked={form.has_nps} onChange={() => set('has_nps', !form.has_nps)} />
-                      {form.has_nps && (
-                        <div className="ml-4 p-4 bg-surface-container-high/20 rounded-xl border border-primary/20 space-y-3">
-                          <div className="grid grid-cols-2 gap-3">
-                            <Input label="NPS Balance" name="balance" value={form.nps.balance} onChange={e => setNested('nps', 'balance', e.target.value)} suffix="₹" placeholder="0" />
-                            <Input label="Monthly Contribution" name="monthly_contribution" value={form.nps.monthly_contribution} onChange={e => setNested('nps', 'monthly_contribution', e.target.value)} suffix="₹" placeholder="0" />
-                          </div>
-                          <div className="space-y-2">
-                            <label className="text-[11px] text-on-surface uppercase tracking-wider">Allocation Type</label>
-                            <div className="flex gap-3">
-                              {['auto', 'active'].map(m => (
-                                <button key={m} type="button" onClick={() => setNested('nps', 'mode', m)}
-                                  className={`flex-1 py-2 rounded-lg border text-[13px] capitalize transition-all ${form.nps.mode === m ? 'border-primary bg-primary/10 text-primary font-bold' : 'border-outline-variant text-on-surface-variant'}`}>
-                                  {m === 'auto' ? '🤖 Auto Choice' : '✋ Active Choice'}
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-                          {form.nps.mode === 'active' && (
-                            <Input label="Equity % (Active Choice)" name="equity_pct_if_active" value={form.nps.equity_pct_if_active} onChange={e => setNested('nps', 'equity_pct_if_active', e.target.value)} suffix="%" placeholder="50" min="0" max="75" hint="Max 75% equity under Active Choice." />
-                          )}
-                        </div>
-                      )}
-                      {/* VPF */}
-                      <Toggle label="Voluntary Provident Fund (VPF)" checked={form.has_vpf} onChange={() => set('has_vpf', !form.has_vpf)} hint="Additional EPF contributions beyond mandatory." />
-                      {form.has_vpf && (
-                        <div className="ml-4 p-4 bg-surface-container-high/20 rounded-xl border border-primary/20 space-y-3">
-                          <div className="grid grid-cols-2 gap-3">
-                            <Input label="VPF Balance" name="balance" value={form.vpf.balance} onChange={e => setNested('vpf', 'balance', e.target.value)} suffix="₹" placeholder="0" />
-                            <Input label="Monthly Contribution" name="monthly_contribution" value={form.vpf.monthly_contribution} onChange={e => setNested('vpf', 'monthly_contribution', e.target.value)} suffix="₹" placeholder="0" />
-                          </div>
-                        </div>
-                      )}
-                      {/* Superannuation */}
-                      <Toggle label="Superannuation Fund" checked={form.has_superannuation} onChange={() => set('has_superannuation', !form.has_superannuation)} hint="Employer-provided superannuation benefit." />
-                      {form.has_superannuation && (
-                        <div className="ml-4 p-4 bg-surface-container-high/20 rounded-xl border border-primary/20">
-                          <Input label="Superannuation Balance" name="balance" value={form.superannuation.balance} onChange={e => setNested('superannuation', 'balance', e.target.value)} suffix="₹" placeholder="0" />
-                        </div>
-                      )}
-                    </div>
-                  </>
-                )}
-
-                {/* ── STEP 5: Insurance ──────────────────────────────────── */}
-                {step === 5 && (
-                  <>
-                    {sectionTitle('verified_user', 'Protection & Insurance Safety', 'We check your health and life safety net before allocating investments.')}
-                    <div className="space-y-5">
-
-                      {/* Life Insurance Block */}
-                      <div className="p-4 bg-surface-container-high/30 rounded-xl border border-outline-variant/40 space-y-3">
-                        <div className="flex items-center justify-between flex-wrap gap-2">
-                          <div>
-                            <h4 className="text-[14px] font-bold text-on-surface flex items-center gap-2">
-                              <span className="material-symbols-outlined text-primary text-[20px]">shield</span>
-                              Life Insurance Cover
-                            </h4>
-                            <p className="text-[11px] text-on-surface-variant/70">Term plan, whole life, or ULIP policies.</p>
-                          </div>
-                          <div className="flex gap-2">
-                            <button
-                              type="button"
-                              onClick={() => set('has_life_insurance', true)}
-                              className={`px-4 py-2 rounded-xl text-[12px] font-bold transition-all ${form.has_life_insurance ? 'bg-primary text-on-primary shadow-md' : 'bg-surface-variant text-on-surface-variant hover:bg-primary/20'}`}
-                            >
-                              Yes, I Have
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => { set('has_life_insurance', false); set('life_sum_assured', ''); }}
-                              className={`px-4 py-2 rounded-xl text-[12px] font-bold transition-all ${!form.has_life_insurance ? 'bg-surface-variant text-on-surface font-bold border border-outline-variant' : 'bg-surface-variant/40 text-on-surface-variant hover:bg-surface-variant'}`}
-                            >
-                              No Cover
-                            </button>
-                          </div>
-                        </div>
-
-                        {form.has_life_insurance && (
-                          <div className="pt-2 border-t border-outline-variant/30 space-y-2.5 animate-fadeIn">
-                            <Input
-                              label="Total Sum Assured (across all policies)"
-                              name="life_sum_assured"
-                              value={form.life_sum_assured}
-                              onChange={handleChange}
-                              prefix="currency_rupee"
-                              suffix="₹"
-                              placeholder="e.g. 10000000 (1 Crore)"
-                              hint="Sum assured of all your active term / life insurance policies."
-                            />
-
-                            {/* Quick Amount Presets for Life Insurance */}
-                            <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                              <span className="text-[10px] text-on-surface-variant font-medium">Quick Presets:</span>
-                              {[
-                                { label: '50 Lakhs', val: '5000000' },
-                                { label: '1 Crore', val: '10000000' },
-                                { label: '1.5 Crores', val: '15000000' },
-                                { label: '2 Crores', val: '20000000' },
-                                { label: '3 Crores', val: '30000000' },
-                              ].map(p => (
-                                <button
-                                  key={p.val}
-                                  type="button"
-                                  onClick={() => set('life_sum_assured', p.val)}
-                                  className={`px-2.5 py-1 rounded-lg border text-[11px] font-medium transition-all ${form.life_sum_assured === p.val ? 'border-primary bg-primary text-on-primary font-bold shadow-sm' : 'border-outline-variant/60 text-on-surface-variant hover:border-primary/50'}`}
-                                >
-                                  {p.label}
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Health Insurance Block */}
-                      <div className="p-4 bg-surface-container-high/30 rounded-xl border border-outline-variant/40 space-y-3">
-                        <div className="flex items-center justify-between flex-wrap gap-2">
-                          <div>
-                            <h4 className="text-[14px] font-bold text-on-surface flex items-center gap-2">
-                              <span className="material-symbols-outlined text-primary text-[20px]">health_and_safety</span>
-                              Health Insurance Cover
-                            </h4>
-                            <p className="text-[11px] text-on-surface-variant/70">Individual or family floater mediclaim policy.</p>
-                          </div>
-                          <div className="flex gap-2">
-                            <button
-                              type="button"
-                              onClick={() => set('has_health_insurance', true)}
-                              className={`px-4 py-2 rounded-xl text-[12px] font-bold transition-all ${form.has_health_insurance ? 'bg-primary text-on-primary shadow-md' : 'bg-surface-variant text-on-surface-variant hover:bg-primary/20'}`}
-                            >
-                              Yes, I Have
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => { set('has_health_insurance', false); set('health_sum_insured', ''); }}
-                              className={`px-4 py-2 rounded-xl text-[12px] font-bold transition-all ${!form.has_health_insurance ? 'bg-surface-variant text-on-surface font-bold border border-outline-variant' : 'bg-surface-variant/40 text-on-surface-variant hover:bg-surface-variant'}`}
-                            >
-                              No Cover
-                            </button>
-                          </div>
-                        </div>
-
-                        {form.has_health_insurance && (
-                          <div className="pt-2 border-t border-outline-variant/30 space-y-3 animate-fadeIn">
-                            <Input
-                              label="Total Sum Insured (Family/Individual)"
-                              name="health_sum_insured"
-                              value={form.health_sum_insured}
-                              onChange={handleChange}
-                              prefix="currency_rupee"
-                              suffix="₹"
-                              placeholder="e.g. 1000000 (10 Lakhs)"
-                            />
-
-                            {/* Quick Amount Presets for Health Insurance */}
-                            <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                              <span className="text-[10px] text-on-surface-variant font-medium">Quick Presets:</span>
-                              {[
-                                { label: '5 Lakhs', val: '500000' },
-                                { label: '10 Lakhs', val: '1000000' },
-                                { label: '15 Lakhs', val: '1500000' },
-                                { label: '25 Lakhs', val: '2500000' },
-                                { label: '50 Lakhs', val: '5000000' },
-                              ].map(p => (
-                                <button
-                                  key={p.val}
-                                  type="button"
-                                  onClick={() => set('health_sum_insured', p.val)}
-                                  className={`px-2.5 py-1 rounded-lg border text-[11px] font-medium transition-all ${form.health_sum_insured === p.val ? 'border-primary bg-primary text-on-primary font-bold shadow-sm' : 'border-outline-variant/60 text-on-surface-variant hover:border-primary/50'}`}
-                                >
-                                  {p.label}
-                                </button>
-                              ))}
-                            </div>
-
-                            <Toggle
-                              label="Policy covers all dependents"
-                              checked={form.covers_all_dependents}
-                              onChange={() => set('covers_all_dependents', !form.covers_all_dependents)}
-                              hint="Includes spouse, children, or dependent parents."
-                            />
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="mt-4 p-4 bg-primary/5 border border-primary/20 rounded-xl">
-                        <p className="text-[12px] text-primary/80 leading-relaxed">
-                          <span className="font-bold">Why this matters:</span> The AI checks if your coverage meets Indian practice benchmarks (10–15× annual income for life, ₹5 lakh/person for health). Gaps are flagged as a prerequisite — adequate insurance is your safety net before long-term investing.
-                        </p>
-                      </div>
-                    </div>
-                  </>
-                )}
-
-                {/* ── STEP 6: Goal ───────────────────────────────────────── */}
-                {step === 6 && (
-                  <>
-                    {sectionTitle('flag', 'Your Financial Goals', 'What are you saving for? You can add multiple goals.')}
-                    <div className="space-y-4">
-
-                      <div className="flex items-center justify-between mb-2">
-                        <label className="text-[11px] text-on-surface uppercase tracking-wider font-semibold">Your Target Goals</label>
-                      </div>
-
-                      {form.goals.map((goal, i) => {
-                        const isExpanded = (expandedGoalIndex === i);
-                        const targetWords = getAmountWordsDisplay(goal.goal_amount, true);
-                        const savingsWords = getAmountWordsDisplay(goal.existing_goal_savings, true);
-
-                        if (!isExpanded) {
-                          return (
-                            <div
-                              key={i}
-                              onClick={() => setExpandedGoalIndex(i)}
-                              className="mb-3 p-4 bg-surface-container-high/40 hover:bg-surface-container-high/70 rounded-xl border border-outline-variant/50 hover:border-primary/50 transition-all cursor-pointer flex items-center justify-between group shadow-sm"
-                            >
-                              <div className="flex items-center gap-3">
-                                <div className="w-8 h-8 rounded-lg bg-primary/15 text-primary flex items-center justify-center font-bold text-[13px] border border-primary/20">
-                                  #{i + 1}
-                                </div>
-                                <div>
-                                  <h4 className="text-[14px] font-bold text-on-surface flex items-center gap-2">
-                                    {goal.goal_type || `Goal #${i + 1}`}
-                                    {goal.timeline_years && (
-                                      <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-surface-variant text-on-surface-variant">
-                                        {goal.timeline_years} yrs
-                                      </span>
-                                    )}
-                                  </h4>
-                                  <p className="text-[12px] text-primary font-medium mt-0.5">
-                                    {targetWords ? targetWords.displayStr : 'Amount not specified'}
-                                  </p>
-                                </div>
-                              </div>
-
-                              <div className="flex items-center gap-2">
-                                <span className="text-[11px] text-on-surface-variant group-hover:text-primary font-medium transition-colors flex items-center gap-1">
-                                  <span className="material-symbols-outlined text-[16px]">edit</span> Edit
-                                </span>
-                                <span className="material-symbols-outlined text-[20px] text-on-surface-variant group-hover:text-primary transition-transform">
-                                  expand_more
-                                </span>
-                                {form.goals.length > 1 && (
-                                  <button
-                                    type="button"
-                                    onClick={(e) => { e.stopPropagation(); removeGoal(i); }}
-                                    className="ml-2 p-1.5 text-[#ffb4ab] hover:text-[#ff8a80] hover:bg-error/15 rounded-lg transition-colors"
-                                    title="Delete Goal"
-                                  >
-                                    <span className="material-symbols-outlined text-[18px]">delete</span>
-                                  </button>
-                                )}
-                              </div>
-                            </div>
-                          );
-                        }
-
-                        return (
-                          <div key={i} className="mb-4 p-5 bg-surface-container-high/30 rounded-xl border border-primary/40 relative shadow-md transition-all">
-                            <div className="flex items-center justify-between mb-4 border-b border-outline-variant/30 pb-3">
-                              <div className="flex items-center gap-2">
-                                <span className="w-6 h-6 rounded-md bg-primary text-on-primary flex items-center justify-center font-bold text-[12px]">
-                                  #{i + 1}
-                                </span>
-                                <h3 className="text-[14px] font-bold text-primary">
-                                  {goal.goal_type ? `Goal #${i + 1}: ${goal.goal_type}` : `Goal #${i + 1}`}
-                                </h3>
-                              </div>
-                              <div className="flex items-center gap-2">
-                                <button
-                                  type="button"
-                                  onClick={() => setExpandedGoalIndex(null)}
-                                  className="text-[12px] text-on-surface-variant hover:text-primary flex items-center gap-1 px-3 py-1 rounded-lg bg-surface-container-high border border-outline-variant/40 hover:border-primary/40 transition-all font-medium"
-                                >
-                                  <span className="material-symbols-outlined text-[16px]">expand_less</span> Minimize
-                                </button>
-                                {form.goals.length > 1 && (
-                                  <button
-                                    type="button"
-                                    onClick={() => removeGoal(i)}
-                                    className="text-[#ffb4ab] hover:text-[#ff8a80] text-[12px] flex items-center gap-1 px-3 py-1 rounded-lg bg-error/10 border border-error/20 hover:bg-error/20 transition-all font-medium"
-                                  >
-                                    <span className="material-symbols-outlined text-[16px]">delete</span> Delete
-                                  </button>
-                                )}
-                              </div>
-                            </div>
-
-                            <div className="space-y-4">
-                              {/* Goal Type */}
-                              <div className="space-y-1">
-                                <label className="block font-label-md text-[11px] text-on-surface uppercase tracking-wider">Goal Type or Name</label>
-                                <input
-                                  list="goal-suggestions"
-                                  className="w-full bg-surface-container-high/50 backdrop-blur-sm border border-outline-variant rounded-xl py-3 px-4 text-on-surface text-[14px] focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all placeholder:text-on-surface-variant/40"
-                                  value={goal.goal_type}
-                                  onChange={e => updateGoal(i, 'goal_type', e.target.value)}
-                                  placeholder="E.g., Retirement, Buy a House..."
-                                  required
-                                />
-                                <datalist id="goal-suggestions">
-                                  {GOAL_TYPES.map(g => <option key={g.value} value={g.label} />)}
-                                </datalist>
-
-                                {/* Quick Presets */}
-                                <div className="space-y-1.5 pt-2">
-                                  <span className="text-[10px] font-semibold text-on-surface-variant uppercase tracking-wider">Quick Presets</span>
-                                  <div className="flex flex-wrap gap-1.5">
-                                    {GOAL_TYPES.map(gt => (
-                                      <button
-                                        key={gt.value}
-                                        type="button"
-                                        onClick={() => updateGoal(i, 'goal_type', gt.label)}
-                                        className={`px-3 py-1 rounded-xl border text-[11px] font-medium transition-all ${goal.goal_type === gt.label ? 'border-primary bg-primary/15 text-primary font-bold shadow-sm' : 'border-outline-variant text-on-surface-variant hover:border-primary/50'}`}
-                                      >
-                                        {gt.label}
-                                      </button>
-                                    ))}
-                                  </div>
-                                </div>
-                              </div>
-
-                              {/* Amount Input in Lakhs */}
-                              <div className="space-y-2 bg-surface-container-high/20 p-3.5 rounded-xl border border-outline-variant/30">
-                                <div className="flex items-center justify-between">
-                                  <label className="block font-label-md text-[11px] text-on-surface uppercase tracking-wider font-semibold">
-                                    Target Amount (in Lakhs ₹)
-                                  </label>
-                                  <span className="text-[10px] text-primary font-semibold bg-primary/10 px-2 py-0.5 rounded-md">
-                                    National Currency (₹ Lakhs)
-                                  </span>
-                                </div>
-
-                                <Input
-                                  label=""
-                                  name={`goal_amount_${i}`}
-                                  value={goal.goal_amount}
-                                  onChange={e => updateGoal(i, 'goal_amount', e.target.value)}
-                                  prefix="currency_rupee"
-                                  suffix="Lakhs"
-                                  placeholder="e.g. 50 (for 50 Lakhs) or 5000000"
-                                  required
-                                  hint="Enter target amount in Lakhs (e.g., enter 50 for ₹ 50 Lakhs)."
-                                />
-
-                                {/* Quick Amount Presets */}
-                                <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                                  <span className="text-[10px] text-on-surface-variant font-medium">Presets:</span>
-                                  {[
-                                    { label: '5 Lakhs', val: '5' },
-                                    { label: '10 Lakhs', val: '10' },
-                                    { label: '25 Lakhs', val: '25' },
-                                    { label: '50 Lakhs', val: '50' },
-                                    { label: '1 Crore', val: '100' },
-                                    { label: '2.5 Crores', val: '250' }
-                                  ].map(p => (
-                                    <button
-                                      key={p.val}
-                                      type="button"
-                                      onClick={() => updateGoal(i, 'goal_amount', p.val)}
-                                      className={`px-2.5 py-0.5 rounded-lg border text-[11px] transition-all ${goal.goal_amount === p.val ? 'border-primary bg-primary text-on-primary font-bold' : 'border-outline-variant/60 text-on-surface-variant hover:border-primary'}`}
-                                    >
-                                      {p.label}
-                                    </button>
-                                  ))}
-                                </div>
-
-                                {/* Amount displayed in Words */}
-                                {targetWords && (
-                                  <div className="mt-2 p-2.5 bg-primary/10 rounded-lg border border-primary/20 flex items-center gap-2">
-                                    <span className="material-symbols-outlined text-primary text-[18px]">translate</span>
-                                    <span className="text-[12px] font-bold text-primary">
-                                      {targetWords.displayStr}
-                                    </span>
-                                  </div>
-                                )}
-                              </div>
-
-                              <div className="col-span-2">
-                                <Toggle
-                                  label="This amount is already in future terms"
-                                  checked={goal.amount_is_future_value}
-                                  onChange={() => updateGoal(i, 'amount_is_future_value', !goal.amount_is_future_value)}
-                                  hint="Toggle ON if your amount accounts for inflation already."
-                                />
-                              </div>
-
-                              <div className="grid grid-cols-2 gap-4">
-                                <Input
-                                  label="Target Timeline (years)"
-                                  name={`timeline_years_${i}`}
-                                  value={goal.timeline_years}
-                                  onChange={e => updateGoal(i, 'timeline_years', e.target.value)}
-                                  placeholder="e.g. 10"
-                                  min="1"
-                                  hint={
-                                    (goal.goal_type && String(goal.goal_type).toLowerCase().includes('retire'))
-                                      ? `🎯 Auto-pegged to Retirement Age ${form.retirement_age || 60} (${goal.timeline_years || (Math.max(1, (Number(form.retirement_age || 60) - Number(form.age || 30))))} yrs).`
-                                      : "Years from now."
-                                  }
-                                />
-
-                                <div>
-                                  <Input
-                                    label="Existing Savings (in Lakhs)"
-                                    name={`existing_goal_savings_${i}`}
-                                    value={goal.existing_goal_savings}
-                                    onChange={e => updateGoal(i, 'existing_goal_savings', e.target.value)}
-                                    suffix="Lakhs"
-                                    placeholder="e.g. 5"
-                                    hint="Saved specifically for this goal."
-                                  />
-                                  {savingsWords && (
-                                    <div className="mt-1 text-[11px] text-primary font-semibold">
-                                      {savingsWords.displayStr}
-                                    </div>
-                                  )}
-                                </div>
-                              </div>
-
-                              <div className="space-y-2">
-                                <label className="text-[11px] text-on-surface uppercase tracking-wider">Loan Financing %</label>
-                                <input
-                                  type="range"
-                                  min="0"
-                                  max="80"
-                                  step="5"
-                                  value={goal.loan_financed_pct}
-                                  onChange={e => updateGoal(i, 'loan_financed_pct', e.target.value)}
-                                  className="w-full accent-primary"
-                                />
-                                <div className="flex justify-between text-[12px] text-on-surface-variant">
-                                  <span>0%</span>
-                                  <span className="text-primary font-bold">{goal.loan_financed_pct}% via loan</span>
-                                  <span>80%</span>
-                                </div>
-                              </div>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </>
-                )}
-
-                {/* ── STEP 7: Expected Future Lumpsum Inflows ───────────────────────── */}
-                {step === 7 && (
-                  <>
-                    {sectionTitle('savings', 'Expected Future Lumpsum Inflows', 'Known one-time future cash inflows (property sale, inheritance, maturing policy) to help achieve your goals.')}
-                    <div className="space-y-4">
-
-                      <div className="p-4 bg-primary/10 border border-primary/20 rounded-xl space-y-2">
-                        <div className="flex items-center gap-2 text-primary font-bold text-[13px]">
-                          <span className="material-symbols-outlined text-[18px]">info</span>
-                          Why list future inflows?
-                        </div>
-                        <p className="text-[12px] text-primary/90 leading-relaxed">
-                          If you expect a major lump-sum cash inflow in future years (e.g., selling real estate, maturing fixed deposits, or an inheritance), the AI Goal Planning agent will automatically factor it in to offset and reduce your required monthly investments!
-                        </p>
-                      </div>
-
-                      <div className="flex items-center justify-between pt-2">
-                        <label className="text-[11px] text-on-surface uppercase tracking-wider font-semibold">Future Inflow List</label>
-                        <button
-                          type="button"
-                          onClick={addInflow}
-                          className="flex items-center gap-1.5 text-[12px] font-bold text-primary bg-primary/10 hover:bg-primary/20 px-3 py-1.5 rounded-lg border border-primary/30 transition-all"
-                        >
-                          <span className="material-symbols-outlined text-[16px]">add_circle</span> Add Inflow
-                        </button>
-                      </div>
-
-                      {form.lumpsum_inflows.length === 0 ? (
-                        <div className="text-center py-8 px-4 bg-surface-container-high/20 border border-dashed border-outline-variant/60 rounded-xl space-y-2">
-                          <span className="material-symbols-outlined text-[32px] text-on-surface-variant/40">account_balance_wallet</span>
-                          <p className="text-[13px] font-medium text-on-surface-variant">No future inflows added yet</p>
-                          <p className="text-[12px] text-on-surface-variant/60 max-w-sm mx-auto">
-                            If you don't expect any major one-time inflows, you can directly click <span className="text-primary font-bold">"Analyse My Portfolio"</span> below to generate your plan.
-                          </p>
-                        </div>
-                      ) : (
-                        <div className="space-y-3">
-                          {form.lumpsum_inflows.map((inflow, i) => {
-                            const currentYr = new Date().getFullYear();
-                            return (
-                              <div key={i} className="p-4 bg-surface-container-high/30 rounded-xl border border-outline-variant/40 relative shadow-sm">
-                                <div className="flex items-center justify-between mb-3 border-b border-outline-variant/30 pb-2">
-                                  <span className="text-[12px] font-bold text-primary flex items-center gap-1.5">
-                                    <span className="w-5 h-5 rounded-md bg-primary/20 text-primary flex items-center justify-center text-[11px]">#{i + 1}</span>
-                                    Inflow Entry #{i + 1}
-                                  </span>
-                                  <button
-                                    type="button"
-                                    onClick={() => removeInflow(i)}
-                                    className="text-[#ffb4ab] hover:text-[#ff8a80] text-[12px] flex items-center gap-1 px-2.5 py-1 rounded-lg bg-error/10 hover:bg-error/20 transition-all font-medium"
-                                  >
-                                    <span className="material-symbols-outlined text-[16px]">delete</span> Delete
-                                  </button>
-                                </div>
-
-                                <div className="space-y-3">
-                                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                                    <Input
-                                      label="Inflow Amount (₹)"
-                                      name={`inflow_amount_${i}`}
-                                      value={inflow.amount}
-                                      onChange={e => updateInflow(i, 'amount', e.target.value)}
-                                      prefix="currency_rupee"
-                                      suffix="₹"
-                                      placeholder="e.g. 1000000"
-                                    />
-
-                                    <div className="space-y-1.5">
-                                      <Input
-                                        label="Expected Year"
-                                        name={`inflow_year_${i}`}
-                                        value={inflow.expected_year}
-                                        onChange={e => updateInflow(i, 'expected_year', e.target.value)}
-                                        placeholder={currentYr + 5}
-                                        min={currentYr}
-                                        max={currentYr + 40}
-                                      />
-                                      {/* Quick Year Presets */}
-                                      <div className="flex flex-wrap gap-1 pt-1">
-                                        <span className="text-[10px] text-on-surface-variant font-medium self-center">Presets:</span>
-                                        {[
-                                          { label: `+3 yrs (${currentYr + 3})`, yr: currentYr + 3 },
-                                          { label: `+5 yrs (${currentYr + 5})`, yr: currentYr + 5 },
-                                          { label: `+7 yrs (${currentYr + 7})`, yr: currentYr + 7 },
-                                          { label: `+10 yrs (${currentYr + 10})`, yr: currentYr + 10 },
-                                        ].map(p => (
-                                          <button
-                                            key={p.yr}
-                                            type="button"
-                                            onClick={() => updateInflow(i, 'expected_year', p.yr)}
-                                            className={`px-2 py-0.5 rounded-md border text-[10px] transition-all ${Number(inflow.expected_year) === p.yr ? 'border-primary bg-primary text-on-primary font-bold' : 'border-outline-variant/60 text-on-surface-variant hover:border-primary'}`}
-                                          >
-                                            {p.label}
-                                          </button>
-                                        ))}
-                                      </div>
-                                    </div>
-                                  </div>
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      )}
-
-                    </div>
-                  </>
-                )}
-
-                {/* Error message */}
-                {error && (
-                  <div className="mt-4 p-4 rounded-xl text-[13px] font-medium flex items-start gap-3" style={{ background: '#1e0a0a', border: '1px solid #dc2626', borderLeft: '4px solid #dc2626', color: '#fca5a5' }}>
-                    <span className="material-symbols-outlined text-[18px] flex-shrink-0" style={{ color: '#ef4444' }}>error</span>
-                    <span>{error}</span>
-                  </div>
-                )}
-
-                {/* Divider */}
-                <div className="h-px w-full bg-gradient-to-r from-transparent via-outline-variant to-transparent my-6" />
-
-                {/* Navigation buttons */}
-                <div className="flex flex-col-reverse sm:flex-row justify-between items-center gap-3">
-                  <button type="button" onClick={handleBack}
-                    className="w-full sm:w-auto px-6 py-3 rounded-xl border border-outline text-on-surface-variant text-[12px] uppercase tracking-wider hover:border-primary hover:text-primary transition-all flex items-center justify-center gap-2">
-                    <span className="material-symbols-outlined text-[18px]">arrow_back</span> Back
-                  </button>
-
-                  <div className="flex flex-col sm:flex-row items-center gap-3 w-full sm:w-auto">
-                    {/* Add Another Goal — only show on Step 6 */}
-                    {step === 6 && (
-                      <button
-                        type="button"
-                        onClick={() => { addGoal(); }}
-                        className="w-full sm:w-auto px-6 py-3 rounded-xl text-[12px] font-bold uppercase tracking-wider shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2"
-                        style={{ background: 'linear-gradient(135deg, #f59e0b, #d97706)', color: '#1a1000', border: '1px solid #f59e0b' }}
-                      >
-                        <span className="material-symbols-outlined text-[18px]">add_circle</span>
-                        Add Another Goal
-                      </button>
                     )}
-
-                    <button type="submit"
-                      disabled={submitting || !canProceedStep2}
-                      className="w-full sm:w-auto px-8 py-3 rounded-xl btn-primary text-[12px] font-bold uppercase tracking-wider shadow-lg hover:shadow-xl transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed">
-                      {submitting ? (
-                        <>
-                          <div className="w-4 h-4 border-2 border-[#002020] border-t-transparent rounded-full animate-spin" />
-                          {loadingText}
-                        </>
-                      ) : (
-                        <>
-                          {step === 7 ? 'Analyse My Portfolio' : step === 2 && currentRiskQ < 7 ? 'Next Question' : 'Continue'}
-                          <span className="material-symbols-outlined text-[18px]">{step === 7 ? 'analytics' : 'arrow_forward'}</span>
-                        </>
-                      )}
-                    </button>
                   </div>
                 </div>
-              </div>
+              )}
+
+              {/* ── STEP 4: Retirement Assets ─────────────────────────── */}
+              {step === 4 && (
+                <div className="space-y-6">
+                  {/* EPF */}
+                  <div className="p-4 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] space-y-3">
+                    <div className="flex items-center justify-between cursor-pointer" onClick={() => set('has_epf', !form.has_epf)}>
+                      <span className="text-[14px] font-bold text-[#0f172a]">Employees' Provident Fund (EPF)</span>
+                      <button type="button" className={`w-11 h-6 rounded-full transition-colors relative flex items-center p-0.5 ${form.has_epf ? 'bg-[#f59e0b]' : 'bg-slate-300'}`}>
+                        <div className={`w-5 h-5 rounded-full bg-white shadow-md transform transition-transform ${form.has_epf ? 'translate-x-5' : 'translate-x-0'}`} />
+                      </button>
+                    </div>
+                    {form.has_epf && (
+                      <div className="pt-3 border-t border-[#e2e8f0] grid grid-cols-1 md:grid-cols-3 gap-3">
+                        <div>
+                          <label className="block text-[10px] font-bold text-[#64748b] uppercase tracking-wider mb-1">Current EPF Balance (₹)</label>
+                          <input type="number" value={form.epf.balance} onChange={e => setNested('epf', 'balance', e.target.value)} placeholder="0" className="w-full bg-white border border-[#cbd5e1] rounded-lg py-2.5 px-3 text-[13px] outline-none" />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-bold text-[#64748b] uppercase tracking-wider mb-1">Your Monthly (₹)</label>
+                          <input type="number" value={form.epf.monthly_employee} onChange={e => setNested('epf', 'monthly_employee', e.target.value)} placeholder="0" className="w-full bg-white border border-[#cbd5e1] rounded-lg py-2.5 px-3 text-[13px] outline-none" />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-bold text-[#64748b] uppercase tracking-wider mb-1">Employer Monthly (₹)</label>
+                          <input type="number" value={form.epf.monthly_employer} onChange={e => setNested('epf', 'monthly_employer', e.target.value)} placeholder="0" className="w-full bg-white border border-[#cbd5e1] rounded-lg py-2.5 px-3 text-[13px] outline-none" />
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* PPF */}
+                  <div className="p-4 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] space-y-3">
+                    <div className="flex items-center justify-between cursor-pointer" onClick={() => set('has_ppf', !form.has_ppf)}>
+                      <span className="text-[14px] font-bold text-[#0f172a]">Public Provident Fund (PPF)</span>
+                      <button type="button" className={`w-11 h-6 rounded-full transition-colors relative flex items-center p-0.5 ${form.has_ppf ? 'bg-[#f59e0b]' : 'bg-slate-300'}`}>
+                        <div className={`w-5 h-5 rounded-full bg-white shadow-md transform transition-transform ${form.has_ppf ? 'translate-x-5' : 'translate-x-0'}`} />
+                      </button>
+                    </div>
+                    {form.has_ppf && (
+                      <div className="pt-3 border-t border-[#e2e8f0] grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-[10px] font-bold text-[#64748b] uppercase tracking-wider mb-1">PPF Balance (₹)</label>
+                          <input type="number" value={form.ppf.balance} onChange={e => setNested('ppf', 'balance', e.target.value)} placeholder="0" className="w-full bg-white border border-[#cbd5e1] rounded-lg py-2.5 px-3 text-[13px] outline-none" />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-bold text-[#64748b] uppercase tracking-wider mb-1">Monthly Contribution (₹)</label>
+                          <input type="number" value={form.ppf.monthly_contribution} onChange={e => setNested('ppf', 'monthly_contribution', e.target.value)} placeholder="0" className="w-full bg-white border border-[#cbd5e1] rounded-lg py-2.5 px-3 text-[13px] outline-none" />
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* NPS */}
+                  <div className="p-4 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] space-y-3">
+                    <div className="flex items-center justify-between cursor-pointer" onClick={() => set('has_nps', !form.has_nps)}>
+                      <span className="text-[14px] font-bold text-[#0f172a]">National Pension Scheme (NPS)</span>
+                      <button type="button" className={`w-11 h-6 rounded-full transition-colors relative flex items-center p-0.5 ${form.has_nps ? 'bg-[#f59e0b]' : 'bg-slate-300'}`}>
+                        <div className={`w-5 h-5 rounded-full bg-white shadow-md transform transition-transform ${form.has_nps ? 'translate-x-5' : 'translate-x-0'}`} />
+                      </button>
+                    </div>
+                    {form.has_nps && (
+                      <div className="pt-3 border-t border-[#e2e8f0] space-y-3">
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                          <div>
+                            <label className="block text-[10px] font-bold text-[#64748b] uppercase tracking-wider mb-1">NPS Balance (₹)</label>
+                            <input type="number" value={form.nps.balance} onChange={e => setNested('nps', 'balance', e.target.value)} placeholder="0" className="w-full bg-white border border-[#cbd5e1] rounded-lg py-2.5 px-3 text-[13px] outline-none" />
+                          </div>
+                          <div>
+                            <label className="block text-[10px] font-bold text-[#64748b] uppercase tracking-wider mb-1">Monthly Contribution (₹)</label>
+                            <input type="number" value={form.nps.monthly_contribution} onChange={e => setNested('nps', 'monthly_contribution', e.target.value)} placeholder="0" className="w-full bg-white border border-[#cbd5e1] rounded-lg py-2.5 px-3 text-[13px] outline-none" />
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* ── STEP 5: Insurance ──────────────────────────────────── */}
+              {step === 5 && (
+                <div className="space-y-6">
+                  {/* Life Insurance */}
+                  <div className="p-5 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] space-y-4">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[15px] font-bold text-[#0f172a]">Life Insurance Cover</span>
+                      <div className="flex gap-2">
+                        <button type="button" onClick={() => set('has_life_insurance', true)} className={`px-4 py-1.5 rounded-md text-[12px] font-bold ${form.has_life_insurance ? 'bg-[#132625] text-white' : 'bg-slate-200 text-slate-700'}`}>Yes</button>
+                        <button type="button" onClick={() => { set('has_life_insurance', false); set('life_sum_assured', ''); }} className={`px-4 py-1.5 rounded-md text-[12px] font-bold ${!form.has_life_insurance ? 'bg-slate-300 text-slate-800' : 'bg-slate-200 text-slate-700'}`}>No</button>
+                      </div>
+                    </div>
+                    {form.has_life_insurance && (
+                      <div className="pt-3 border-t border-[#e2e8f0]">
+                        <label className="block text-[11px] font-bold text-[#475569] uppercase tracking-wider mb-2">Total Sum Assured (₹)</label>
+                        <input type="number" value={form.life_sum_assured} onChange={handleChange} name="life_sum_assured" placeholder="e.g. 10000000 (1 Crore)" className="w-full bg-white border border-[#cbd5e1] rounded-lg py-3 px-4 text-[14px] outline-none" />
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Health Insurance */}
+                  <div className="p-5 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] space-y-4">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[15px] font-bold text-[#0f172a]">Health Insurance Cover</span>
+                      <div className="flex gap-2">
+                        <button type="button" onClick={() => set('has_health_insurance', true)} className={`px-4 py-1.5 rounded-md text-[12px] font-bold ${form.has_health_insurance ? 'bg-[#132625] text-white' : 'bg-slate-200 text-slate-700'}`}>Yes</button>
+                        <button type="button" onClick={() => { set('has_health_insurance', false); set('health_sum_insured', ''); }} className={`px-4 py-1.5 rounded-md text-[12px] font-bold ${!form.has_health_insurance ? 'bg-slate-300 text-slate-800' : 'bg-slate-200 text-slate-700'}`}>No</button>
+                      </div>
+                    </div>
+                    {form.has_health_insurance && (
+                      <div className="pt-3 border-t border-[#e2e8f0]">
+                        <label className="block text-[11px] font-bold text-[#475569] uppercase tracking-wider mb-2">Total Sum Insured (₹)</label>
+                        <input type="number" value={form.health_sum_insured} onChange={handleChange} name="health_sum_insured" placeholder="e.g. 1000000 (10 Lakhs)" className="w-full bg-white border border-[#cbd5e1] rounded-lg py-3 px-4 text-[14px] outline-none" />
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* ── STEP 6: Goal ───────────────────────────────────────── */}
+              {step === 6 && (
+                <div className="space-y-6">
+                  {form.goals.map((goal, i) => {
+                    const targetWords = getAmountWordsDisplay(goal.goal_amount, true);
+
+                    return (
+                      <div key={i} className="p-6 rounded-xl border border-[#e2e8f0] bg-white space-y-5 shadow-xs">
+                        {/* Goal Header */}
+                        <div className="flex items-center justify-between border-b border-[#e2e8f0] pb-4">
+                          <div className="flex items-center gap-2.5">
+                            <div className="w-7 h-7 rounded-md bg-[#132625] text-[#f59e0b] flex items-center justify-center font-bold text-[13px]">
+                              <span className="material-symbols-outlined text-[18px]">payments</span>
+                            </div>
+                            <h3 className="text-[16px] font-bold text-[#0f172a]">Goal Details</h3>
+                          </div>
+                          {form.goals.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => removeGoal(i)}
+                              className="text-slate-400 hover:text-red-600 transition-colors p-1"
+                              title="Delete Goal"
+                            >
+                              <span className="material-symbols-outlined text-[20px]">delete</span>
+                            </button>
+                          )}
+                        </div>
+
+                        {/* Goal Type */}
+                        <div>
+                          <label className="block text-[11px] font-bold text-[#475569] uppercase tracking-wider mb-2">GOAL TYPE</label>
+                          <select
+                            value={goal.goal_type}
+                            onChange={e => updateGoal(i, 'goal_type', e.target.value)}
+                            required
+                            className="w-full bg-[#f8fafc] border border-[#cbd5e1] focus:border-[#132625] focus:bg-white text-[14px] text-[#0f172a] font-medium px-4 py-3 rounded-lg outline-none transition-all"
+                          >
+                            <option value="">Select Goal Type...</option>
+                            {GOAL_TYPES.map(g => <option key={g.value} value={g.label}>{g.label}</option>)}
+                          </select>
+                        </div>
+
+                        {/* Target Amount */}
+                        <div>
+                          <label className="block text-[11px] font-bold text-[#475569] uppercase tracking-wider mb-2">TARGET AMOUNT (in Lakhs ₹)</label>
+                          <div className="relative flex items-center">
+                            <span className="absolute left-4 text-slate-400 font-bold text-[14px]">₹</span>
+                            <input
+                              type="number"
+                              value={goal.goal_amount}
+                              onChange={e => updateGoal(i, 'goal_amount', e.target.value)}
+                              placeholder="100"
+                              required
+                              className="w-full bg-[#f8fafc] border border-[#cbd5e1] focus:border-[#132625] focus:bg-white text-[15px] font-bold text-[#0f172a] pl-9 pr-20 py-3 rounded-lg outline-none transition-all"
+                            />
+                            <span className="absolute right-4 text-[11px] font-bold text-slate-400 tracking-wider">LAKHS</span>
+                          </div>
+
+                          {/* Quick Presets */}
+                          <div className="flex flex-wrap items-center gap-1.5 mt-3">
+                            {[
+                              { label: '5L', val: '5' },
+                              { label: '10L', val: '10' },
+                              { label: '25L', val: '25' },
+                              { label: '50L', val: '50' },
+                              { label: '1Cr', val: '100' },
+                              { label: '2.5Cr', val: '250' }
+                            ].map(p => (
+                              <button
+                                key={p.val}
+                                type="button"
+                                onClick={() => updateGoal(i, 'goal_amount', p.val)}
+                                className={`px-3 py-1 rounded-md text-[11px] font-bold border transition-all ${
+                                  goal.goal_amount === p.val
+                                    ? 'bg-[#f59e0b] border-[#f59e0b] text-white shadow-xs'
+                                    : 'bg-[#f8fafc] border-[#e2e8f0] text-slate-600 hover:border-slate-300'
+                                }`}
+                              >
+                                {p.label}
+                              </button>
+                            ))}
+                          </div>
+
+                          {/* In Words Display */}
+                          {targetWords && (
+                            <div className="mt-3 p-3 bg-[#f0f7f6] rounded-lg border border-[#cce3e1] flex items-center gap-2 text-[12px] font-semibold text-[#132625]">
+                              <span className="material-symbols-outlined text-[16px] text-[#f59e0b]">info</span>
+                              <span>{targetWords.displayStr}</span>
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Target Timeline */}
+                        <div>
+                          <label className="block text-[11px] font-bold text-[#475569] uppercase tracking-wider mb-2">TARGET TIMELINE (Years)</label>
+                          <div className="relative flex items-center">
+                            <input
+                              type="number"
+                              value={goal.timeline_years}
+                              onChange={e => updateGoal(i, 'timeline_years', e.target.value)}
+                              placeholder="10"
+                              min="1"
+                              required
+                              className="w-full bg-[#f8fafc] border border-[#cbd5e1] focus:border-[#132625] focus:bg-white text-[14px] text-[#0f172a] font-medium pr-20 pl-4 py-3 rounded-lg outline-none transition-all"
+                            />
+                            <span className="absolute right-4 text-[12px] text-slate-400 font-semibold">Years</span>
+                          </div>
+                        </div>
+
+                        {/* Inflation Toggle */}
+                        <div className="pt-2 flex items-center justify-between border-t border-[#e2e8f0]">
+                          <div>
+                            <div className="flex items-center gap-1.5 text-[12px] font-bold text-[#f59e0b]">
+                              <span className="material-symbols-outlined text-[16px]">trending_up</span>
+                              <span>Inflation Adjusted</span>
+                            </div>
+                            <p className="text-[12px] text-slate-500 font-normal">Amount already accounts for inflation</p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => updateGoal(i, 'amount_is_future_value', !goal.amount_is_future_value)}
+                            className={`w-11 h-6 rounded-full transition-colors relative flex items-center p-0.5 ${goal.amount_is_future_value ? 'bg-[#f59e0b]' : 'bg-slate-300'}`}
+                          >
+                            <div className={`w-5 h-5 rounded-full bg-white shadow-md transform transition-transform ${goal.amount_is_future_value ? 'translate-x-5' : 'translate-x-0'}`} />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* ── STEP 7: Expected Future Lumpsum Inflows ───────────────────────── */}
+              {step === 7 && (
+                <div className="space-y-6">
+                  <div className="p-4 bg-[#f0f7f6] border border-[#cce3e1] rounded-lg text-[13px] text-[#132625] font-medium">
+                    List any expected lump-sum inflows (real estate sale, maturing policy) to offset monthly investments.
+                  </div>
+
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold text-[#475569] uppercase tracking-wider">Future Inflow List</span>
+                    <button type="button" onClick={addInflow} className="flex items-center gap-1 text-[12px] font-bold text-[#f59e0b] hover:text-[#b45309]">
+                      <span className="material-symbols-outlined text-[16px]">add_circle</span> Add Inflow
+                    </button>
+                  </div>
+
+                  {form.lumpsum_inflows.length === 0 ? (
+                    <p className="text-[12px] text-slate-400 italic">No future lump-sum inflows added.</p>
+                  ) : (
+                    <div className="space-y-3">
+                      {form.lumpsum_inflows.map((inflow, i) => (
+                        <div key={i} className="p-4 rounded-lg bg-[#f8fafc] border border-[#e2e8f0] flex items-center gap-4">
+                          <input type="number" placeholder="Inflow Amount (₹)" value={inflow.amount} onChange={e => updateInflow(i, 'amount', e.target.value)} className="w-1/2 bg-white border border-[#cbd5e1] rounded-lg py-2.5 px-3 text-[13px]" />
+                          <input type="number" placeholder="Expected Year" value={inflow.expected_year} onChange={e => updateInflow(i, 'expected_year', e.target.value)} className="w-1/2 bg-white border border-[#cbd5e1] rounded-lg py-2.5 px-3 text-[13px]" />
+                          <button type="button" onClick={() => removeInflow(i)} className="text-red-500"><span className="material-symbols-outlined">delete</span></button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Error Box */}
+              {error && (
+                <div className="mt-6 p-4 rounded-lg text-[13px] font-medium flex items-start gap-3 bg-[#1e0a0a] border border-[#dc2626] text-[#fca5a5]">
+                  <span className="material-symbols-outlined text-[18px] text-red-500 flex-shrink-0">error</span>
+                  <span>{error}</span>
+                </div>
+              )}
             </div>
           </form>
         </div>
       </main>
+
+      {/* ── Sticky Bottom Navigation Footer ────────────────────────────── */}
+      <footer className="fixed bottom-0 right-0 left-0 md:left-72 bg-white border-t border-[#e2e8f0] py-3.5 px-6 md:px-10 z-50 flex items-center justify-between shadow-md">
+        <button
+          type="button"
+          onClick={handleBack}
+          className="px-6 py-2.5 rounded-md border border-[#cbd5e1] text-[#334155] text-[12px] font-extrabold uppercase tracking-wider hover:bg-slate-50 transition-all flex items-center gap-2"
+        >
+          <span className="material-symbols-outlined text-[16px]">arrow_back</span>
+          Back
+        </button>
+
+        <div className="flex items-center gap-3">
+          {step === 6 && (
+            <button
+              type="button"
+              onClick={addGoal}
+              className="px-5 py-2.5 rounded-md border border-[#f59e0b] bg-[#fffbe6] text-[#b45309] hover:bg-[#fef3c7] text-[12px] font-extrabold uppercase tracking-wider transition-all flex items-center gap-2 shadow-2xs"
+            >
+              <span className="material-symbols-outlined text-[16px]">add_circle</span>
+              Add Goal
+            </button>
+          )}
+
+          <button
+            type="submit"
+            onClick={handleNext}
+            disabled={submitting || !canProceedStep2}
+            className="px-7 py-2.5 rounded-md bg-[#132625] hover:bg-[#1a3331] text-white text-[12px] font-extrabold uppercase tracking-wider transition-all flex items-center gap-2 shadow-sm disabled:opacity-50"
+          >
+            {submitting ? (
+              <>
+                <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                {loadingText}
+              </>
+            ) : (
+              <>
+                {step === 7 ? 'Analyse My Portfolio' : step === 2 && currentRiskQ < 7 ? 'Next Question' : 'Continue'}
+                <span className="material-symbols-outlined text-[16px]">{step === 7 ? 'analytics' : 'arrow_forward'}</span>
+              </>
+            )}
+          </button>
+        </div>
+      </footer>
     </div>
   );
 }
