@@ -435,10 +435,21 @@ export default function Questionnaire() {
       return;
     }
     if (step === 6) {
-      const invalidGoal = form.goals.find(g => !g.goal_type || !g.goal_amount);
-      if (invalidGoal) {
-        setError('Please select a goal type and enter a target amount for all goals.');
-        return;
+      for (let i = 0; i < form.goals.length; i++) {
+        const g = form.goals[i];
+        const label = g.goal_type ? `"${g.goal_type}"` : `Goal #${i + 1}`;
+        if (!g.goal_type) {
+          setError(`Goal #${i + 1} is missing a goal type. Please select what you're saving for.`);
+          return;
+        }
+        if (!g.goal_amount || parseFloat(g.goal_amount) <= 0) {
+          setError(`${label} is missing a target amount. Please enter how much you need.`);
+          return;
+        }
+        if (!g.timeline_years || parseFloat(g.timeline_years) <= 0) {
+          setError(`${label} is missing a target timeline. Please enter how many years you have to achieve this goal.`);
+          return;
+        }
       }
     }
     setError('');
@@ -463,6 +474,26 @@ export default function Questionnaire() {
     setError('');
     setLoadingText('Initializing AI Pipeline...');
     try {
+      // ── Pre-submission validation ─────────────────────────────────────────
+      const riskAnswers = form.section_a;
+      const unansweredRisk = [1,2,3,4,5,6,7,8].filter(n => !(riskAnswers[`q${n}`] >= 1));
+      if (unansweredRisk.length > 0) {
+        const qLabels = {
+          1: 'Certainty vs. Risk preference',
+          2: 'Reaction to 20% portfolio drop',
+          3: 'Steady vs. variable growth',
+          4: 'General risk self-assessment',
+          5: 'Double-or-half opportunity',
+          6: 'Comfort with daily fluctuations',
+          7: 'Guaranteed vs. uncertain reward',
+          8: 'Response to bad outcomes',
+        };
+        const missing = unansweredRisk.map(n => `Q${n}: ${qLabels[n]}`).join(', ');
+        setError(`Please answer all 8 risk questionnaire questions before submitting. You missed: ${missing}.`);
+        setSubmitting(false);
+        return;
+      }
+
       const payload = buildPayload();
       const apiBase = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
       const res = await fetch(`${apiBase}/api/analyze`, {
@@ -472,10 +503,38 @@ export default function Questionnaire() {
       });
       if (!res.ok) {
         const errData = await res.json();
-        let errMsg = `Server error ${res.status}`;
+        let errMsg = `Something went wrong on our end (error ${res.status}). Please try again.`;
         if (errData.detail) {
           if (Array.isArray(errData.detail)) {
-            errMsg = 'Please check your inputs: ' + errData.detail.map(d => `${d.loc[d.loc.length - 1]} - ${d.msg}`).join(', ');
+            // Map raw field validation errors to plain English
+            const FIELD_LABELS = {
+              q1: 'Risk Q1 (Certainty vs. Risk)',
+              q2: 'Risk Q2 (Reaction to drop)',
+              q3: 'Risk Q3 (Growth preference)',
+              q4: 'Risk Q4 (Self-assessment)',
+              q5: 'Risk Q5 (Double-or-half)',
+              q6: 'Risk Q6 (Daily fluctuations)',
+              q7: 'Risk Q7 (Guaranteed reward)',
+              q8: 'Risk Q8 (Bad outcome response)',
+              age: 'Your current age',
+              retirement_age: 'Your target retirement age',
+              monthly_income: 'Your monthly income',
+              fixed_expenses: 'Your fixed monthly expenses',
+              goal_amount: 'Goal target amount',
+              timeline_years: 'Goal timeline (years)',
+            };
+            const messages = errData.detail.map((d) => {
+              const fieldKey = d.loc[d.loc.length - 1];
+              const label = FIELD_LABELS[fieldKey] || fieldKey;
+              if (d.msg.includes('greater than or equal to 1')) {
+                return `"${label}" — you haven't answered this question yet (please select an option).`;
+              }
+              if (d.msg.includes('greater than')) {
+                return `"${label}" — this value must be greater than 0.`;
+              }
+              return `"${label}" — ${d.msg}.`;
+            });
+            errMsg = 'Please fix the following before submitting:\n• ' + messages.join('\n• ');
           } else {
             errMsg = errData.detail;
           }
@@ -1050,15 +1109,12 @@ export default function Questionnaire() {
 
                       <div className="flex items-center justify-between mb-2">
                         <label className="text-[11px] text-on-surface uppercase tracking-wider font-semibold">Your Target Goals</label>
-                        <button type="button" onClick={addGoal} className="flex items-center gap-1.5 text-[12px] font-bold text-primary bg-primary/10 hover:bg-primary/20 px-3 py-1.5 rounded-lg border border-primary/30 transition-all">
-                          <span className="material-symbols-outlined text-[16px]">add_circle</span> Add Goal
-                        </button>
                       </div>
 
                       {form.goals.map((goal, i) => {
                         const isExpanded = (expandedGoalIndex === i);
-                        const targetWords = getAmountWordsDisplay(goal.goal_amount);
-                        const savingsWords = getAmountWordsDisplay(goal.existing_goal_savings);
+                        const targetWords = getAmountWordsDisplay(goal.goal_amount, true);
+                        const savingsWords = getAmountWordsDisplay(goal.existing_goal_savings, true);
 
                         if (!isExpanded) {
                           return (
@@ -1407,9 +1463,9 @@ export default function Questionnaire() {
 
                 {/* Error message */}
                 {error && (
-                  <div className="mt-4 p-3 bg-[#93000a]/20 border border-[#ffb4ab]/30 rounded-xl text-[13px] text-[#ffb4ab]">
-                    <span className="material-symbols-outlined text-[16px] mr-2">error</span>
-                    {error}
+                  <div className="mt-4 p-4 rounded-xl text-[13px] font-medium flex items-start gap-3" style={{ background: '#1e0a0a', border: '1px solid #dc2626', borderLeft: '4px solid #dc2626', color: '#fca5a5' }}>
+                    <span className="material-symbols-outlined text-[18px] flex-shrink-0" style={{ color: '#ef4444' }}>error</span>
+                    <span>{error}</span>
                   </div>
                 )}
 
@@ -1422,21 +1478,37 @@ export default function Questionnaire() {
                     className="w-full sm:w-auto px-6 py-3 rounded-xl border border-outline text-on-surface-variant text-[12px] uppercase tracking-wider hover:border-primary hover:text-primary transition-all flex items-center justify-center gap-2">
                     <span className="material-symbols-outlined text-[18px]">arrow_back</span> Back
                   </button>
-                  <button type="submit"
-                    disabled={submitting || !canProceedStep2}
-                    className="w-full sm:w-auto px-8 py-3 rounded-xl btn-primary text-[12px] font-bold uppercase tracking-wider shadow-lg hover:shadow-xl transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed">
-                    {submitting ? (
-                      <>
-                        <div className="w-4 h-4 border-2 border-[#002020] border-t-transparent rounded-full animate-spin" />
-                        {loadingText}
-                      </>
-                    ) : (
-                      <>
-                        {step === 7 ? 'Analyse My Portfolio' : step === 2 && currentRiskQ < 7 ? 'Next Question' : 'Continue'}
-                        <span className="material-symbols-outlined text-[18px]">{step === 7 ? 'analytics' : 'arrow_forward'}</span>
-                      </>
+
+                  <div className="flex flex-col sm:flex-row items-center gap-3 w-full sm:w-auto">
+                    {/* Add Another Goal — only show on Step 6 */}
+                    {step === 6 && (
+                      <button
+                        type="button"
+                        onClick={() => { addGoal(); }}
+                        className="w-full sm:w-auto px-6 py-3 rounded-xl text-[12px] font-bold uppercase tracking-wider shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2"
+                        style={{ background: 'linear-gradient(135deg, #f59e0b, #d97706)', color: '#1a1000', border: '1px solid #f59e0b' }}
+                      >
+                        <span className="material-symbols-outlined text-[18px]">add_circle</span>
+                        Add Another Goal
+                      </button>
                     )}
-                  </button>
+
+                    <button type="submit"
+                      disabled={submitting || !canProceedStep2}
+                      className="w-full sm:w-auto px-8 py-3 rounded-xl btn-primary text-[12px] font-bold uppercase tracking-wider shadow-lg hover:shadow-xl transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed">
+                      {submitting ? (
+                        <>
+                          <div className="w-4 h-4 border-2 border-[#002020] border-t-transparent rounded-full animate-spin" />
+                          {loadingText}
+                        </>
+                      ) : (
+                        <>
+                          {step === 7 ? 'Analyse My Portfolio' : step === 2 && currentRiskQ < 7 ? 'Next Question' : 'Continue'}
+                          <span className="material-symbols-outlined text-[18px]">{step === 7 ? 'analytics' : 'arrow_forward'}</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
