@@ -30,7 +30,7 @@ html.dark {
     /* Stitch Dark Mode Tokens (Nocturnal Wealth) */
     --bg-color: #0d1b19;
     --bg-gradient: radial-gradient(circle at top right, rgba(23, 48, 45, 0.4), transparent 60%),
-                    radial-gradient(circle at bottom left, rgba(16, 36, 33, 0.6), transparent 50%);
+        radial-gradient(circle at bottom left, rgba(16, 36, 33, 0.6), transparent 50%);
     --surface-color: #132623;
     --surface-container: #17302d;
     --surface-container-high: #1c3935;
@@ -57,13 +57,16 @@ body {
     transition: background-color 0.3s ease, color 0.3s ease;
 }
 
-input, select, textarea {
+input,
+select,
+textarea {
     background-color: var(--surface-container-high) !important;
     color: var(--text-on-surface) !important;
     border-color: var(--border-outline);
 }
 
-input::placeholder, textarea::placeholder {
+input::placeholder,
+textarea::placeholder {
     color: var(--text-muted);
     opacity: 0.6;
 }
@@ -84,7 +87,7 @@ textarea:-webkit-autofill {
         background-image: var(--bg-gradient);
         color: var(--text-on-surface);
     }
-    
+
     .glass-card {
         background-color: var(--glass-bg);
         backdrop-filter: blur(20px);
@@ -107,6 +110,7 @@ textarea:-webkit-autofill {
         color: var(--btn-text);
         transition: all 0.3s ease;
     }
+
     .btn-primary:hover {
         opacity: 0.9;
         box-shadow: 0 0 15px rgba(118, 214, 213, 0.4);
@@ -120,9 +124,11 @@ textarea:-webkit-autofill {
     .custom-scrollbar::-webkit-scrollbar {
         width: 4px;
     }
+
     .custom-scrollbar::-webkit-scrollbar-track {
         background: transparent;
     }
+
     .custom-scrollbar::-webkit-scrollbar-thumb {
         background: var(--scrollbar-thumb);
         border-radius: 4px;
@@ -130,28 +136,44 @@ textarea:-webkit-autofill {
 }
 
 @keyframes float {
-    0% { transform: translateY(0px); }
-    50% { transform: translateY(-20px); }
-    100% { transform: translateY(0px); }
+    0% {
+        transform: translateY(0px);
+    }
+
+    50% {
+        transform: translateY(-20px);
+    }
+
+    100% {
+        transform: translateY(0px);
+    }
 }
 
 ::-webkit-scrollbar {
     width: 8px;
 }
+
 ::-webkit-scrollbar-track {
     background: var(--scrollbar-track);
 }
+
 ::-webkit-scrollbar-thumb {
     background: var(--scrollbar-thumb);
     border-radius: 4px;
 }
+
 ::-webkit-scrollbar-thumb:hover {
     opacity: 0.8;
 }
 
 @keyframes marquee {
-    0% { transform: translateX(0%); }
-    100% { transform: translateX(-50%); }
+    0% {
+        transform: translateX(0%);
+    }
+
+    100% {
+        transform: translateX(-50%);
+    }
 }
 
 .animate-marquee {

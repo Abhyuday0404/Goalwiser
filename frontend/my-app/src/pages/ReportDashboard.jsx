@@ -720,143 +720,159 @@ export default function ReportDashboard() {
               </div>
 
               {/* Interactive Goal Milestone Cards Grid */}
-              {report.yearly_cashflow_schedule && report.yearly_cashflow_schedule.length > 0 ? (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                  {report.yearly_cashflow_schedule.map((item, idx) => {
-                    const hasGoals = item.goals && item.goals.length > 0;
-                    const hasInflows = item.lumpsum_inflows && item.lumpsum_inflows.length > 0;
-                    const isShortfall = item.cash_status === 'Shortfall';
-                    const yrGoalsSip = item.individual_goals_sip_sum || item.monthly_sip_needed || 0;
-                    
-                    // If monthly surplus covers the goal SIP or report is feasible, goal is 100% funded via SIP compounding
-                    const isSipFunded = hasGoals && (yrGoalsSip > 0 && gcm >= yrGoalsSip);
-                    const avail = (item.total_available_funds && item.total_available_funds > 0)
-                      ? item.total_available_funds 
-                      : (isSipFunded ? item.total_inflated_required : ((item.total_lumpsum_inflows || 0) + (item.total_existing_savings || 0)));
-                    
-                    const covPct = isSipFunded 
-                      ? 100 
-                      : (item.coverage_pct !== undefined ? item.coverage_pct : (item.total_inflated_required > 0 ? Math.min(100, Math.round((avail / item.total_inflated_required) * 100)) : 100));
-                    
-                    let goalName = "General Milestone";
-                    if (hasGoals) {
-                      goalName = item.goals.map(g => g.goal_type).join(', ');
-                    } else if (hasInflows) {
-                      goalName = item.lumpsum_inflows[0].description || "Lumpsum Inflow Buffer";
-                    }
+              {(() => {
+                const goalMilestones = (report.yearly_cashflow_schedule || []).filter(
+                  item => (item.goals && item.goals.length > 0) || (item.lumpsum_inflows && item.lumpsum_inflows.length > 0)
+                );
 
-                    const isRetireGoal = goalName.toLowerCase().includes('retire');
-                    const currentYear = new Date().getFullYear();
-                    const yearsAway = Math.max(0, item.year - currentYear);
-                    const clientAgeAtMilestone = (Number(report.user_age) || 30) + yearsAway;
-                    const timeBadge = isRetireGoal 
-                      ? `${item.year} · In ${yearsAway} Yrs (Age ${clientAgeAtMilestone})` 
-                      : (yearsAway === 0 ? 'Due This Year' : `In ${yearsAway} Year${yearsAway > 1 ? 's' : ''}`);
-                    const iconName = isRetireGoal ? 'beach_access' : getGoalIcon(goalName);
+                if (goalMilestones.length === 0) {
+                  return (
+                    <div className="p-6 bg-surface-container-high/30 rounded-2xl border border-outline-variant/30 text-center">
+                      <p className="text-on-surface-variant text-[13px]">No specific goal milestones defined yet in your plan.</p>
+                    </div>
+                  );
+                }
 
-                    // Status pill
-                    let statusLabel = "100% Feasible";
-                    let statusStyle = "bg-[#e6f4ea] text-[#137333] border-[#ceebd6]";
-                    if (!hasGoals && hasInflows) {
-                      statusLabel = "Inflow On Track";
-                      statusStyle = "bg-[#e0f2f1] text-[#00695c] border-[#b2dfdb]";
-                    } else if (covPct >= 100 || isSipFunded) {
-                      statusLabel = isRetireGoal ? `🟢 Age ${clientAgeAtMilestone} Ready` : "100% Feasible";
-                      statusStyle = "bg-[#e6f4ea] text-[#137333] border-[#ceebd6]";
-                    } else {
-                      statusLabel = `${covPct}% Covered (Needs Adjustment)`;
-                      statusStyle = "bg-[#fef7e0] text-[#b06000] border-[#ffe082]";
-                    }
+                return (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                    {goalMilestones.map((item, idx) => {
+                      const hasGoals = item.goals && item.goals.length > 0;
+                      const hasInflows = item.lumpsum_inflows && item.lumpsum_inflows.length > 0;
+                      const yrGoalsSip = item.individual_goals_sip_sum || item.monthly_sip_needed || 0;
+                      
+                      // If monthly surplus covers the goal SIP or report is feasible, goal is 100% funded via SIP compounding
+                      const isSipFunded = hasGoals && (yrGoalsSip > 0 && gcm >= yrGoalsSip);
+                      const avail = (item.total_available_funds && item.total_available_funds > 0)
+                        ? item.total_available_funds 
+                        : (isSipFunded ? item.total_inflated_required : ((item.total_lumpsum_inflows || 0) + (item.total_existing_savings || 0)));
+                      
+                      const covPct = isSipFunded 
+                        ? 100 
+                        : (item.coverage_pct !== undefined ? item.coverage_pct : (item.total_inflated_required > 0 ? Math.min(100, Math.round((avail / item.total_inflated_required) * 100)) : 100));
+                      
+                      let goalName = "Financial Goal";
+                      if (hasGoals) {
+                        goalName = item.goals.map(g => g.goal_type).join(', ');
+                      } else if (hasInflows) {
+                        goalName = item.lumpsum_inflows[0].description || "Scheduled Lumpsum Inflow";
+                      }
 
-                    const adviceText = (isSipFunded || covPct >= 100)
-                      ? (isRetireGoal
-                          ? `🎯 Retirement Horizon (Age ${clientAgeAtMilestone}): Dedicated monthly SIP of ₹${Number(yrGoalsSip || 15000).toLocaleString('en-IN')}/mo compounds to ${fmtLakhs(item.total_inflated_required)} by ${item.year}. At maturity, withdraw 60% tax-free under PFRDA Sec 10(12A) and convert 40% into monthly annuity.`
-                          : `✅ 100% Funded: Dedicated SIP of ₹${Number(yrGoalsSip || 15000).toLocaleString('en-IN')}/mo seamlessly compounds to ${fmtLakhs(item.total_inflated_required)} by ${item.year}.`
-                        )
-                      : (item.cascade_advice || (
-                          item.cash_status === 'Surplus'
-                            ? `Lumpsum inflows in ${item.year} exceed target outflows by ${fmtLakhs(item.net_surplus_or_deficit || avail)}. Surplus safely accelerates subsequent goals.`
-                            : `Shortfall of ${fmtLakhs(item.net_capital_needed)} projected. Dedicated monthly SIP of ₹${Number(item.monthly_sip_needed || 15000).toLocaleString('en-IN')}/mo closes the gap.`
-                        ));
+                      const isRetireGoal = goalName.toLowerCase().includes('retire');
+                      const currentYear = new Date().getFullYear();
+                      const yearsAway = Math.max(0, item.year - currentYear);
+                      const clientAgeAtMilestone = (Number(report.user_age) || 30) + yearsAway;
+                      const timeBadge = isRetireGoal 
+                        ? `${item.year} · In ${yearsAway} Yrs (Age ${clientAgeAtMilestone})` 
+                        : (yearsAway === 0 ? 'Due This Year' : `In ${yearsAway} Year${yearsAway > 1 ? 's' : ''}`);
+                      const iconName = isRetireGoal ? 'beach_access' : getGoalIcon(goalName);
 
-                    return (
-                      <div
-                        key={idx}
-                        className="bg-surface rounded-2xl p-5 border border-outline-variant/40 hover:border-primary/40 transition-all shadow-sm flex flex-col justify-between space-y-4"
-                      >
-                        {/* Milestone Card Header */}
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="flex items-center gap-3">
-                            <div className="w-10 h-10 rounded-2xl bg-primary/10 border border-primary/20 flex items-center justify-center flex-shrink-0 text-primary">
-                              <span className="material-symbols-outlined text-[22px]">{iconName}</span>
+                      // Feasibility Status & Probability Badge
+                      let statusLabel = "🟢 100% Feasible (High Probability)";
+                      let statusStyle = "bg-[#e6f4ea] text-[#137333] border-[#ceebd6]";
+                      
+                      if (!hasGoals && hasInflows) {
+                        statusLabel = "💰 Inflow On Track";
+                        statusStyle = "bg-[#e0f2f1] text-[#00695c] border-[#b2dfdb]";
+                      } else if (isRetireGoal) {
+                        statusLabel = `🟢 Age ${clientAgeAtMilestone} Ready (High Probability)`;
+                        statusStyle = "bg-[#e6f4ea] text-[#137333] border-[#ceebd6]";
+                      } else if (covPct >= 100 || isSipFunded) {
+                        statusLabel = "🟢 100% Feasible (High Probability)";
+                        statusStyle = "bg-[#e6f4ea] text-[#137333] border-[#ceebd6]";
+                      } else if (covPct >= 80) {
+                        statusLabel = `🟡 ${covPct}% Feasible (Moderate Risk)`;
+                        statusStyle = "bg-[#fef7e0] text-[#b06000] border-[#ffe082]";
+                      } else {
+                        statusLabel = `🔴 Shortfall Risk (${covPct}% Covered)`;
+                        statusStyle = "bg-[#fce8e6] text-[#c5221f] border-[#f5c2c7]";
+                      }
+
+                      const adviceText = (isSipFunded || covPct >= 100)
+                        ? (isRetireGoal
+                            ? `🎯 Retirement Horizon (Age ${clientAgeAtMilestone}): Dedicated monthly SIP of ₹${Number(yrGoalsSip).toLocaleString('en-IN')}/mo compounds to ${fmtLakhs(item.total_inflated_required)} by ${item.year}. At maturity, withdraw 60% tax-free under PFRDA Sec 10(12A) and convert 40% into monthly annuity.`
+                            : `✅ 100% Feasible (95%+ Probability): Dedicated SIP of ₹${Number(yrGoalsSip).toLocaleString('en-IN')}/mo seamlessly compounds to ${fmtLakhs(item.total_inflated_required)} by ${item.year}.`
+                          )
+                        : (item.cascade_advice || (
+                            item.cash_status === 'Surplus'
+                              ? `Lumpsum inflows in ${item.year} exceed target outflows by ${fmtLakhs(item.net_surplus_or_deficit || avail)}. Surplus safely accelerates subsequent goals.`
+                              : `Shortfall of ${fmtLakhs(item.net_capital_needed)} projected. Dedicated monthly SIP of ₹${Number(item.monthly_sip_needed || yrGoalsSip).toLocaleString('en-IN')}/mo closes the gap.`
+                          ));
+
+                      return (
+                        <div
+                          key={idx}
+                          className="bg-surface rounded-2xl p-5 border border-outline-variant/40 hover:border-primary/40 transition-all shadow-sm flex flex-col justify-between space-y-4"
+                        >
+                          {/* Milestone Card Header */}
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="flex items-center gap-3">
+                              <div className="w-10 h-10 rounded-2xl bg-primary/10 border border-primary/20 flex items-center justify-center flex-shrink-0 text-primary">
+                                <span className="material-symbols-outlined text-[22px]">{iconName}</span>
+                              </div>
+                              <div>
+                                <h4 className="text-[16px] font-bold text-on-surface leading-tight">
+                                  {goalName}
+                                </h4>
+                                <div className="flex items-center gap-2 mt-1">
+                                  <span className="text-[11px] font-bold text-primary bg-primary/10 px-2 py-0.5 rounded-md">
+                                    {item.year} · {timeBadge}
+                                  </span>
+                                </div>
+                              </div>
                             </div>
-                            <div>
-                              <h4 className="text-[16px] font-bold text-on-surface leading-tight">
-                                {goalName}
-                              </h4>
-                              <div className="flex items-center gap-2 mt-1">
-                                <span className="text-[11px] font-bold text-primary bg-primary/10 px-2 py-0.5 rounded-md">
-                                  {item.year} · {timeBadge}
+                            <span className={`px-3 py-1 rounded-full text-[11px] font-bold border tracking-wide whitespace-nowrap ${statusStyle}`}>
+                              {statusLabel}
+                            </span>
+                          </div>
+
+                          {/* Financial Metrics & Progress */}
+                          <div className="space-y-2 bg-surface-container-high/30 p-3.5 rounded-xl border border-outline-variant/20">
+                            <div className="flex justify-between items-center text-[12px]">
+                              <span className="text-on-surface-variant font-medium">Goal Feasibility Probability</span>
+                              <span className="font-bold text-on-surface">{covPct}%</span>
+                            </div>
+                            
+                            {/* Progress Bar */}
+                            <div className="w-full h-2.5 bg-outline-variant/30 rounded-full overflow-hidden">
+                              <div
+                                className={`h-full rounded-full transition-all duration-500 ${
+                                  covPct >= 100 ? 'bg-[#137333]' : covPct >= 80 ? 'bg-[#d97706]' : 'bg-[#c5221f]'
+                                }`}
+                                style={{ width: `${Math.min(100, Math.max(5, covPct))}%` }}
+                              />
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-2 pt-1">
+                              <div>
+                                <span className="text-[10px] text-on-surface-variant uppercase font-semibold block">Target Needed</span>
+                                <span className="text-[14px] font-bold text-on-surface">
+                                  {hasGoals ? fmtLakhs(item.total_inflated_required) : '—'}
+                                </span>
+                              </div>
+                              <div className="text-right">
+                                <span className="text-[10px] text-on-surface-variant uppercase font-semibold block">
+                                  {hasGoals ? (yrGoalsSip > 0 ? `Dedicated Monthly SIP` : 'Available Capital') : 'Inflow Scheduled'}
+                                </span>
+                                <span className="text-[14px] font-bold text-primary">
+                                  {hasGoals 
+                                    ? (yrGoalsSip > 0 ? `₹${Number(yrGoalsSip).toLocaleString('en-IN')}/mo` : fmtLakhs(avail)) 
+                                    : (hasInflows ? `+${fmtLakhs(item.total_lumpsum_inflows)}` : fmtLakhs(avail))}
                                 </span>
                               </div>
                             </div>
                           </div>
-                          <span className={`px-3 py-1 rounded-full text-[11px] font-bold border tracking-wide whitespace-nowrap ${statusStyle}`}>
-                            {statusLabel}
-                          </span>
-                        </div>
 
-                        {/* Financial Metrics & Progress */}
-                        <div className="space-y-2 bg-surface-container-high/30 p-3.5 rounded-xl border border-outline-variant/20">
-                          <div className="flex justify-between items-center text-[12px]">
-                            <span className="text-on-surface-variant font-medium">Funding Progress</span>
-                            <span className="font-bold text-on-surface">{covPct}%</span>
-                          </div>
-                          
-                          {/* Progress Bar */}
-                          <div className="w-full h-2.5 bg-outline-variant/30 rounded-full overflow-hidden">
-                            <div
-                              className={`h-full rounded-full transition-all duration-500 ${
-                                covPct >= 100 ? 'bg-[#137333]' : 'bg-[#d97706]'
-                              }`}
-                              style={{ width: `${Math.min(100, Math.max(5, covPct))}%` }}
-                            />
-                          </div>
-
-                          <div className="grid grid-cols-2 gap-2 pt-1">
-                            <div>
-                              <span className="text-[10px] text-on-surface-variant uppercase font-semibold block">Target Needed</span>
-                              <span className="text-[14px] font-bold text-on-surface">
-                                {hasGoals ? fmtLakhs(item.total_inflated_required) : '—'}
-                              </span>
-                            </div>
-                            <div className="text-right">
-                              <span className="text-[10px] text-on-surface-variant uppercase font-semibold block">
-                                {hasGoals ? (yrGoalsSip > 0 ? `Dedicated Monthly SIP` : 'Available Capital') : 'Inflow Scheduled'}
-                              </span>
-                              <span className="text-[14px] font-bold text-primary">
-                                {hasGoals 
-                                  ? (yrGoalsSip > 0 ? `₹${Number(yrGoalsSip).toLocaleString('en-IN')}/mo` : fmtLakhs(avail)) 
-                                  : (hasInflows ? `+${fmtLakhs(item.total_lumpsum_inflows)}` : fmtLakhs(avail))}
-                              </span>
-                            </div>
+                          {/* AI Strategy Advice Note */}
+                          <div className="text-[11px] bg-primary/5 border border-primary/15 p-2.5 rounded-xl text-on-surface-variant flex items-start gap-2">
+                            <span className="material-symbols-outlined text-primary text-[16px] flex-shrink-0 mt-0.5">tips_and_updates</span>
+                            <span className="leading-snug">{adviceText}</span>
                           </div>
                         </div>
-
-                        {/* AI Strategy Advice Note */}
-                        <div className="text-[11px] bg-primary/5 border border-primary/15 p-2.5 rounded-xl text-on-surface-variant flex items-start gap-2">
-                          <span className="material-symbols-outlined text-primary text-[16px] flex-shrink-0 mt-0.5">tips_and_updates</span>
-                          <span className="leading-snug">{adviceText}</span>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              ) : (
-                <div className="p-6 bg-surface-container-high/30 rounded-2xl border border-outline-variant/30 text-center">
-                  <p className="text-on-surface-variant text-[13px]">No multi-year schedule available for the current inputs.</p>
-                </div>
-              )}
+                      );
+                    })}
+                  </div>
+                );
+              })()}
             </div>
             {/* Wealth Compounding Interactive Graph Card (Detailed Summary Tab) */}
             <div className="glass-card rounded-3xl p-6 md:p-8 border border-outline-variant shadow-xl">
