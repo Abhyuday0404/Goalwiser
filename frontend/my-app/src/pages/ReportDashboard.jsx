@@ -527,13 +527,32 @@ export default function ReportDashboard() {
             </button>
           </div>
 
-          <button
-            onClick={() => navigate('/questionnaire')}
-            className="w-full py-2.5 rounded-xl bg-[#f59e0b] hover:bg-[#d97706] text-[#17302d] text-[12px] font-bold uppercase tracking-wider hover:shadow-lg transition-all shadow-md flex items-center justify-center gap-1.5 cursor-pointer"
-          >
-            <span className="material-symbols-outlined text-[16px]">add_circle</span>
-            New Plan
-          </button>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              onClick={() => {
+                const savedForm = location.state?.form || (() => {
+                  try {
+                    const s = localStorage.getItem('goalwiser_form_data');
+                    return s ? JSON.parse(s) : null;
+                  } catch (e) { return null; }
+                })();
+                navigate('/questionnaire', { state: { form: savedForm, editMode: true } });
+              }}
+              className="w-full py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/20 text-[11px] font-bold uppercase tracking-wider transition-all flex items-center justify-center gap-1 cursor-pointer"
+              title="Edit your submitted inputs"
+            >
+              <span className="material-symbols-outlined text-[15px]">edit</span>
+              Edit Plan
+            </button>
+            <button
+              onClick={() => navigate('/questionnaire')}
+              className="w-full py-2.5 rounded-xl bg-[#f59e0b] hover:bg-[#d97706] text-[#17302d] text-[11px] font-bold uppercase tracking-wider transition-all shadow-md flex items-center justify-center gap-1 cursor-pointer"
+              title="Start a new plan from scratch"
+            >
+              <span className="material-symbols-outlined text-[15px]">add_circle</span>
+              New Plan
+            </button>
+          </div>
         </div>
       </nav>
 

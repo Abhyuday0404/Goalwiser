@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import ThemeToggle from '../components/ThemeToggle';
 import { useAuth } from '../context/AuthContext';
 
@@ -224,14 +224,47 @@ export function getAmountWordsDisplay(val, isLakhs = false) {
 
   const words = numberToWordsIndian(rupees);
   if (!words) return null;
+
+  let shortFormat = '';
+  if (rupees >= 10000000) {
+    const cr = (rupees / 10000000).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+    shortFormat = `₹ ${cr} Crore${rupees >= 20000000 ? 's' : ''}`;
+  } else if (rupees >= 100000) {
+    const lakh = (rupees / 100000).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+    shortFormat = `₹ ${lakh} Lakh${rupees >= 200000 ? 's' : ''}`;
+  } else if (rupees >= 1000) {
+    const th = (rupees / 1000).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+    shortFormat = `₹ ${th} Thousand`;
+  } else {
+    shortFormat = `₹ ${rupees.toLocaleString('en-IN')}`;
+  }
+
   const formattedCurrency = formatIndianCurrency(rupees);
 
   return {
     rupees,
     words,
+    shortFormat,
     formattedCurrency,
-    displayStr: `In Words: ${words} (${formattedCurrency})`
+    displayStr: `${shortFormat} (${words})`
   };
+}
+
+export function AmountWordsBadge({ value, isLakhs = false }) {
+  const info = getAmountWordsDisplay(value, isLakhs);
+  if (!info) return null;
+
+  return (
+    <div className="mt-1.5 inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#f0f7f6] border border-[#cce3e1] text-[#132625] transition-all shadow-2xs">
+      <span className="material-symbols-outlined text-[15px] text-[#f59e0b]">payments</span>
+      <span className="text-[12px] font-extrabold tracking-tight text-[#132625]">
+        {info.shortFormat}
+      </span>
+      <span className="text-[11px] text-[#475569] font-medium">
+        ({info.words})
+      </span>
+    </div>
+  );
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -331,6 +364,7 @@ const Toggle = ({ label, checked, onChange, hint }) => (
 
 export default function Questionnaire() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { user, isAuthenticated, saveReport } = useAuth();
   const [step, setStep] = useState(1);
 
@@ -339,7 +373,36 @@ export default function Questionnaire() {
       navigate('/login', { state: { from: { pathname: '/questionnaire' } } });
     }
   }, [isAuthenticated, navigate]);
-  const [form, setForm] = useState(initialForm);
+
+  const [form, setForm] = useState(() => {
+    const saved = location.state?.form || (() => {
+      try {
+        const stored = localStorage.getItem('goalwiser_form_data');
+        return stored ? JSON.parse(stored) : null;
+      } catch (e) {
+        return null;
+      }
+    })();
+
+    if (saved && typeof saved === 'object') {
+      return {
+        ...initialForm,
+        ...saved,
+        section_a: { ...initialForm.section_a, ...(saved.section_a || {}) },
+        epf: { ...initialForm.epf, ...(saved.epf || {}) },
+        ppf: { ...initialForm.ppf, ...(saved.ppf || {}) },
+        nps: { ...initialForm.nps, ...(saved.nps || {}) },
+        vpf: { ...initialForm.vpf, ...(saved.vpf || {}) },
+        superannuation: { ...initialForm.superannuation, ...(saved.superannuation || {}) },
+        other_retirement: { ...initialForm.other_retirement, ...(saved.other_retirement || {}) },
+        goals: Array.isArray(saved.goals) && saved.goals.length > 0 ? saved.goals : initialForm.goals,
+        loans: Array.isArray(saved.loans) ? saved.loans : initialForm.loans,
+        lumpsum_inflows: Array.isArray(saved.lumpsum_inflows) ? saved.lumpsum_inflows : initialForm.lumpsum_inflows,
+      };
+    }
+    return initialForm;
+  });
+
   const [currentRiskQ, setCurrentRiskQ] = useState(0);
   const [expandedGoalIndex, setExpandedGoalIndex] = useState(0);
   const [submitting, setSubmitting] = useState(false);
@@ -581,7 +644,10 @@ export default function Questionnaire() {
                     console.warn('Could not save report:', e);
                   }
                 }
-                navigate('/dashboard', { state: { report: data.report } });
+                try {
+                  localStorage.setItem('goalwiser_form_data', JSON.stringify(form));
+                } catch (e) {}
+                navigate('/dashboard', { state: { report: data.report, form: form } });
                 return;
               } else if (data.type === "error") {
                 throw new Error(data.detail);
@@ -683,11 +749,12 @@ export default function Questionnaire() {
         <div className="py-4 space-y-1 flex-1 overflow-y-auto">
           {STEPS.map((s) => {
             const isActive = step === s.id;
-            const isCompleted = step > s.id;
+            const hasSavedData = Boolean(form.age || form.monthly_income || (form.goals && form.goals[0]?.goal_amount));
+            const isCompleted = step > s.id || hasSavedData;
             return (
               <div
                 key={s.id}
-                onClick={() => { if (s.id < step) setStep(s.id); }}
+                onClick={() => setStep(s.id)}
                 className={`flex items-center gap-3.5 px-6 py-3.5 text-[13px] font-semibold transition-all cursor-pointer relative ${
                   isActive
                     ? 'bg-[#1c3634] text-white border-l-4 border-[#f59e0b]'
@@ -697,7 +764,7 @@ export default function Questionnaire() {
                 }`}
               >
                 <span className={`material-symbols-outlined text-[18px] ${isActive ? 'text-[#f59e0b]' : isCompleted ? 'text-[#f59e0b]' : 'text-[#526461]'}`}>
-                  {isCompleted ? 'check_circle' : s.icon}
+                  {isCompleted && !isActive ? 'check_circle' : s.icon}
                 </span>
                 <span>{s.label}</span>
               </div>
@@ -734,6 +801,16 @@ export default function Questionnaire() {
 
         {/* Canvas & Form Container */}
         <div className="w-full max-w-4xl mx-auto px-4 md:px-10 pt-8 md:pt-12">
+          {/* Edit Mode Banner */}
+          {location.state?.editMode && (
+            <div className="mb-6 p-4 rounded-xl bg-[#f0f7f6] border border-[#cce3e1] flex items-center justify-between shadow-xs">
+              <div className="flex items-center gap-3 text-[#132625] font-bold text-[13px]">
+                <span className="material-symbols-outlined text-[#f59e0b]">edit_note</span>
+                <span>Editing Your Existing Plan — All your previous inputs have been loaded below. Modify any values and click Continue to update your roadmap.</span>
+              </div>
+            </div>
+          )}
+
           {/* Section Header */}
           <div className="mb-8">
             <h1 className="text-[32px] md:text-[36px] font-extrabold text-[#0f172a] tracking-tight mb-2">
@@ -883,6 +960,7 @@ export default function Questionnaire() {
                         className="w-full bg-[#f8fafc] border border-[#cbd5e1] focus:border-[#132625] focus:bg-white text-[14px] text-[#0f172a] font-medium pl-9 pr-4 py-3 rounded-lg outline-none transition-all"
                       />
                     </div>
+                    <AmountWordsBadge value={form.monthly_income} />
                     <p className="text-[11px] text-[#64748b] mt-1.5">Net after taxes.</p>
                   </div>
 
@@ -919,6 +997,7 @@ export default function Questionnaire() {
                           className="w-full bg-[#f8fafc] border border-[#cbd5e1] focus:border-[#132625] focus:bg-white text-[14px] text-[#0f172a] font-medium pl-9 pr-4 py-3 rounded-lg outline-none transition-all"
                         />
                       </div>
+                      <AmountWordsBadge value={form.fixed_expenses} />
                       <p className="text-[11px] text-[#64748b] mt-1.5">Rent, EMIs, utilities.</p>
                     </div>
 
@@ -935,6 +1014,7 @@ export default function Questionnaire() {
                           className="w-full bg-[#f8fafc] border border-[#cbd5e1] focus:border-[#132625] focus:bg-white text-[14px] text-[#0f172a] font-medium pl-9 pr-4 py-3 rounded-lg outline-none transition-all"
                         />
                       </div>
+                      <AmountWordsBadge value={form.discretionary_expenses} />
                       <p className="text-[11px] text-[#64748b] mt-1.5">Food, entertainment, lifestyle.</p>
                     </div>
                   </div>
@@ -952,6 +1032,7 @@ export default function Questionnaire() {
                         className="w-full bg-[#f8fafc] border border-[#cbd5e1] focus:border-[#132625] focus:bg-white text-[14px] text-[#0f172a] font-medium pl-9 pr-4 py-3 rounded-lg outline-none transition-all"
                       />
                     </div>
+                    <AmountWordsBadge value={form.liquid_savings} />
                     <p className="text-[11px] text-[#64748b] mt-1.5">Cash in savings/FD easily accessible.</p>
                   </div>
 
@@ -987,6 +1068,7 @@ export default function Questionnaire() {
                               <div>
                                 <label className="block text-[10px] font-bold text-[#64748b] uppercase tracking-wider mb-1">Outstanding (₹)</label>
                                 <input type="number" value={loan.outstanding} onChange={e => updateLoan(i, 'outstanding', e.target.value)} placeholder="0" className="w-full bg-white border border-[#cbd5e1] rounded-lg py-2.5 px-3 text-[13px] outline-none" />
+                                <AmountWordsBadge value={loan.outstanding} />
                               </div>
                               <div>
                                 <label className="block text-[10px] font-bold text-[#64748b] uppercase tracking-wider mb-1">Interest Rate (%)</label>
@@ -995,6 +1077,7 @@ export default function Questionnaire() {
                               <div>
                                 <label className="block text-[10px] font-bold text-[#64748b] uppercase tracking-wider mb-1">EMI / Month (₹)</label>
                                 <input type="number" value={loan.emi} onChange={e => updateLoan(i, 'emi', e.target.value)} placeholder="0" className="w-full bg-white border border-[#cbd5e1] rounded-lg py-2.5 px-3 text-[13px] outline-none" />
+                                <AmountWordsBadge value={loan.emi} />
                               </div>
                             </div>
                           </div>
@@ -1021,14 +1104,17 @@ export default function Questionnaire() {
                         <div>
                           <label className="block text-[10px] font-bold text-[#64748b] uppercase tracking-wider mb-1">Current EPF Balance (₹)</label>
                           <input type="number" value={form.epf.balance} onChange={e => setNested('epf', 'balance', e.target.value)} placeholder="0" className="w-full bg-white border border-[#cbd5e1] rounded-lg py-2.5 px-3 text-[13px] outline-none" />
+                          <AmountWordsBadge value={form.epf.balance} />
                         </div>
                         <div>
                           <label className="block text-[10px] font-bold text-[#64748b] uppercase tracking-wider mb-1">Your Monthly (₹)</label>
                           <input type="number" value={form.epf.monthly_employee} onChange={e => setNested('epf', 'monthly_employee', e.target.value)} placeholder="0" className="w-full bg-white border border-[#cbd5e1] rounded-lg py-2.5 px-3 text-[13px] outline-none" />
+                          <AmountWordsBadge value={form.epf.monthly_employee} />
                         </div>
                         <div>
                           <label className="block text-[10px] font-bold text-[#64748b] uppercase tracking-wider mb-1">Employer Monthly (₹)</label>
                           <input type="number" value={form.epf.monthly_employer} onChange={e => setNested('epf', 'monthly_employer', e.target.value)} placeholder="0" className="w-full bg-white border border-[#cbd5e1] rounded-lg py-2.5 px-3 text-[13px] outline-none" />
+                          <AmountWordsBadge value={form.epf.monthly_employer} />
                         </div>
                       </div>
                     )}
@@ -1047,10 +1133,12 @@ export default function Questionnaire() {
                         <div>
                           <label className="block text-[10px] font-bold text-[#64748b] uppercase tracking-wider mb-1">PPF Balance (₹)</label>
                           <input type="number" value={form.ppf.balance} onChange={e => setNested('ppf', 'balance', e.target.value)} placeholder="0" className="w-full bg-white border border-[#cbd5e1] rounded-lg py-2.5 px-3 text-[13px] outline-none" />
+                          <AmountWordsBadge value={form.ppf.balance} />
                         </div>
                         <div>
                           <label className="block text-[10px] font-bold text-[#64748b] uppercase tracking-wider mb-1">Monthly Contribution (₹)</label>
                           <input type="number" value={form.ppf.monthly_contribution} onChange={e => setNested('ppf', 'monthly_contribution', e.target.value)} placeholder="0" className="w-full bg-white border border-[#cbd5e1] rounded-lg py-2.5 px-3 text-[13px] outline-none" />
+                          <AmountWordsBadge value={form.ppf.monthly_contribution} />
                         </div>
                       </div>
                     )}
@@ -1070,10 +1158,12 @@ export default function Questionnaire() {
                           <div>
                             <label className="block text-[10px] font-bold text-[#64748b] uppercase tracking-wider mb-1">NPS Balance (₹)</label>
                             <input type="number" value={form.nps.balance} onChange={e => setNested('nps', 'balance', e.target.value)} placeholder="0" className="w-full bg-white border border-[#cbd5e1] rounded-lg py-2.5 px-3 text-[13px] outline-none" />
+                            <AmountWordsBadge value={form.nps.balance} />
                           </div>
                           <div>
                             <label className="block text-[10px] font-bold text-[#64748b] uppercase tracking-wider mb-1">Monthly Contribution (₹)</label>
                             <input type="number" value={form.nps.monthly_contribution} onChange={e => setNested('nps', 'monthly_contribution', e.target.value)} placeholder="0" className="w-full bg-white border border-[#cbd5e1] rounded-lg py-2.5 px-3 text-[13px] outline-none" />
+                            <AmountWordsBadge value={form.nps.monthly_contribution} />
                           </div>
                         </div>
                       </div>
@@ -1098,6 +1188,7 @@ export default function Questionnaire() {
                       <div className="pt-3 border-t border-[#e2e8f0]">
                         <label className="block text-[11px] font-bold text-[#475569] uppercase tracking-wider mb-2">Total Sum Assured (₹)</label>
                         <input type="number" value={form.life_sum_assured} onChange={handleChange} name="life_sum_assured" placeholder="e.g. 10000000 (1 Crore)" className="w-full bg-white border border-[#cbd5e1] rounded-lg py-3 px-4 text-[14px] outline-none" />
+                        <AmountWordsBadge value={form.life_sum_assured} />
                       </div>
                     )}
                   </div>
@@ -1115,6 +1206,7 @@ export default function Questionnaire() {
                       <div className="pt-3 border-t border-[#e2e8f0]">
                         <label className="block text-[11px] font-bold text-[#475569] uppercase tracking-wider mb-2">Total Sum Insured (₹)</label>
                         <input type="number" value={form.health_sum_insured} onChange={handleChange} name="health_sum_insured" placeholder="e.g. 1000000 (10 Lakhs)" className="w-full bg-white border border-[#cbd5e1] rounded-lg py-3 px-4 text-[14px] outline-none" />
+                        <AmountWordsBadge value={form.health_sum_insured} />
                       </div>
                     )}
                   </div>
@@ -1205,12 +1297,7 @@ export default function Questionnaire() {
                           </div>
 
                           {/* In Words Display */}
-                          {targetWords && (
-                            <div className="mt-3 p-3 bg-[#f0f7f6] rounded-lg border border-[#cce3e1] flex items-center gap-2 text-[12px] font-semibold text-[#132625]">
-                              <span className="material-symbols-outlined text-[16px] text-[#f59e0b]">info</span>
-                              <span>{targetWords.displayStr}</span>
-                            </div>
-                          )}
+                          <AmountWordsBadge value={goal.goal_amount} isLakhs={true} />
                         </div>
 
                         {/* Target Timeline */}
@@ -1272,10 +1359,13 @@ export default function Questionnaire() {
                   ) : (
                     <div className="space-y-3">
                       {form.lumpsum_inflows.map((inflow, i) => (
-                        <div key={i} className="p-4 rounded-lg bg-[#f8fafc] border border-[#e2e8f0] flex items-center gap-4">
-                          <input type="number" placeholder="Inflow Amount (₹)" value={inflow.amount} onChange={e => updateInflow(i, 'amount', e.target.value)} className="w-1/2 bg-white border border-[#cbd5e1] rounded-lg py-2.5 px-3 text-[13px]" />
-                          <input type="number" placeholder="Expected Year" value={inflow.expected_year} onChange={e => updateInflow(i, 'expected_year', e.target.value)} className="w-1/2 bg-white border border-[#cbd5e1] rounded-lg py-2.5 px-3 text-[13px]" />
-                          <button type="button" onClick={() => removeInflow(i)} className="text-red-500"><span className="material-symbols-outlined">delete</span></button>
+                        <div key={i} className="p-4 rounded-lg bg-[#f8fafc] border border-[#e2e8f0] space-y-2">
+                          <div className="flex items-center gap-4">
+                            <input type="number" placeholder="Inflow Amount (₹)" value={inflow.amount} onChange={e => updateInflow(i, 'amount', e.target.value)} className="w-1/2 bg-white border border-[#cbd5e1] rounded-lg py-2.5 px-3 text-[13px]" />
+                            <input type="number" placeholder="Expected Year" value={inflow.expected_year} onChange={e => updateInflow(i, 'expected_year', e.target.value)} className="w-1/2 bg-white border border-[#cbd5e1] rounded-lg py-2.5 px-3 text-[13px]" />
+                            <button type="button" onClick={() => removeInflow(i)} className="text-red-500"><span className="material-symbols-outlined">delete</span></button>
+                          </div>
+                          <AmountWordsBadge value={inflow.amount} />
                         </div>
                       ))}
                     </div>

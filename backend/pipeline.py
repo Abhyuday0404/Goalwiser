@@ -373,6 +373,7 @@ async def goal_planning_node(state: PlanState) -> PlanState:
         "inflation_rate": inflation,
         "user_age": user_age,
         "retirement_age": retire_age,
+        "life_expectancy_age": 75,
         "nps_balance": nps_bal,
         "monthly_surplus": state.get("goal_contribution_monthly", 0),
     })

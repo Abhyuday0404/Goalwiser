@@ -337,23 +337,40 @@ def build_yearly_cashflow_schedule(
     inflation_rate: float = 0.06,
     user_age: int = 30,
     retirement_age: int = 60,
+    life_expectancy_age: int = 75,
     nps_balance: float = 0.0,
     pension_monthly: float = 0.0,
     monthly_surplus: float = 0.0,
 ) -> list[dict]:
     """
-    Builds a chronological year-by-year cash requirement and liquidity schedule.
+    Builds a chronological year-by-year cash requirement and liquidity schedule up to age 75.
     Groups goals, lumpsum inflows, and pension payouts by target calendar year.
-    Calculates today's amount, inflated target, matched inflows, net capital needed,
-    goal-wise SIP breakdown, unallocated monthly surplus, early retirement risk audit,
-    NPS/Pension withdrawal advice, and cash status (Surplus / Shortfall / Balanced).
+    Calculates pre-retirement goal accumulation and post-retirement living expense decumulation,
+    NPS/Pension withdrawal advice, and cash status (Surplus / Shortfall / Balanced) for every year.
     """
     import datetime
     from typing import Any
     current_year = datetime.date.today().year
     retire_year = current_year + max(0, retirement_age - user_age)
+    horizon_age = max(user_age + 1, life_expectancy_age)
+    end_year = current_year + max(0, horizon_age - user_age)
 
     yearly_map: dict[int, dict[str, Any]] = {}
+
+    # Initialize all years from current_year to end_year (Age 75)
+    for yr in range(current_year, end_year + 1):
+        t_yr = yr - current_year
+        yearly_map[yr] = {
+            "year": yr,
+            "timeline_years": float(t_yr),
+            "goals": [],
+            "total_today_amount": 0.0,
+            "total_inflated_required": 0.0,
+            "total_existing_savings": 0.0,
+            "total_loan_financed": 0.0,
+            "lumpsum_inflows": [],
+            "total_lumpsum_inflows": 0.0,
+        }
 
     for goal in goals:
         g_type = goal.get("goal_type", "Financial Goal")
@@ -390,9 +407,10 @@ def build_yearly_cashflow_schedule(
             g_sip = 0.0
 
         if goal_year not in yearly_map:
+            t_yr = max(0, goal_year - current_year)
             yearly_map[goal_year] = {
                 "year": goal_year,
-                "timeline_years": round(t_years, 1),
+                "timeline_years": float(t_yr),
                 "goals": [],
                 "total_today_amount": 0.0,
                 "total_inflated_required": 0.0,
@@ -422,10 +440,10 @@ def build_yearly_cashflow_schedule(
         desc = inflow.get("description", "Future Lumpsum Inflow")
 
         if year not in yearly_map:
-            t_years = max(0, year - current_year)
+            t_yr = max(0, year - current_year)
             yearly_map[year] = {
                 "year": year,
-                "timeline_years": float(t_years),
+                "timeline_years": float(t_yr),
                 "goals": [],
                 "total_today_amount": 0.0,
                 "total_inflated_required": 0.0,
@@ -441,13 +459,19 @@ def build_yearly_cashflow_schedule(
         })
         yearly_map[year]["total_lumpsum_inflows"] += amount
 
-    # Map recurring pension/annuity income starting at retirement
-    if pension_monthly > 0:
-        annual_pension = pension_monthly * 12
+    # Map recurring pension/annuity income starting at retirement up to end_year (Age 75)
+    # If explicit pension_monthly isn't provided, estimate default annuity from 40% NPS conversion
+    est_annuity_monthly = pension_monthly
+    if est_annuity_monthly <= 0 and nps_balance > 0:
+        # 40% mandatory annuity at 6% annual yield
+        est_annuity_monthly = (nps_balance * 0.40 * 0.06) / 12
+
+    if est_annuity_monthly > 0:
+        annual_pension = est_annuity_monthly * 12
         for year in yearly_map.keys():
             if year >= retire_year:
                 yearly_map[year]["lumpsum_inflows"].append({
-                    "description": "Annual Pension Income (LIC/EPS/Annuity)",
+                    "description": "Annual Pension Income (Annuity / NPS Payout)",
                     "amount": round(annual_pension, 2),
                 })
                 yearly_map[year]["total_lumpsum_inflows"] += annual_pension
@@ -457,6 +481,7 @@ def build_yearly_cashflow_schedule(
 
     for yr in sorted(yearly_map.keys()):
         data = yearly_map[yr]
+        client_age = user_age + (yr - current_year)
         inflated_req = data["total_inflated_required"]
         existing_sav = data["total_existing_savings"]
         loan_fin = data["total_loan_financed"]
@@ -470,38 +495,50 @@ def build_yearly_cashflow_schedule(
         total_active_sip_needed += yr_sip_sum
 
         t_years = data["timeline_years"]
-        if net_needed > 0 and t_years > 0:
-            n_months = t_years * 12
-            r_monthly = 0.10 / 12
-            sip_needed = net_needed * r_monthly / (((1 + r_monthly) ** n_months - 1) * (1 + r_monthly))
-            sip_needed = round(sip_needed, 2)
-            
-            effective_sip = yr_sip_sum if yr_sip_sum > 0 else sip_needed
-            if monthly_surplus >= effective_sip:
-                # User has sufficient cashflow surplus to fund the required SIP
-                projected_sip_corpus = effective_sip * (((1 + r_monthly) ** n_months - 1) / r_monthly) * (1 + r_monthly)
-                total_available = round(existing_sav + inflows + loan_fin + projected_sip_corpus, 2)
+        if yr < retire_year:
+            # Pre-retirement phase logic
+            if net_needed > 0 and t_years > 0:
+                n_months = t_years * 12
+                r_monthly = 0.10 / 12
+                sip_needed = net_needed * r_monthly / (((1 + r_monthly) ** n_months - 1) * (1 + r_monthly))
+                sip_needed = round(sip_needed, 2)
+                
+                effective_sip = yr_sip_sum if yr_sip_sum > 0 else sip_needed
+                if monthly_surplus >= effective_sip:
+                    projected_sip_corpus = effective_sip * (((1 + r_monthly) ** n_months - 1) / r_monthly) * (1 + r_monthly)
+                    total_available = round(existing_sav + inflows + loan_fin + projected_sip_corpus, 2)
+                    coverage_pct = 100.0
+                    verdict = f"✅ 100% Feasible via ₹{effective_sip:,.0f}/mo SIP"
+                    status = "Surplus"
+                else:
+                    total_available = round(existing_sav + inflows + loan_fin, 2)
+                    coverage_pct = round((total_available / inflated_req * 100), 1) if inflated_req > 0 else 100.0
+                    coverage_pct = min(100.0, max(0.0, coverage_pct))
+                    verdict = f"Requires ₹{sip_needed:,.0f}/mo SIP"
+                    status = "Shortfall"
+            elif net_needed <= 0:
+                sip_needed = 0.0
+                total_available = round(existing_sav + inflows + loan_fin, 2)
                 coverage_pct = 100.0
-                verdict = f"✅ 100% Feasible via ₹{effective_sip:,.0f}/mo SIP"
-                status = "Surplus"
+                verdict = "Fully Covered / 100% Feasible"
+                status = "Surplus" if net_diff >= 0 else "Balanced"
             else:
+                sip_needed = net_needed
                 total_available = round(existing_sav + inflows + loan_fin, 2)
                 coverage_pct = round((total_available / inflated_req * 100), 1) if inflated_req > 0 else 100.0
-                coverage_pct = min(100.0, max(0.0, coverage_pct))
-                verdict = f"Requires ₹{sip_needed:,.0f}/mo SIP"
+                verdict = "Immediate Capital Required"
                 status = "Shortfall"
-        elif net_needed <= 0:
+        else:
+            # Post-retirement decumulation phase logic
             sip_needed = 0.0
             total_available = round(existing_sav + inflows + loan_fin, 2)
-            coverage_pct = 100.0
-            verdict = "Fully Covered / 100% Feasible"
-            status = "Surplus" if net_diff >= 0 else "Balanced"
-        else:
-            sip_needed = net_needed
-            total_available = round(existing_sav + inflows + loan_fin, 2)
-            coverage_pct = round((total_available / inflated_req * 100), 1) if inflated_req > 0 else 100.0
-            verdict = "Immediate Capital Required"
-            status = "Shortfall"
+            coverage_pct = 100.0 if inflated_req <= 0 else min(100.0, max(0.0, round(total_available / inflated_req * 100, 1)))
+            if inflows > 0 or total_available >= inflated_req:
+                verdict = f"🏖️ Retirement Decumulation (Age {client_age}): Income / Annuity Funded"
+                status = "Surplus" if inflows >= inflated_req else "Balanced"
+            else:
+                verdict = f"⚠️ Post-Retirement Shortfall (Age {client_age})"
+                status = "Shortfall"
 
         # PFRDA NPS & Pension withdrawal advice per year
         if yr < retire_year:
@@ -510,13 +547,15 @@ def build_yearly_cashflow_schedule(
                 nps_advice = f"🔒 Hold NPS untouched until Age {retirement_age}. If severe shortfall, PFRDA Section 10(12B) permits 25% tax-free partial withdrawal (up to ₹{partial_tax_free_max:,.0f}) for education/marriage."
             else:
                 nps_advice = f"🔒 Keep NPS growing untouched until retirement (Age {retirement_age}) to preserve Sec 80CCD(1B) tax benefits."
-        else:
+        elif yr == retire_year:
             nps_advice = f"🎯 Age {retirement_age} Retirement Reached: Withdraw up to 60% tax-free lump sum under Section 10(12A). Mandatory 40% converts into monthly annuity pension."
+        else:
+            nps_advice = f"🏖️ Post-Retirement Phase (Age {client_age}): Annuity payout yields monthly pension while remaining corpus compounds safely."
 
         # Early Retirement Audit ("What if he retires before the goals?")
         is_early_retire_risk = yr > retire_year or (retire_year <= yr and yr < current_year + 10)
         if yr > retire_year:
-            early_retire_audit = f"⚠️ Early Retirement Active: Salary cash flow ended at Age {retirement_age}. Outflows in {yr} must be funded from accumulated pension corpus, annuity payouts, or liquid debt bridge."
+            early_retire_audit = f"⚠️ Post-Retirement Phase: Salary cash flow ended at Age {retirement_age}. Outflows in {yr} are funded from annuity payouts & retirement corpus buffer."
         else:
             early_retire_audit = f"✅ Active Working Years: Goals funded via monthly salary surplus. If premature retirement occurs before {yr}, 80% of NPS must be annuitized and goal SIPs shifted to liquid reserves."
 
@@ -529,7 +568,9 @@ def build_yearly_cashflow_schedule(
                 prev_yr = sorted(yearly_map.keys())[0]
                 cascade_advice = f"⚡ Sequential SIP Cascade: In {prev_yr}, after Primary Goal is completed, its freed-up SIP automatically cascades into Year {yr} target, accelerating compounding."
         elif inflows > 0:
-            cascade_advice = f"💰 Lumpsum Inflow Year: ₹{inflows:,.0f} scheduled in {yr}. Reinvest into future milestone portfolios."
+            cascade_advice = f"💰 Lumpsum Inflow Year: ₹{inflows:,.0f} scheduled in {yr}. Reinvest into post-retirement yield assets."
+        elif yr >= retire_year:
+            cascade_advice = f"🏖️ Retirement Decumulation Year (Age {client_age}): Maintain 4-star debt/equity balance and draw down structured SWP."
         else:
             cascade_advice = f"📈 Active Compounding Year: Continue structured monthly contributions."
 
@@ -556,27 +597,26 @@ def build_yearly_cashflow_schedule(
             "cash_status": status,
         })
 
-    # Compute dynamic Financial Audit Ledger till the user's last target goal year
-    all_target_years = list(yearly_map.keys())
-    max_goal_year = max(all_target_years) if all_target_years else (current_year + 5)
-    last_roadmap_year = max_goal_year
-    total_roadmap_years = max(1, (last_roadmap_year - current_year) + 1)
+    # Compute dynamic Financial Audit Ledger till age 75
+    total_roadmap_years = max(1, (end_year - current_year) + 1)
 
     full_15yr_ledger = []
     compounded_val = monthly_surplus * 6  # starting liquid cushion
     cum_invested = monthly_surplus * 6
-    r_monthly = 0.102 / 12  # 10.2% expected CAGR
+    r_monthly_working = 0.102 / 12  # 10.2% CAGR during working years
+    r_monthly_retire = 0.065 / 12   # 6.5% CAGR conservative return post-retirement
 
     for yr_idx in range(total_roadmap_years):
         c_yr = current_year + yr_idx
         c_age = user_age + yr_idx
         is_working = c_yr < retire_year
-        annual_dep = (monthly_surplus * 12) if is_working else 0.0
 
         if yr_idx > 0:
+            r_m = r_monthly_working if is_working else r_monthly_retire
             for _ in range(12):
-                compounded_val = (compounded_val + (monthly_surplus if is_working else 0.0)) * (1 + r_monthly)
-                cum_invested += (monthly_surplus if is_working else 0.0)
+                dep = monthly_surplus if is_working else 0.0
+                compounded_val = (compounded_val + dep) * (1 + r_m)
+                cum_invested += dep
 
         yr_goals = yearly_map.get(c_yr, {}).get("goals", [])
         yr_inflows = yearly_map.get(c_yr, {}).get("lumpsum_inflows", [])
@@ -588,9 +628,11 @@ def build_yearly_cashflow_schedule(
             action = f"🎯 Milestone Outflow: Execute {goal_desc} target payout of ₹{yr_outflow:,.0f}. Reallocate remaining portfolio."
         elif yr_inflow_sum > 0 and yr_inflows:
             inflow_desc = yr_inflows[0].get('description', 'Lumpsum Inflow')
-            action = f"💰 Lumpsum Inflow: Receive ₹{yr_inflow_sum:,.0f} ({inflow_desc}). Reinvest immediately into growth funds."
+            action = f"💰 Inflow Payout: Receive ₹{yr_inflow_sum:,.0f} ({inflow_desc})."
         elif c_yr == retire_year:
             action = f"🎉 Retirement Year (Age {c_age}): Initiate 60% tax-free NPS lump sum (Sec 10(12A)) and convert 40% into annuity pension."
+        elif c_yr > retire_year:
+            action = f"🏖️ Retirement Decumulation (Age {c_age}): Annuity payout active. Portfolio compounded conservatively at 6.5% CAGR."
         else:
             action = f"📈 Compounding Year: Continue monthly SIP of ₹{monthly_surplus:,.0f}. Annual 10% rebalancing between equity and debt."
 
@@ -600,7 +642,7 @@ def build_yearly_cashflow_schedule(
             "timeline_years": yr_idx,
             "working_status": "Active" if is_working else "Retired",
             "monthly_sip": round(monthly_surplus if is_working else 0.0, 2),
-            "annual_deposit": round(annual_dep, 2),
+            "annual_deposit": round((monthly_surplus * 12) if is_working else 0.0, 2),
             "cumulative_invested": round(cum_invested, 2),
             "projected_portfolio_value": round(compounded_val, 2),
             "goal_outflow": round(yr_outflow, 2),
