@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, PieChart, Pie, Cell } from 'recharts';
+import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, PieChart, Pie, Cell } from 'recharts';
 import ThemeToggle from '../components/ThemeToggle';
 import { useAuth } from '../context/AuthContext';
 
@@ -86,20 +86,29 @@ const getGoalIcon = (name = '') => {
   return 'flag';
 };
 
-const InstrumentCard = ({ instruments, label, color }) => {
+const InstrumentCard = ({ instruments, label, color, gcm, pct }) => {
   if (!instruments || instruments.length === 0) return null;
+  const count = instruments.length;
   return (
     <div className="space-y-2">
       <h4 className="text-[12px] uppercase tracking-wider font-bold" style={{ color }}>{label}</h4>
-      {instruments.map((inst, i) => (
-        <div key={i} className="flex justify-between items-center p-3.5 bg-surface-container-high/40 rounded-xl border border-outline-variant/40 backdrop-blur-sm hover:border-primary/40 transition-all">
-          <div>
-            <p className="text-[13px] text-on-surface font-bold">{inst.name}</p>
-            <p className="text-[11px] text-on-surface-variant font-medium">{inst.type}</p>
+      {instruments.map((inst, i) => {
+        let amt = inst.monthly_amount;
+        if ((!amt || amt <= 0) && gcm > 0 && pct > 0 && count > 0) {
+          amt = Math.round((gcm * (pct / 100)) / count);
+        }
+        return (
+          <div key={i} className="flex justify-between items-center p-3.5 bg-surface-container-high/40 rounded-xl border border-outline-variant/40 backdrop-blur-sm hover:border-primary/40 transition-all">
+            <div>
+              <p className="text-[13px] text-on-surface font-bold">{inst.name}</p>
+              <p className="text-[11px] text-on-surface-variant font-medium">{inst.type}</p>
+            </div>
+            <span className="text-[13px] font-bold" style={{ color }}>
+              {amt && amt > 0 ? `${fmt(amt)}/mo` : 'Not yet allocated'}
+            </span>
           </div>
-          <span className="text-[13px] font-bold" style={{ color }}>{fmt(inst.monthly_amount)}/mo</span>
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 };
@@ -182,6 +191,28 @@ const renderMarkdownReport = (text) => {
   return elements;
 };
 
+const CustomChartTooltip = ({ active, payload, label }) => {
+  if (active && payload && payload.length) {
+    return (
+      <div className="bg-surface/95 border border-outline-variant p-3.5 rounded-2xl shadow-xl backdrop-blur-md text-[12px] space-y-1.5 min-w-[180px]">
+        <p className="font-bold text-on-surface border-b border-outline-variant/30 pb-1 text-[13px]">
+          Year: {label}
+        </p>
+        {payload.map((entry, index) => (
+          <div key={index} className="flex justify-between items-center gap-3">
+            <div className="flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: entry.color || entry.stroke }} />
+              <span className="text-on-surface-variant font-medium">{entry.name}:</span>
+            </div>
+            <span className="font-bold text-on-surface">{fmtLakhs(entry.value)}</span>
+          </div>
+        ))}
+      </div>
+    );
+  }
+  return null;
+};
+
 export default function ReportDashboard() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -198,6 +229,7 @@ export default function ReportDashboard() {
   });
   const [fetching, setFetching] = useState(!report && authLoading);
   const [activeTab, setActiveTab] = useState('summary'); // 'summary' | 'annual_report' | 'detailed_analysis'
+  const [chartTimeRange, setChartTimeRange] = useState('full'); // 'full' | '10y' | '5y'
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [showAccountModal, setShowAccountModal] = useState(false);
   const accountMenuRef = useRef(null);
@@ -267,7 +299,26 @@ export default function ReportDashboard() {
     );
   }
 
-  const gcm = report.goal_contribution_monthly || 0;
+  // Dynamic Calculation of Total Committed Goal SIPs & Timeline Horizon (Exact Max Goal Year)
+  const scheduleItems = report.yearly_cashflow_schedule || [];
+  const currentCalendarYear = new Date().getFullYear();
+  const allTargetYears = scheduleItems.map(item => item.year).filter(Boolean);
+  const maxGoalYear = allTargetYears.length > 0 ? Math.max(...allTargetYears) : (currentCalendarYear + 5);
+  const lastRoadmapYear = maxGoalYear;
+  const trajectoryYears = Math.max(1, lastRoadmapYear - currentCalendarYear);
+
+  const totalCommittedGoalSip = scheduleItems.reduce((acc, item) => {
+    const itemSip = item.individual_goals_sip_sum || item.monthly_sip_needed || 0;
+    return acc + itemSip;
+  }, 0);
+
+  // Single Source of Truth for Monthly Investable Capacity / Surplus
+  const gcm = (report.goal_contribution_monthly && report.goal_contribution_monthly > 0)
+    ? report.goal_contribution_monthly
+    : ((report.monthly_surplus && report.monthly_surplus > 0)
+        ? report.monthly_surplus
+        : totalCommittedGoalSip);
+
   const targetCorpus = report.inflated_target || 10000000;
   const expectedPortfolioReturn = (
     ((report.equity_pct || 60) * 0.12) +
@@ -275,9 +326,98 @@ export default function ReportDashboard() {
     ((report.gold_pct || 6) * 0.08) +
     ((report.reit_pct || 4) * 0.09)
   ) / 100;
-  const returnRate = (report.required_nominal_return && report.required_nominal_return > 0)
-    ? report.required_nominal_return
-    : (report.expected_portfolio_return || expectedPortfolioReturn || 0.10);
+  // Wealth compounding trajectory is strictly grounded in realistic expected portfolio CAGR (8-14%)
+  const returnRate = (report.expected_portfolio_return && report.expected_portfolio_return > 0)
+    ? report.expected_portfolio_return
+    : (expectedPortfolioReturn || 0.102);
+
+  // ── Unified Canonical Multi-Year Projection Engine ────────────────────────
+  // Single shared source of truth powering the Chart, Roadmap Ledger & Milestones
+  const canonicalLedger = [];
+  let runningPortfolio = 0;
+  let runningInvested = 0;
+  const monthlyRate = Math.pow(1 + returnRate, 1 / 12) - 1;
+  const userAge = Number(report.user_age) || 30;
+  const userRetireAge = Number(report.retirement_age) || 60;
+  const retireYear = currentCalendarYear + Math.max(0, userRetireAge - userAge);
+
+  for (let yr = 0; yr <= trajectoryYears; yr++) {
+    const cYear = currentCalendarYear + yr;
+    const cAge = userAge + yr;
+    const isWorking = cYear < retireYear;
+    const monthlyDeposit = isWorking ? gcm : 0;
+    const annualDeposit = monthlyDeposit * 12;
+
+    const matchedSchedule = scheduleItems.find(s => s.year === cYear);
+    const goalsInYear = matchedSchedule?.goals || [];
+    const inflowsInYear = matchedSchedule?.lumpsum_inflows || [];
+    const outflowSum = matchedSchedule?.total_inflated_required || goalsInYear.reduce((s, g) => s + (g.inflated_amount || 0), 0);
+    const inflowSum = matchedSchedule?.total_lumpsum_inflows || inflowsInYear.reduce((s, inf) => s + (inf.amount || 0), 0);
+
+    // 12 months compounding accumulation
+    for (let m = 0; m < 12; m++) {
+      runningPortfolio = (runningPortfolio + monthlyDeposit) * (1 + monthlyRate);
+      runningInvested += monthlyDeposit;
+    }
+
+    // Lumpsum inflows add to the portfolio
+    if (inflowSum > 0) {
+      runningPortfolio += inflowSum;
+    }
+
+    // Milestone outflow handling with assertion
+    if (outflowSum > 0) {
+      if (outflowSum > runningPortfolio) {
+        console.warn(`[GoalWiser Engine] Milestone outflow (₹${outflowSum.toLocaleString('en-IN')}) exceeds projected portfolio (₹${Math.round(runningPortfolio).toLocaleString('en-IN')}) in year ${cYear}`);
+      }
+      runningPortfolio = Math.max(0, runningPortfolio - outflowSum);
+    }
+
+    let eventLabel = null;
+    if (goalsInYear.length > 0) {
+      eventLabel = goalsInYear.map(g => `${g.goal_type} (${fmtLakhs(g.inflated_amount || g.today_amount)})`).join(', ');
+    } else if (inflowsInYear.length > 0) {
+      eventLabel = inflowsInYear.map(inf => `+${fmtLakhs(inf.amount)} (${inf.description || 'Lumpsum Inflow'})`).join(', ');
+    }
+
+    let actionText = `📈 Compounding: Continue monthly SIP of ₹${gcm.toLocaleString('en-IN')}. Annual 10% portfolio rebalancing.`;
+    if (goalsInYear.length > 0) {
+      actionText = `🎯 Target Milestone: Execute ${goalsInYear[0].goal_type} payout of ${fmtLakhs(outflowSum)}. Reallocate remaining portfolio.`;
+    } else if (inflowsInYear.length > 0) {
+      actionText = `💰 Lumpsum Inflow: Receive ${fmtLakhs(inflowSum)} (${inflowsInYear[0].description || 'Inflow'}). Reinvest immediately into growth funds.`;
+    } else if (cYear === retireYear) {
+      actionText = `🎉 Retirement Year (Age ${cAge}): Initiate 60% tax-free NPS lump sum (Sec 10(12A)) and convert 40% into annuity pension.`;
+    } else if (!isWorking) {
+      actionText = `🏖️ Retirement Decumulation (Age ${cAge}): Annuity payout active. Portfolio compounded conservatively at ${fmtPct(returnRate)} CAGR.`;
+    }
+
+    const targetCompounded = targetCorpus * Math.pow(1 + 0.06, yr - trajectoryYears);
+    const wealthGain = Math.max(0, runningPortfolio - runningInvested);
+
+    canonicalLedger.push({
+      year: cYear,
+      fullYear: cYear,
+      client_age: cAge,
+      timeline_years: yr,
+      working_status: isWorking ? 'Active Salary' : 'Retired',
+      monthly_sip: monthlyDeposit,
+      annual_deposit: annualDeposit,
+      cumulative_invested: Math.round(runningInvested),
+      projected_portfolio_value: Math.round(runningPortfolio),
+      Portfolio: Math.round(runningPortfolio),
+      Invested: Math.round(runningInvested),
+      Gain: Math.round(wealthGain),
+      Target: Math.round(targetCompounded),
+      goal_outflow: outflowSum,
+      lumpsum_inflow: inflowSum,
+      milestone_event: eventLabel,
+      annual_action: actionText,
+    });
+  }
+
+  // Shared single source of truth arrays
+  const growthData = canonicalLedger;
+  const full15YrLedger = canonicalLedger.slice(1); // Exclude initial starting point for annual ledger
 
   // Custom Tooltip for Wealth Compounding Trajectory Chart
   const CustomChartTooltip = ({ active, payload, label }) => {
@@ -304,15 +444,15 @@ export default function ReportDashboard() {
             </div>
             <div className="flex justify-between items-center">
               <span className="text-on-surface-variant flex items-center gap-1">
-                <span className="w-2 h-2 rounded-full bg-[#bac8dc]" /> Money You Deposited:
+                <span className="w-2 h-2 rounded-full bg-[#06b6d4]" /> Money You Deposited:
               </span>
               <span className="font-semibold text-on-surface">{fmtLakhs(invested)}</span>
             </div>
             <div className="flex justify-between items-center">
               <span className="text-on-surface-variant flex items-center gap-1">
-                <span className="w-2 h-2 rounded-full bg-[#f4c430]" /> Pure Interest Earned:
+                <span className="w-2 h-2 rounded-full bg-[#f59e0b]" /> Pure Interest Earned:
               </span>
-              <span className="font-bold text-[#f4c430]">+{fmtLakhs(gain)} (+{gainPct}%)</span>
+              <span className="font-bold text-[#f59e0b]">+{fmtLakhs(gain)} (+{gainPct}%)</span>
             </div>
             <div className="flex justify-between items-center border-t border-outline-variant/30 pt-1.5">
               <span className="text-on-surface-variant">Target Needed:</span>
@@ -320,7 +460,7 @@ export default function ReportDashboard() {
             </div>
           </div>
           <div className="mt-2 pt-1.5 border-t border-outline-variant/30 text-center">
-            <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full ${portfolio >= target ? 'bg-primary/20 text-primary' : 'bg-[#bac8dc]/20 text-[#bac8dc]'
+            <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full ${portfolio >= target ? 'bg-primary/20 text-primary' : 'bg-[#06b6d4]/20 text-[#06b6d4]'
               }`}>
               {portfolio >= target ? '✅ Fully Covers Target Goal' : `Funding Progress: ${((portfolio / target) * 100).toFixed(1)}%`}
             </span>
@@ -331,42 +471,12 @@ export default function ReportDashboard() {
     return null;
   };
 
-  // Dynamic Calculation of Total Committed Goal SIPs & Timeline Horizon (Exact Max Goal Year)
-  const scheduleItems = report.yearly_cashflow_schedule || [];
-  const currentCalendarYear = new Date().getFullYear();
-  const allTargetYears = scheduleItems.map(item => item.year).filter(Boolean);
-  const maxGoalYear = allTargetYears.length > 0 ? Math.max(...allTargetYears) : (currentCalendarYear + 5);
-  const lastRoadmapYear = maxGoalYear;
-  const trajectoryYears = Math.max(1, lastRoadmapYear - currentCalendarYear);
-
-  // Generate Compounding Projection Trajectory till user's last goal year
-  const growthData = [];
-  let currentCompounded = 0;
-  let totalInvested = gcm * 6; // starting liquid cushion
-  const monthlyRate = Math.pow(1 + returnRate, 1 / 12) - 1;
-
-  for (let yr = 0; yr <= trajectoryYears; yr++) {
-    if (yr === 0) {
-      currentCompounded = gcm * 6;
-      totalInvested = gcm * 6;
-    } else {
-      for (let m = 0; m < 12; m++) {
-        currentCompounded = (currentCompounded + gcm) * (1 + monthlyRate);
-        totalInvested += gcm;
-      }
-    }
-    const targetCompounded = targetCorpus * Math.pow(1 + 0.06, yr - trajectoryYears);
-    const wealthGain = Math.max(0, currentCompounded - totalInvested);
-
-    growthData.push({
-      year: `Yr ${yr}`,
-      fullYear: currentCalendarYear + yr,
-      Portfolio: Math.round(currentCompounded),
-      Invested: Math.round(totalInvested),
-      Gain: Math.round(wealthGain),
-      Target: Math.round(targetCompounded),
-    });
-  }
+  // Filter compounding trajectory growthData based on chartTimeRange dropdown
+  const filteredGrowthData = growthData.filter((item, idx) => {
+    if (chartTimeRange === '5y') return idx <= 5;
+    if (chartTimeRange === '10y') return idx <= 10;
+    return true;
+  });
 
   const allGoals = [];
   scheduleItems.forEach(item => {
@@ -380,91 +490,43 @@ export default function ReportDashboard() {
     }
   });
 
-  const totalCommittedGoalSip = scheduleItems.reduce((acc, item) => {
-    const itemSip = item.individual_goals_sip_sum || item.monthly_sip_needed || 0;
-    return acc + itemSip;
-  }, 0);
-
   const unallocatedSurplus = Math.max(0, gcm - totalCommittedGoalSip);
 
   const goalSipSummaryText = allGoals.length > 0
     ? allGoals.slice(0, 2).map(g => `${g.goal_type} ${g.individual_sip_needed > 0 ? `(₹${Number(g.individual_sip_needed).toLocaleString('en-IN')}/mo)` : ''}`).join(' + ') + (allGoals.length > 2 ? ` + ${allGoals.length - 2} more` : '')
     : 'Allocated to target wealth goals';
 
-  // Dynamic Ledger from User's Actual Schedule (strictly clamped to max goal year + 1)
-  const rawLedger = (scheduleItems.length > 0 && scheduleItems[0]?.full_15yr_ledger)
-    ? scheduleItems[0].full_15yr_ledger
-    : growthData.slice(1).map((row, idx) => {
-        const cYear = row.fullYear;
-        const matchedSchedule = scheduleItems.find(s => s.year === cYear);
-        const goalsInYear = matchedSchedule?.goals || [];
-        const inflowsInYear = matchedSchedule?.lumpsum_inflows || [];
-        const outflowSum = matchedSchedule?.total_inflated_required || goalsInYear.reduce((s, g) => s + (g.inflated_amount || 0), 0);
-        const inflowSum = matchedSchedule?.total_lumpsum_inflows || inflowsInYear.reduce((s, inf) => s + (inf.amount || 0), 0);
-
-        let eventLabel = null;
-        if (goalsInYear.length > 0) {
-          eventLabel = goalsInYear.map(g => `${g.goal_type} (${fmtLakhs(g.inflated_amount || g.today_amount)})`).join(', ');
-        } else if (inflowsInYear.length > 0) {
-          eventLabel = inflowsInYear.map(inf => `+${fmtLakhs(inf.amount)} (${inf.description || 'Lumpsum Inflow'})`).join(', ');
-        }
-
-        let actionText = `📈 Compounding: Continue monthly SIP of ₹${gcm.toLocaleString('en-IN')}. Annual 10% portfolio rebalancing.`;
-        if (goalsInYear.length > 0) {
-          actionText = `🎯 Target Milestone: Execute ${goalsInYear[0].goal_type} payout of ${fmtLakhs(outflowSum)}. Reallocate remaining portfolio.`;
-        } else if (inflowsInYear.length > 0) {
-          actionText = `💰 Lumpsum Inflow: Receive ${fmtLakhs(inflowSum)} (${inflowsInYear[0].description || 'Inflow'}). Reinvest immediately into growth funds.`;
-        }
-
-        return {
-          year: cYear,
-          timeline_years: idx,
-          client_age: (report.user_age || 30) + idx,
-          working_status: idx < trajectoryYears ? 'Active Salary' : 'Retired',
-          monthly_sip: gcm,
-          annual_deposit: gcm * 12,
-          cumulative_invested: row.Invested,
-          projected_portfolio_value: row.Portfolio,
-          goal_outflow: outflowSum,
-          lumpsum_inflow: inflowSum,
-          milestone_event: eventLabel,
-          annual_action: actionText,
-        };
-      });
-
-  const full15YrLedger = rawLedger.filter(row => row.year <= lastRoadmapYear);
-
   // Pie Chart Data for Asset Allocation
   const pieData = [
-    { name: 'Equity', value: report.equity_pct, color: '#76d6d5', monthly: (gcm * report.equity_pct) / 100 },
-    { name: 'Debt', value: report.debt_pct, color: '#bac8dc', monthly: (gcm * report.debt_pct) / 100 },
-    { name: 'Gold', value: report.gold_pct, color: '#f4c430', monthly: (gcm * report.gold_pct) / 100 },
+    { name: 'Equity', value: report.equity_pct, color: '#10b981', monthly: (gcm * report.equity_pct) / 100 },
+    { name: 'Debt', value: report.debt_pct, color: '#06b6d4', monthly: (gcm * report.debt_pct) / 100 },
+    { name: 'Gold', value: report.gold_pct, color: '#f59e0b', monthly: (gcm * report.gold_pct) / 100 },
     { name: 'REITs', value: report.reit_pct, color: '#a78bfa', monthly: (gcm * report.reit_pct) / 100 },
   ].filter(item => item.value > 0);
 
   return (
     <div className="bg-background text-on-surface min-h-screen font-body-md overflow-x-hidden flex antialiased">
 
-      {/* Full Sidebar Navigation (Deep Spruce Green & Warm Amber Theme) */}
+      {/* Full Sidebar Navigation (Deep Charcoal Obsidian & Emerald Theme) */}
       <nav
-        className={`hidden lg:flex flex-col fixed left-0 top-0 h-full w-64 bg-[#17302d] text-[#b2c5c2] border-r border-[#20403c] shadow-2xl z-50 transition-all duration-300 ease-in-out ${
+        className={`hidden lg:flex flex-col fixed left-0 top-0 h-full w-64 bg-[#09090b] text-[#a1a1aa] border-r border-[#27272a] shadow-2xl z-50 transition-all duration-300 ease-in-out ${
           sidebarCollapsed ? '-translate-x-full opacity-0 pointer-events-none' : 'translate-x-0 opacity-100'
         }`}
       >
         {/* Brand Header */}
-        <div className="px-5 py-5 border-b border-[#20403c] flex items-center justify-between">
+        <div className="px-5 py-5 border-b border-[#27272a] flex items-center justify-between">
           <div className="flex items-center gap-3 cursor-pointer" onClick={() => navigate('/')}>
-            <div className="w-9 h-9 rounded-xl bg-[#f59e0b] text-[#17302d] flex items-center justify-center font-extrabold text-lg shadow-sm">
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#10b981] to-[#059669] text-white flex items-center justify-center font-extrabold text-lg shadow-md">
               G
             </div>
             <div>
               <h1 className="text-[18px] font-bold text-white leading-tight">GoalWiser</h1>
-              <span className="text-[10px] text-[#8ea8a4] font-semibold tracking-wider uppercase">Lakshya AI Wealth</span>
+              <span className="text-[10px] text-[#a1a1aa] font-semibold tracking-wider uppercase">Lakshya AI Wealth</span>
             </div>
           </div>
           <button
             onClick={() => setSidebarCollapsed(true)}
-            className="p-1.5 rounded-xl hover:bg-white/10 border border-white/10 text-[#8ea8a4] hover:text-white transition-all flex items-center justify-center cursor-pointer"
+            className="p-1.5 rounded-xl hover:bg-white/5 border border-[#27272a] text-[#a1a1aa] hover:text-white transition-all flex items-center justify-center cursor-pointer"
             title="Collapse Sidebar"
           >
             <span className="material-symbols-outlined text-[18px]">left_panel_close</span>
@@ -473,7 +535,7 @@ export default function ReportDashboard() {
 
         {/* Navigation Tabs */}
         <div className="flex-1 py-5 px-3 space-y-1.5">
-          <div className="px-3 pb-2 text-[10px] font-bold uppercase tracking-wider text-[#7d9995]">
+          <div className="px-3 pb-2 text-[10px] font-bold uppercase tracking-wider text-[#71717a]">
             YOUR COMMAND CENTER
           </div>
           {[
@@ -488,16 +550,16 @@ export default function ReportDashboard() {
                 onClick={() => setActiveTab(item.id)}
                 className={`w-full flex items-center gap-3 px-3.5 py-3 rounded-2xl transition-all duration-200 text-left cursor-pointer ${
                   isActive
-                    ? 'bg-white/10 text-white font-bold border-l-4 border-[#f59e0b] shadow-sm'
-                    : 'text-[#a2bab6] hover:bg-white/5 hover:text-white'
+                    ? 'bg-[#18181b] text-white font-bold border-l-4 border-[#10b981] shadow-sm'
+                    : 'text-[#a1a1aa] hover:bg-[#18181b]/60 hover:text-white'
                 }`}
               >
-                <div className={`w-8 h-8 rounded-xl flex items-center justify-center ${isActive ? 'bg-[#f59e0b] text-[#17302d]' : 'bg-white/5 text-[#a2bab6]'}`}>
+                <div className={`w-8 h-8 rounded-xl flex items-center justify-center ${isActive ? 'bg-[#059669] text-white' : 'bg-[#18181b] text-[#a1a1aa]'}`}>
                   <span className="material-symbols-outlined text-[18px]" style={{ fontVariationSettings: isActive ? "'FILL' 1" : "'FILL' 0" }}>{item.icon}</span>
                 </div>
                 <div className="flex-1 min-w-0">
                   <div className="text-[13px] font-bold leading-tight truncate">{item.label}</div>
-                  <div className={`text-[10px] font-medium leading-tight truncate mt-0.5 ${isActive ? 'text-[#f59e0b]' : 'text-[#7d9995]'}`}>{item.sub}</div>
+                  <div className={`text-[10px] font-medium leading-tight truncate mt-0.5 ${isActive ? 'text-[#10b981]' : 'text-[#71717a]'}`}>{item.sub}</div>
                 </div>
               </button>
             );
@@ -505,22 +567,22 @@ export default function ReportDashboard() {
         </div>
 
         {/* Sidebar Footer: User Details & New Plan Button */}
-        <div className="p-3 border-t border-[#20403c] space-y-2.5">
+        <div className="p-3 border-t border-[#27272a] space-y-2.5">
           {/* User mini profile card with sign out */}
-          <div className="flex items-center gap-2.5 p-2.5 rounded-2xl bg-white/5 border border-white/10">
-            <div className="w-8 h-8 rounded-full bg-[#f59e0b] text-[#17302d] font-extrabold text-xs flex items-center justify-center shadow-inner flex-shrink-0">
+          <div className="flex items-center gap-2.5 p-2.5 rounded-2xl bg-[#18181b] border border-[#27272a]">
+            <div className="w-8 h-8 rounded-full bg-[#059669] text-white font-extrabold text-xs flex items-center justify-center shadow-inner flex-shrink-0">
               {user?.full_name ? user.full_name.charAt(0).toUpperCase() : (user?.email ? user.email.charAt(0).toUpperCase() : 'A')}
             </div>
             <div className="flex-1 min-w-0">
               <div className="text-xs font-bold text-white truncate">{user?.full_name || 'GoalWiser Investor'}</div>
-              <div className="text-[10px] text-[#8ea8a4] truncate">{user?.email || 'adminuser@gmail.com'}</div>
+              <div className="text-[10px] text-[#a1a1aa] truncate">{user?.email || 'adminuser@gmail.com'}</div>
             </div>
             <button
               onClick={() => {
                 logout();
                 navigate('/');
               }}
-              className="p-1.5 rounded-xl hover:bg-red-500/20 text-[#8ea8a4] hover:text-red-400 transition-colors cursor-pointer"
+              className="p-1.5 rounded-xl hover:bg-red-500/20 text-[#a1a1aa] hover:text-red-400 transition-colors cursor-pointer"
               title="Sign Out"
             >
               <span className="material-symbols-outlined text-[18px]">logout</span>
@@ -538,7 +600,7 @@ export default function ReportDashboard() {
                 })();
                 navigate('/questionnaire', { state: { form: savedForm, editMode: true } });
               }}
-              className="w-full py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/20 text-[11px] font-bold uppercase tracking-wider transition-all flex items-center justify-center gap-1 cursor-pointer"
+              className="w-full py-2.5 rounded-xl bg-[#18181b] hover:bg-[#27272a] text-white border border-[#27272a] text-[11px] font-bold uppercase tracking-wider transition-all flex items-center justify-center gap-1 cursor-pointer"
               title="Edit your submitted inputs"
             >
               <span className="material-symbols-outlined text-[15px]">edit</span>
@@ -546,7 +608,7 @@ export default function ReportDashboard() {
             </button>
             <button
               onClick={() => navigate('/questionnaire')}
-              className="w-full py-2.5 rounded-xl bg-[#f59e0b] hover:bg-[#d97706] text-[#17302d] text-[11px] font-bold uppercase tracking-wider transition-all shadow-md flex items-center justify-center gap-1 cursor-pointer"
+              className="w-full py-2.5 rounded-xl bg-[#059669] hover:bg-[#047857] text-white text-[11px] font-bold uppercase tracking-wider transition-all shadow-md flex items-center justify-center gap-1 cursor-pointer"
               title="Start a new plan from scratch"
             >
               <span className="material-symbols-outlined text-[15px]">add_circle</span>
@@ -565,7 +627,7 @@ export default function ReportDashboard() {
 
         {/* Top Executive Header Bar (Unified & Non-Redundant) */}
         <header className="bg-surface/90 backdrop-blur-xl border border-outline-variant/30 rounded-3xl p-5 mb-6 flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 relative overflow-hidden shadow-lg">
-          <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-primary via-[#76d6d5] to-transparent" />
+          <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-[#10b981] via-[#06b6d4] to-transparent" />
           
           <div className="flex items-center gap-3">
             {/* Sidebar toggle button (if collapsed) */}
@@ -647,7 +709,7 @@ export default function ReportDashboard() {
 
                 <div>
                   <span className="text-[11px] md:text-[12px] font-bold text-on-surface-variant/80 uppercase tracking-wider block">
-                    TARGET CAGR
+                    PORTFOLIO CAGR
                   </span>
                   <p className="text-[22px] md:text-[26px] font-extrabold text-on-surface mt-1">
                     {fmtPct(returnRate)}
@@ -768,26 +830,31 @@ export default function ReportDashboard() {
 
                       // Feasibility Status & Probability Badge
                       let statusLabel = "🟢 100% Feasible (High Probability)";
-                      let statusStyle = "bg-[#e6f4ea] text-[#137333] border-[#ceebd6]";
+                      let statusStyle = "bg-primary/15 text-primary border border-primary/30";
                       
+                      const effectiveCovPct = (isSipFunded || covPct >= 100) ? 100 : covPct;
+
                       if (!hasGoals && hasInflows) {
                         statusLabel = "💰 Inflow On Track";
-                        statusStyle = "bg-[#e0f2f1] text-[#00695c] border-[#b2dfdb]";
-                      } else if (isRetireGoal) {
-                        statusLabel = `🟢 Age ${clientAgeAtMilestone} Ready (High Probability)`;
-                        statusStyle = "bg-[#e6f4ea] text-[#137333] border-[#ceebd6]";
-                      } else if (covPct >= 100 || isSipFunded) {
-                        statusLabel = "🟢 100% Feasible (High Probability)";
-                        statusStyle = "bg-[#e6f4ea] text-[#137333] border-[#ceebd6]";
-                      } else if (covPct >= 80) {
-                        statusLabel = `🟡 ${covPct}% Feasible (Moderate Risk)`;
-                        statusStyle = "bg-[#fef7e0] text-[#b06000] border-[#ffe082]";
+                        statusStyle = "bg-primary/15 text-primary border border-primary/30";
+                      } else if (effectiveCovPct >= 100) {
+                        statusLabel = isRetireGoal 
+                          ? `🟢 Age ${clientAgeAtMilestone} Ready (High Probability)` 
+                          : "🟢 100% Feasible (High Probability)";
+                        statusStyle = "bg-primary/15 text-primary border border-primary/30";
+                      } else if (effectiveCovPct >= 80) {
+                        statusLabel = isRetireGoal
+                          ? `🟡 Age ${clientAgeAtMilestone} Target (${effectiveCovPct}% Feasible)`
+                          : `🟡 ${effectiveCovPct}% Feasible (Moderate Risk)`;
+                        statusStyle = "bg-amber-500/15 text-amber-500 border border-amber-500/30";
                       } else {
-                        statusLabel = `🔴 Shortfall Risk (${covPct}% Covered)`;
-                        statusStyle = "bg-[#fce8e6] text-[#c5221f] border-[#f5c2c7]";
+                        statusLabel = isRetireGoal
+                          ? `🔴 Retirement Shortfall (${effectiveCovPct}% Covered)`
+                          : `🔴 Shortfall Risk (${effectiveCovPct}% Covered)`;
+                        statusStyle = "bg-red-500/15 text-red-500 border border-red-500/30";
                       }
 
-                      const adviceText = (isSipFunded || covPct >= 100)
+                      const adviceText = (isSipFunded || effectiveCovPct >= 100)
                         ? (isRetireGoal
                             ? `🎯 Retirement Horizon (Age ${clientAgeAtMilestone}): Dedicated monthly SIP of ₹${Number(yrGoalsSip).toLocaleString('en-IN')}/mo compounds to ${fmtLakhs(item.total_inflated_required)} by ${item.year}. At maturity, withdraw 60% tax-free under PFRDA Sec 10(12A) and convert 40% into monthly annuity.`
                             : `✅ 100% Feasible (95%+ Probability): Dedicated SIP of ₹${Number(yrGoalsSip).toLocaleString('en-IN')}/mo seamlessly compounds to ${fmtLakhs(item.total_inflated_required)} by ${item.year}.`
@@ -795,7 +862,7 @@ export default function ReportDashboard() {
                         : (item.cascade_advice || (
                             item.cash_status === 'Surplus'
                               ? `Lumpsum inflows in ${item.year} exceed target outflows by ${fmtLakhs(item.net_surplus_or_deficit || avail)}. Surplus safely accelerates subsequent goals.`
-                              : `Shortfall of ${fmtLakhs(item.net_capital_needed)} projected. Dedicated monthly SIP of ₹${Number(item.monthly_sip_needed || yrGoalsSip).toLocaleString('en-IN')}/mo closes the gap.`
+                              : `Shortfall of ${fmtLakhs(item.net_capital_needed || item.total_inflated_required)} projected. Dedicated monthly SIP of ₹${Number(item.monthly_sip_needed || yrGoalsSip).toLocaleString('en-IN')}/mo closes the gap.`
                           ));
 
                       return (
@@ -829,16 +896,16 @@ export default function ReportDashboard() {
                           <div className="space-y-2 bg-surface-container-high/30 p-3.5 rounded-xl border border-outline-variant/20">
                             <div className="flex justify-between items-center text-[12px]">
                               <span className="text-on-surface-variant font-medium">Goal Feasibility Probability</span>
-                              <span className="font-bold text-on-surface">{covPct}%</span>
+                              <span className="font-bold text-on-surface">{effectiveCovPct}%</span>
                             </div>
                             
                             {/* Progress Bar */}
                             <div className="w-full h-2.5 bg-outline-variant/30 rounded-full overflow-hidden">
                               <div
                                 className={`h-full rounded-full transition-all duration-500 ${
-                                  covPct >= 100 ? 'bg-[#137333]' : covPct >= 80 ? 'bg-[#d97706]' : 'bg-[#c5221f]'
+                                  effectiveCovPct >= 100 ? 'bg-[#10b981]' : effectiveCovPct >= 80 ? 'bg-[#f59e0b]' : 'bg-[#ef4444]'
                                 }`}
-                                style={{ width: `${Math.min(100, Math.max(5, covPct))}%` }}
+                                style={{ width: `${Math.min(100, Math.max(5, effectiveCovPct))}%` }}
                               />
                             </div>
 
@@ -874,28 +941,39 @@ export default function ReportDashboard() {
                 );
               })()}
             </div>
-            {/* Wealth Compounding Interactive Graph Card (Detailed Summary Tab) */}
+            {/* Wealth Compounding Interactive Area Chart Card (Shadcn Recharts) */}
             <div className="glass-card rounded-3xl p-6 md:p-8 border border-outline-variant shadow-xl">
               <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
                 <div>
                   <div className="flex items-center gap-2">
                     <span className="material-symbols-outlined text-primary text-[24px]">trending_up</span>
-                    <h3 className="text-[20px] font-bold text-on-surface">Year-on-Year Wealth Compounding Trajectory</h3>
+                    <h3 className="text-[20px] font-bold text-on-surface">Area Chart - Interactive Compounding Trajectory</h3>
                   </div>
                   <p className="text-[13px] text-on-surface-variant mt-1">
-                    How your monthly deposit of <strong>{fmt(gcm)}/month</strong> grows at <strong>{fmtPct(returnRate)}</strong> annual return vs your inflation-adjusted targets.
+                    Showing total projected wealth vs out-of-pocket deposits of <strong>{fmt(gcm)}/month</strong> at <strong>{fmtPct(returnRate)}</strong> annual return.
                   </p>
                 </div>
 
-                {/* Milestone Stat Pills */}
+                {/* Filter & Stat Pills */}
                 <div className="flex flex-wrap items-center gap-3">
+                  <select
+                    value={chartTimeRange}
+                    onChange={(e) => setChartTimeRange(e.target.value)}
+                    className="bg-surface-container-high border border-outline-variant text-[13px] text-on-surface font-semibold px-3.5 py-2 rounded-xl outline-none focus:border-primary transition-all cursor-pointer shadow-xs"
+                    aria-label="Select Time Range"
+                  >
+                    <option value="full">Full Horizon (Up to Age 75)</option>
+                    <option value="10y">Next 10 Years</option>
+                    <option value="5y">Next 5 Years</option>
+                  </select>
+
                   <div className="px-3.5 py-1.5 bg-primary/10 border border-primary/30 rounded-2xl text-[12px]">
                     <span className="text-on-surface-variant block text-[10px] uppercase font-bold">Projected Milestone Wealth</span>
-                    <span className="font-bold text-primary text-[14px]">{fmtLakhs(growthData[growthData.length - 1]?.Portfolio)}</span>
+                    <span className="font-bold text-primary text-[14px]">{fmtLakhs(filteredGrowthData[filteredGrowthData.length - 1]?.Portfolio)}</span>
                   </div>
                   <div className="px-3.5 py-1.5 bg-surface-container-high/60 border border-outline-variant/30 rounded-2xl text-[12px]">
-                    <span className="text-on-surface-variant block text-[10px] uppercase font-bold">Interest Earned</span>
-                    <span className="font-bold text-[#f4c430] text-[14px]">+{fmtLakhs(growthData[growthData.length - 1]?.Gain)}</span>
+                    <span className="text-on-surface-variant block text-[10px] uppercase font-bold">Interest Profit</span>
+                    <span className="font-bold text-[#f4c430] text-[14px]">+{fmtLakhs(filteredGrowthData[filteredGrowthData.length - 1]?.Gain)}</span>
                   </div>
                 </div>
               </div>
@@ -903,39 +981,76 @@ export default function ReportDashboard() {
               {/* Chart Legend */}
               <div className="flex flex-wrap items-center gap-6 mb-4 text-[12px] font-semibold bg-background/50 p-3 rounded-2xl border border-outline-variant/20">
                 <div className="flex items-center gap-2">
-                  <span className="w-3.5 h-3.5 rounded-sm bg-primary border border-primary" />
-                  <span>Total Portfolio Wealth (Green Gradient Area)</span>
+                  <span className="w-3.5 h-3.5 rounded-sm border" style={{ backgroundColor: 'var(--chart-1)', borderColor: 'var(--chart-1)' }} />
+                  <span>Total Portfolio Wealth (var(--chart-1))</span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className="w-3.5 h-3 rounded-sm bg-[#bac8dc] border border-[#bac8dc]" />
-                  <span>Money You Invested (Out-of-Pocket Line)</span>
+                  <span className="w-3.5 h-3.5 rounded-sm border" style={{ backgroundColor: 'var(--chart-2)', borderColor: 'var(--chart-2)' }} />
+                  <span>Money You Invested (var(--chart-2))</span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className="w-3 h-0.5 border-b-2 border-dashed border-[#f4c430]" />
-                  <span>Goal Target Needed (Inflation Pegged)</span>
+                  <span className="w-3.5 h-3.5 rounded-sm border border-dashed border-[#f4c430]" style={{ backgroundColor: 'rgba(244, 196, 48, 0.2)' }} />
+                  <span>Inflation Goal Target</span>
                 </div>
               </div>
 
               {/* Recharts Area Chart */}
-              <div className="w-full h-[360px]">
+              <div className="w-full h-[340px]">
                 <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={growthData} margin={{ top: 15, right: 25, left: 10, bottom: 5 }}>
+                  <AreaChart data={filteredGrowthData} margin={{ top: 15, right: 25, left: 10, bottom: 5 }}>
                     <defs>
-                      <linearGradient id="portfolioGrad" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#76d6d5" stopOpacity={0.6} />
-                        <stop offset="95%" stopColor="#76d6d5" stopOpacity={0.05} />
+                      <linearGradient id="fillPortfolio" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="var(--chart-1)" stopOpacity={0.8} />
+                        <stop offset="95%" stopColor="var(--chart-1)" stopOpacity={0.1} />
                       </linearGradient>
-                      <linearGradient id="targetGrad" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#f4c430" stopOpacity={0.2} />
-                        <stop offset="95%" stopColor="#f4c430" stopOpacity={0.0} />
+                      <linearGradient id="fillInvested" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="var(--chart-2)" stopOpacity={0.8} />
+                        <stop offset="95%" stopColor="var(--chart-2)" stopOpacity={0.1} />
+                      </linearGradient>
+                      <linearGradient id="fillTarget" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#f4c430" stopOpacity={0.25} />
+                        <stop offset="95%" stopColor="#f4c430" stopOpacity={0.02} />
                       </linearGradient>
                     </defs>
-                    <XAxis dataKey="year" stroke="#879392" fontSize={12} tickLine={false} />
+                    <CartesianGrid vertical={false} strokeDasharray="3 3" opacity={0.3} />
+                    <XAxis
+                      dataKey="fullYear"
+                      tickLine={false}
+                      axisLine={false}
+                      tickMargin={8}
+                      minTickGap={32}
+                      stroke="#879392"
+                      fontSize={12}
+                    />
                     <YAxis stroke="#879392" fontSize={12} tickLine={false} tickFormatter={(v) => fmtLakhs(v)} />
                     <Tooltip content={<CustomChartTooltip />} />
-                    <Area type="monotone" dataKey="Target" stroke="#f4c430" strokeDasharray="5 5" fillOpacity={1} fill="url(#targetGrad)" strokeWidth={2} name="Inflation Goal Target" />
-                    <Area type="monotone" dataKey="Invested" stroke="#bac8dc" strokeDasharray="3 3" fillOpacity={0} strokeWidth={2} name="Money Invested" />
-                    <Area type="monotone" dataKey="Portfolio" stroke="#76d6d5" fillOpacity={1} fill="url(#portfolioGrad)" strokeWidth={3.5} name="Total Portfolio" />
+                    <Area
+                      dataKey="Target"
+                      type="monotone"
+                      fill="url(#fillTarget)"
+                      stroke="#f4c430"
+                      strokeDasharray="5 5"
+                      strokeWidth={2}
+                      name="Inflation Goal Target"
+                    />
+                    <Area
+                      dataKey="Invested"
+                      type="natural"
+                      fill="url(#fillInvested)"
+                      stroke="var(--chart-2)"
+                      strokeWidth={2.5}
+                      stackId="a"
+                      name="Money Invested"
+                    />
+                    <Area
+                      dataKey="Portfolio"
+                      type="natural"
+                      fill="url(#fillPortfolio)"
+                      stroke="var(--chart-1)"
+                      strokeWidth={3}
+                      stackId="a"
+                      name="Total Portfolio Wealth"
+                    />
                   </AreaChart>
                 </ResponsiveContainer>
               </div>
@@ -944,11 +1059,11 @@ export default function ReportDashboard() {
               <div className="mt-6 p-4 bg-surface-container-high/40 rounded-2xl border border-outline-variant/30 flex items-start gap-3 text-[12px] text-on-surface-variant leading-relaxed">
                 <span className="material-symbols-outlined text-primary text-[22px] flex-shrink-0 mt-0.5">lightbulb</span>
                 <div>
-                  <h4 className="font-bold text-on-surface text-[13px] mb-1">How to Read This Compounding Trajectory:</h4>
+                  <h4 className="font-bold text-on-surface text-[13px] mb-1">How to Read This Interactive Compounding Area Chart:</h4>
                   <ul className="space-y-1 list-disc pl-4">
-                    <li><strong>Green Gradient Area</strong> shows your total portfolio value expanding as compound interest accelerates year over year.</li>
-                    <li><strong>Dashed Gray Line</strong> shows the actual out-of-pocket money you deposited ({fmt(gcm)}/mo).</li>
-                    <li><strong>The Gap Between Gray & Green</strong> represents pure compound interest profit — money earned without you working for it!</li>
+                    <li><strong>Upper Area (<span style={{color: 'var(--chart-1)'}}>var(--chart-1)</span>)</strong> shows your total portfolio wealth expanding over time.</li>
+                    <li><strong>Lower Area (<span style={{color: 'var(--chart-2)'}}>var(--chart-2)</span>)</strong> shows your cumulative out-of-pocket deposits.</li>
+                    <li><strong>The Expansion Gap</strong> represents pure compound interest gains earned automatically!</li>
                   </ul>
                 </div>
               </div>
@@ -1147,10 +1262,10 @@ export default function ReportDashboard() {
                   <h3 className="text-[20px] font-bold text-on-surface">Recommended Direct Instruments</h3>
                 </div>
                 <div className="space-y-5">
-                  <InstrumentCard instruments={report.equity_instruments} label="Equity SIP Instruments" color="#76d6d5" />
-                  <InstrumentCard instruments={report.debt_instruments} label="Debt & Debt Mutual Funds" color="#bac8dc" />
-                  <InstrumentCard instruments={report.gold_instruments} label="Gold / Sovereign Gold Bonds" color="#f4c430" />
-                  <InstrumentCard instruments={report.reit_instruments} label="Real Estate Investment Trusts" color="#a78bfa" />
+                  <InstrumentCard instruments={report.equity_instruments} label="Equity SIP Instruments" color="#10b981" gcm={gcm} pct={report.equity_pct || 60} />
+                  <InstrumentCard instruments={report.debt_instruments} label="Debt & Debt Mutual Funds" color="#06b6d4" gcm={gcm} pct={report.debt_pct || 30} />
+                  <InstrumentCard instruments={report.gold_instruments} label="Gold / Sovereign Gold Bonds" color="#f59e0b" gcm={gcm} pct={report.gold_pct || 6} />
+                  <InstrumentCard instruments={report.reit_instruments} label="Real Estate Investment Trusts" color="#a78bfa" gcm={gcm} pct={report.reit_pct || 4} />
                 </div>
               </div>
 

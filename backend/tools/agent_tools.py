@@ -599,10 +599,13 @@ def build_yearly_cashflow_schedule(
 
     # Compute dynamic Financial Audit Ledger till age 75
     total_roadmap_years = max(1, (end_year - current_year) + 1)
+    
+    # Effective monthly SIP: use monthly_surplus, or fallback to total active goal SIPs if surplus wasn't passed
+    eff_monthly_sip = monthly_surplus if monthly_surplus > 0 else total_active_sip_needed
 
     full_15yr_ledger = []
-    compounded_val = monthly_surplus * 6  # starting liquid cushion
-    cum_invested = monthly_surplus * 6
+    compounded_val = 0.0
+    cum_invested = 0.0
     r_monthly_working = 0.102 / 12  # 10.2% CAGR during working years
     r_monthly_retire = 0.065 / 12   # 6.5% CAGR conservative return post-retirement
 
@@ -610,18 +613,30 @@ def build_yearly_cashflow_schedule(
         c_yr = current_year + yr_idx
         c_age = user_age + yr_idx
         is_working = c_yr < retire_year
+        monthly_deposit = eff_monthly_sip if is_working else 0.0
+        annual_deposit = monthly_deposit * 12.0
 
-        if yr_idx > 0:
-            r_m = r_monthly_working if is_working else r_monthly_retire
-            for _ in range(12):
-                dep = monthly_surplus if is_working else 0.0
-                compounded_val = (compounded_val + dep) * (1 + r_m)
-                cum_invested += dep
+        r_m = r_monthly_working if is_working else r_monthly_retire
+        for _ in range(12):
+            compounded_val = (compounded_val + monthly_deposit) * (1 + r_m)
+            cum_invested += monthly_deposit
 
         yr_goals = yearly_map.get(c_yr, {}).get("goals", [])
         yr_inflows = yearly_map.get(c_yr, {}).get("lumpsum_inflows", [])
         yr_outflow = sum(g.get("inflated_amount", 0) for g in yr_goals)
         yr_inflow_sum = sum(inf.get("amount", 0) for inf in yr_inflows)
+
+        # Lumpsum inflows add to the portfolio
+        if yr_inflow_sum > 0:
+            compounded_val += yr_inflow_sum
+
+        # Milestone payout assertion and portfolio deduction
+        if yr_outflow > 0:
+            if yr_outflow > compounded_val:
+                print(
+                    f"[pipeline audit] Milestone outflow (₹{yr_outflow:,.0f}) exceeds projected portfolio (₹{compounded_val:,.0f}) in year {c_yr}"
+                )
+            compounded_val = max(0.0, compounded_val - yr_outflow)
 
         if yr_outflow > 0 and yr_goals:
             goal_desc = yr_goals[0].get('goal_type', 'Target Goal')
@@ -634,15 +649,15 @@ def build_yearly_cashflow_schedule(
         elif c_yr > retire_year:
             action = f"🏖️ Retirement Decumulation (Age {c_age}): Annuity payout active. Portfolio compounded conservatively at 6.5% CAGR."
         else:
-            action = f"📈 Compounding Year: Continue monthly SIP of ₹{monthly_surplus:,.0f}. Annual 10% rebalancing between equity and debt."
+            action = f"📈 Compounding Year: Continue monthly SIP of ₹{eff_monthly_sip:,.0f}. Annual 10% rebalancing between equity and debt."
 
         full_15yr_ledger.append({
             "year": c_yr,
             "client_age": c_age,
             "timeline_years": yr_idx,
             "working_status": "Active" if is_working else "Retired",
-            "monthly_sip": round(monthly_surplus if is_working else 0.0, 2),
-            "annual_deposit": round((monthly_surplus * 12) if is_working else 0.0, 2),
+            "monthly_sip": round(monthly_deposit, 2),
+            "annual_deposit": round(annual_deposit, 2),
             "cumulative_invested": round(cum_invested, 2),
             "projected_portfolio_value": round(compounded_val, 2),
             "goal_outflow": round(yr_outflow, 2),
@@ -695,8 +710,8 @@ def solve_required_return(
             "max_realistic_return": max_return,
         }
 
-    # Binary search for required rate
-    lo, hi = 0.0, 0.50  # 0% to 50% annual
+    # Binary search for required rate within realistic bounds (up to 25% max)
+    lo, hi = 0.0, 0.25  # 0% to 25% realistic search bound
     for _ in range(60):
         mid = (lo + hi) / 2
         if future_value_at_rate(mid) >= net_amount_needed:
@@ -706,6 +721,7 @@ def solve_required_return(
 
     required_nominal = round((lo + hi) / 2, 4)
     required_real = round(required_nominal - INFLATION, 4)
+    # Feasible only if required return does not exceed realistic maximum for profile (8-14%)
     feasible = required_nominal <= max_return
 
     return {

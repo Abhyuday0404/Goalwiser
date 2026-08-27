@@ -234,41 +234,41 @@ the architectural choices made here.
 ## 8. Technology Stack
 
 - **Agent orchestration:** LangGraph, modeling the pipeline as a state
-  machine with concurrent nodes for the parallel intake tier and
-  conditional edges for feasibility branching
+  machine with concurrent nodes for the parallel intake tier, sequential
+  reasoning chain, and Server-Sent Events (SSE) streaming
+- **Unified Projection Engine:** Deterministic, single-source-of-truth mathematical
+  engine calculating multi-year compounding, cash accumulation, milestone goal
+  deductions, and exact instrument sum reconciliation
 - **Language models:** Qwen3.5 4B running locally via Ollama, selected
   for reliable tool-calling behavior at low VRAM (~3 GB); all agents
-  run entirely offline with no external API dependency
-- **Backend:** FastAPI
+  run entirely offline with zero external API dependency
+- **Backend:** FastAPI with async routes, JWT user authentication, and SQLite persistence
 - **Database:** SQLite (via async SQLAlchemy & aiosqlite), storing user
   profiles, goals, questionnaire responses, generated plans, and FD rates
-- **Frontend:** React, providing a multi-step questionnaire intake and a
-  dashboard presenting the final report
+- **Frontend:** React (Vite, Tailwind CSS, Shadcn Recharts, Lucide Icons), providing
+  an 8-step intake flow, Obsidian dark/light theming, and an interactive executive dashboard
+- **Testing:** Automated pytest suite (`test_integration_surplus_and_roadmap.py`)
+  enforcing strict mathematical monotonicity and allocation reconciliation
 
 ---
 
 ## 9. Scope Boundaries
 
 **In scope:**
-- Single-goal planning flow with full feasibility, allocation, and
+- Single-goal & multi-milestone planning flow with full feasibility, allocation, and
   instrument recommendation reasoning
-- Insurance adequacy gating
+- Insurance adequacy gating before investment planning proceeds
 - Loan-financed goal portions and known lumpsum future inflows
-- India-specific tax and instrument reasoning throughout
-- Individual stock recommendations for all risk profiles, with
-  timeline-based guardrails: Conservative (timeline > 10yr, capped at
-  15% of equity allocation) and Moderate (timeline > 7yr, capped at
-  25% of equity allocation); Aggressive profiles have no cap
+- India-specific tax and instrument reasoning throughout (EPF, PPF, NPS, SGB, Sec 80C/80CCD)
+- Dynamic categorical fund and instrument allocations strictly reconciled to monthly surplus
 
 **Explicitly out of scope, and documented as future work:**
 - Real brokerage or bank account integration and trade execution
 - Full insurance policy recommendation (the system checks adequacy only)
-- Live, continuously streaming market data
+- Live, continuously streaming tick-level market data
 - Multi-goal prioritization and trade-off resolution across simultaneous
   goals
 - Periodic or life-event-triggered automatic re-planning
-- Integration with a companion market-anomaly-detection system that would
-  translate market events into goal-timeline impact
 
 ---
 
@@ -277,13 +277,12 @@ the architectural choices made here.
 A working system that, given a completed questionnaire, produces a
 feasibility-checked, inflation-aware, insurance-gated, India-specific
 investment plan with a clear, auditable explanation — demonstrated across a
-small set of representative user personas (a straightforward feasible case,
+broad set of representative user personas (a straightforward feasible case,
 an infeasible goal requiring alternatives, a case with internally
 inconsistent risk answers, a case with an insurance coverage gap, and a case
-involving loan financing and a future lumpsum inflow). The project is
-intended to demonstrate genuine multi-agent planning, tool use, and
-human-in-the-loop design in a domain with real, well-documented commercial
-and social value.
+involving loan financing and future lumpsum inflows). The project demonstrates
+genuine multi-agent planning, mathematical rigor, and human-in-the-loop design
+in a domain with real, well-documented commercial and social value.
 
 ---
 

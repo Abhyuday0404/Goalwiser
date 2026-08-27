@@ -442,39 +442,55 @@ async def asset_allocation_node(state: PlanState) -> PlanState:
 
 
 async def instrument_recommendation_node(state: PlanState) -> PlanState:
-    """Instrument Recommendation Node — assigns specific investment instruments."""
+    """Instrument Recommendation Node — assigns specific investment instruments strictly derived from monthly surplus."""
     sd = state.get("section_d", {})
-    gcm = state.get("goal_contribution_monthly", 0)
+    gcm = float(state.get("goal_contribution_monthly") or state.get("monthly_surplus") or 0.0)
     profile = state.get("risk_profile", "Moderate")
     timeline = float(sd.get("timeline_years", 10))
     
-    eq_amt = gcm * state.get("equity_pct", 60) / 100
-    debt_amt = gcm * state.get("debt_pct", 30) / 100
-    gold_amt = gcm * state.get("gold_pct", 6) / 100
-    reit_amt = gcm * state.get("reit_pct", 4) / 100
+    eq_pct = float(state.get("equity_pct", 60.0))
+    debt_pct = float(state.get("debt_pct", 30.0))
+    gold_pct = float(state.get("gold_pct", 6.0))
+    reit_pct = float(state.get("reit_pct", 4.0))
+
+    eq_amt = round(gcm * eq_pct / 100.0, 2)
+    debt_amt = round(gcm * debt_pct / 100.0, 2)
+    gold_amt = round(gcm * gold_pct / 100.0, 2)
+    reit_amt = round(gcm * reit_pct / 100.0, 2)
+
+    # Reconcile rounding to ensure exact sum equals gcm
+    diff = round(gcm - (eq_amt + debt_amt + gold_amt + reit_amt), 2)
+    if diff != 0:
+        eq_amt = round(eq_amt + diff, 2)
 
     if profile == "Conservative":
-        equity_instruments = [{"name": "Nifty 50 Index Fund", "type": "Large Cap Index Fund", "monthly_amount": round(eq_amt)}]
+        equity_instruments = [{"name": "Nifty 50 Index Fund", "type": "Large Cap Index Fund", "monthly_amount": eq_amt}]
     elif profile == "Moderate":
+        eq_1 = round(eq_amt * 0.60, 2)
+        eq_2 = round(eq_amt - eq_1, 2)
         equity_instruments = [
-            {"name": "Nifty 50 Index Fund", "type": "Large Cap Index Fund", "monthly_amount": round(eq_amt * 0.6)},
-            {"name": "Flexi Cap Equity Fund", "type": "Diversified Equity Fund", "monthly_amount": round(eq_amt * 0.4)},
+            {"name": "Nifty 50 Index Fund", "type": "Large Cap Index Fund", "monthly_amount": eq_1},
+            {"name": "Flexi Cap Equity Fund", "type": "Diversified Equity Fund", "monthly_amount": eq_2},
         ]
     else:
+        eq_1 = round(eq_amt * 0.60, 2)
+        eq_2 = round(eq_amt - eq_1, 2)
         equity_instruments = [
-            {"name": "Flexi Cap / Large & Mid Cap Fund", "type": "Growth Equity Fund", "monthly_amount": round(eq_amt * 0.6)},
-            {"name": "Mid Cap / Thematic Opportunity Fund", "type": "High Growth Equity Fund", "monthly_amount": round(eq_amt * 0.4)},
+            {"name": "Flexi Cap / Large & Mid Cap Fund", "type": "Growth Equity Fund", "monthly_amount": eq_1},
+            {"name": "Mid Cap / Thematic Opportunity Fund", "type": "High Growth Equity Fund", "monthly_amount": eq_2},
         ]
 
+    debt_1 = round(debt_amt * 0.70, 2)
+    debt_2 = round(debt_amt - debt_1, 2)
     debt_instruments = [
-        {"name": "Corporate Bond / Banking & PSU Fund" if timeline >= 3 else "Low Duration / Liquid Fund", "type": "Debt Mutual Fund", "monthly_amount": round(debt_amt * 0.7)},
-        {"name": "High Yield Bank Fixed Deposit / Target Maturity Fund", "type": "Fixed Income", "monthly_amount": round(debt_amt * 0.3)},
+        {"name": "Corporate Bond / Banking & PSU Fund" if timeline >= 3 else "Low Duration / Liquid Fund", "type": "Debt Mutual Fund", "monthly_amount": debt_1},
+        {"name": "High Yield Bank Fixed Deposit / Target Maturity Fund", "type": "Fixed Income", "monthly_amount": debt_2},
     ]
     gold_instruments = [
-        {"name": "Sovereign Gold Bonds (SGB)" if timeline >= 6 else "Gold ETF / Gold Savings Fund", "type": "Precious Metals", "monthly_amount": round(gold_amt)}
+        {"name": "Sovereign Gold Bonds (SGB)" if timeline >= 6 else "Gold ETF / Gold Savings Fund", "type": "Precious Metals", "monthly_amount": gold_amt}
     ]
     reit_instruments = (
-        [{"name": "Public Indian REITs (Embassy / Nexus / Mindspace)", "type": "Real Estate Investment Trust", "monthly_amount": round(reit_amt)}]
+        [{"name": "Public Indian REITs (Embassy / Nexus / Mindspace)", "type": "Real Estate Investment Trust", "monthly_amount": reit_amt}]
         if reit_amt > 0 else []
     )
 
@@ -491,7 +507,7 @@ async def explanation_node(state: PlanState) -> PlanState:
     """Explanation Node — synthesizes the complete personalized strategy report using the LLM."""
     sd = state.get("section_d", {})
     sb = state.get("section_b", {})
-    gcm = state.get("goal_contribution_monthly", 0)
+    gcm = float(state.get("goal_contribution_monthly") or state.get("monthly_surplus") or 0.0)
     eq = state.get("equity_pct", 60)
     dt = state.get("debt_pct", 30)
     gd = state.get("gold_pct", 6)

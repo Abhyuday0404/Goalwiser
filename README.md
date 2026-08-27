@@ -11,6 +11,8 @@ GoalWiser helps individuals build grounded, explainable investment plans for spe
 - [Why GoalWiser?](#why-goalwiser)
 - [System Architecture](#system-architecture)
 - [Agent Pipeline](#agent-pipeline)
+- [Unified Financial Projection Engine](#unified-financial-projection-engine)
+- [Single Source of Truth & Allocation Integrity](#single-source-of-truth--allocation-integrity)
 - [Tech Stack](#tech-stack)
 - [Project Structure](#project-structure)
 - [Getting Started](#getting-started)
@@ -18,7 +20,8 @@ GoalWiser helps individuals build grounded, explainable investment plans for spe
   - [Installation](#installation)
   - [Environment Setup](#environment-setup)
   - [Database Setup](#database-setup)
-  - [Running the Backend](#running-the-backend)
+  - [Running Backend & Frontend](#running-backend--frontend)
+- [Testing & Quality Assurance](#testing--quality-assurance)
 - [Data Sources](#data-sources)
   - [FD Rates — Seeding the Database](#fd-rates--seeding-the-database)
 - [API Reference](#api-reference)
@@ -42,20 +45,20 @@ GoalWiser closes this gap by mirroring the reasoning of a professional financial
 
 ```
 User Questionnaire (risk, income, retirement, goals, insurance, inflows)
-        |
-+---------------- Parallel Tier (no inter-dependencies) ----------------+
-|  Risk Profiling  |  Affordability  |  Retirement Aggregation  |  Insurance  |
-+-----------------------------------------------------------------------+
-        |
-Goal Planning Agent  (feasibility · inflation · lumpsum inflows · loan financing)
-        |
+        │
+┌───────┴─────── Parallel Tier (no inter-dependencies) ───────────────┐
+│  Risk Profiling  │  Affordability  │  Retirement Aggregation  │  Insurance  │
+└───────┬─────────────────────────────────────────────────────────────┘
+        │
+Goal Planning Agent  (feasibility · 6% CPI inflation · lumpsum inflows · loan financing)
+        │
 Asset Allocation Agent  (debt / equity / gold / REIT split + glide path)
-        |
-Instrument Recommendation Agent  (FD · mutual fund · gold · REIT picks)
-        |
-Explanation Agent  (plain-English report, no new claims introduced)
-        |
-Human Review  <- system never acts autonomously
+        │
+Instrument Recommendation Agent  (FD · mutual fund · gold · REIT picks + exact sum reconciliation)
+        │
+Explanation Agent  (plain-English synthesis, no new claims introduced)
+        │
+Human Review  ← system empowers users as a decision-support copilot
 ```
 
 ---
@@ -70,11 +73,38 @@ Human Review  <- system never acts autonomously
 | 4 | **Insurance Adequacy Agent** | Checks life and health coverage against adequacy thresholds; flags protection gaps before investment planning proceeds |
 | 5 | **Goal Planning Agent** | Applies inflation adjustment, subtracts existing savings/lumpsum inflows/loan-financed portions, determines goal feasibility |
 | 6 | **Asset Allocation Agent** | Determines debt/equity/gold/REIT allocation using age-based heuristic, risk-profile adjustment, and timeline glide path |
-| 7 | **Instrument Recommendation Agent** | Maps allocation percentages to real, category-appropriate financial instruments with India-specific tax-efficiency reasoning |
-| 8 | **Explanation Agent** | Synthesizes all upstream outputs into one coherent plain-English report; introduces no new claims |
+| 7 | **Instrument Recommendation Agent** | Maps allocation percentages to real financial instruments with exact sum reconciliation matching investable surplus |
+| 8 | **Explanation Agent** | Synthesizes all upstream outputs into one coherent plain-English report; introduces zero ungrounded claims |
 
-> Agents 1-4 run **concurrently** (no interdependencies).
-> Agents 5-8 form a **sequential chain**, each depending on the outputs of those before it.
+> Agents 1–4 run **concurrently** (no interdependencies).
+> Agents 5–8 form a **sequential chain**, each depending on the outputs of those before it.
+
+---
+
+## Unified Financial Projection Engine
+
+GoalWiser utilizes a **single canonical multi-year projection engine** shared synchronously across all visualization and reporting layers:
+
+1. **Interactive Compounding Trajectory Chart**:
+   - Models month-by-month compounding anchored strictly in realistic, asset-weighted portfolio expected returns (typically **10.2%–12.0% CAGR** for Indian diversified equity/debt/gold/REIT allocations).
+   - Prevents ungrounded exponential distortions by decoupling theoretical required returns from actual portfolio compounding models.
+2. **Year-on-Year Institutional Roadmap Ledger**:
+   - Computes an annual ledger where $\text{cumulativeInvested}[\text{year}] = \text{cumulativeInvested}[\text{year}-1] + \text{annualDeposit}[\text{year}]$.
+   - Tracks portfolio expansion, milestone goal outflows, lumpsum inflows, and life transitions (Active Salary $\rightarrow$ Retirement Decumulation).
+3. **Milestone Goal Outflows**:
+   - In maturity milestone years (e.g. Child's Education or Home Purchase), target outflows are deducted directly from the projected portfolio balance, with automated validation assertions logging any capital shortfalls.
+
+---
+
+## Single Source of Truth & Allocation Integrity
+
+To eliminate data discrepancies across UI surfaces:
+
+- **Monthly Investable Capacity (`gcm`)** is derived exclusively from the Affordability calculation (`goal_contribution_monthly`), which serves as the single source of truth for the Dashboard Header, Advisory Text Report, Milestone SIP sums, and Instrument tables.
+- **Instrument Sum Reconciliation**:
+  $$\sum \text{Instrument Monthly Contribution} = \text{Total Monthly Cash Surplus (gcm)}$$
+  Every rupee of monthly surplus is allocated across equity, debt, gold, and REIT instruments with penny-rounding reconciliation.
+- **Safe UI Fallbacks**: When instruments have not yet been assigned specific allocations, the UI displays `"Not yet allocated"` instead of ambiguous `"₹0/mo"` labels.
 
 ---
 
@@ -83,10 +113,11 @@ Human Review  <- system never acts autonomously
 | Layer | Technology |
 |---|---|
 | Agent orchestration | LangGraph (state machine with concurrent nodes + conditional edges) |
-| Language model | Qwen3.5 4B via Ollama — fully offline, no external LLM API |
-| Backend API | FastAPI + Uvicorn |
-| Database | SQLite via async SQLAlchemy & aiosqlite (user profiles, plans, and FD rates in `backend/goalwiser.db`) |
-| Frontend | React (multi-step questionnaire + report dashboard) |
+| Language model | Qwen3.5 4B via Ollama — fully offline, zero external LLM API dependency |
+| Backend API | FastAPI + Uvicorn with Server-Sent Events (SSE) streaming |
+| Database | SQLite via async SQLAlchemy & aiosqlite (user profiles, plans, FD rates in `backend/goalwiser.db`) |
+| Frontend | React (Vite, Tailwind CSS, Shadcn Recharts, Lucide / Material Symbols) |
+| Theming | Obsidian Charcoal dark mode & clean light mode with global persistence |
 | Instrument data | IndianAPI (NSE/BSE index constituents, mutual fund categories, gold price) |
 
 ---
@@ -100,12 +131,27 @@ Goalwiser/
 ├── requirements.txt
 ├── plan.md                     # Project build plan (14-week phased)
 ├── README.md
+├── frontend/                   # React Vite application
+│   └── my-app/
+│       ├── src/
+│       │   ├── pages/
+│       │   │   ├── LandingPage.jsx      # Marketing hero, theme toggle, feature pillars
+│       │   │   ├── Questionnaire.jsx    # 8-step intake flow with real-time SSE progress
+│       │   │   └── ReportDashboard.jsx  # Interactive blueprint, charts, ledger & mix
+│       │   ├── components/
+│       │   │   ├── MarketTicker.jsx     # Real-time marquee index/gold ticker
+│       │   │   ├── ThemeToggle.jsx      # Dark/Light theme switch
+│       │   │   └── AuthModal.jsx        # Login/Register modal with JWT auth
+│       │   └── index.css                # Semantic CSS tokens (Obsidian/Emerald)
 └── backend/
     ├── main.py                 # FastAPI application entry point
+    ├── pipeline.py             # LangGraph 8-agent compilation & execution
     ├── database.py             # SQLite async database models & connection
+    ├── auth.py                 # JWT authentication & report persistence
     ├── goalwiser.db            # SQLite database file
     ├── llm_config.py           # Ollama model configuration
     ├── smoke_test.py           # End-to-end smoke test against all agents
+    ├── test_integration_surplus_and_roadmap.py  # Regression test suite
     ├── summary.md              # Full project description & design rationale
     ├── agents/
     │   ├── risk_profiling_agent.py
@@ -118,6 +164,7 @@ Goalwiser/
     │   └── explanation_agent.py
     └── tools/
         ├── __init__.py            # Public tool API
+        ├── agent_tools.py         # Deterministic mathematical calculation functions
         ├── lookup_instruments.py  # IndianAPI data fetchers + instrument categories
         ├── fd_rates.py            # SQLite-backed FD rate store (upsert + query)
         ├── static_data.py         # PPF, EPF, SGB static government tables
@@ -132,7 +179,8 @@ Goalwiser/
 
 | Requirement | Notes |
 |---|---|
-| Python 3.11+ | Tested on 3.12 |
+| Python 3.11+ | Tested on Python 3.12 |
+| Node.js 18+ | For React frontend |
 | [Ollama](https://ollama.com) | Local LLM runtime |
 | IndianAPI key | Free tier at [indianapi.in](https://indianapi.in/dashboard) |
 
@@ -142,17 +190,18 @@ Goalwiser/
 # Enter the project directory
 cd C:\Sem-7\AgenticAI\Goalwiser
 
-# Create and activate a virtual environment
+# Create and activate Python virtual environment
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 
-# Install dependencies — always use the venv's python.exe directly
+# Install Python backend dependencies
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-```
 
-> **Note on pip:** If `pip.exe` gives a *"cannot find file"* error, use
-> `.\.venv\Scripts\python.exe -m pip install ...` directly — this bypasses
-> the broken launcher and always resolves to the correct venv interpreter.
+# Install frontend dependencies
+cd frontend/my-app
+npm install
+cd ../..
+```
 
 ### Environment Setup
 
@@ -182,42 +231,55 @@ APP_ENV=development
 APP_PORT=8000
 APP_RELOAD=true
 
-# CORS (React dev server)
-CORS_ORIGINS=http://localhost:3000,http://localhost:5173
+# CORS
+CORS_ORIGINS=http://localhost:3000,http://localhost:5173,http://localhost:5174
 ```
 
 ### Database Setup
 
-SQLite is automatically initialized on backend startup in `backend/goalwiser.db`. No separate database server installation or setup is required.
-
-**Optional: Pre-seed or reset admin user and FD rates:**
+SQLite is automatically initialized on backend startup in `backend/goalwiser.db`.
 
 ```powershell
-# 1. Create or reset Admin credentials (adminuser@gmail.com / admin)
+# Create or reset Admin credentials (adminuser@gmail.com / admin)
 python backend/create_admin.py
-
-# 2. Seed/refresh FD rates in SQLite:
-python -c "from backend.tools.fd_rates import ensure_table, upsert_fd_rates; ensure_table(); upsert_fd_rates('SBI', {12: (6.25, 6.75), 36: (6.30, 6.80), 60: (6.05, 7.05)}); upsert_fd_rates('HDFC Bank', {12: (6.25, 6.75), 36: (6.45, 6.95), 60: (6.40, 6.90)}); upsert_fd_rates('ICICI Bank', {12: (6.25, 6.75), 36: (6.45, 6.95), 60: (6.50, 7.10)})"
 ```
 
-> The system **gracefully falls back** to embedded static rates when the database
-> is unreachable — demo-day safe by design.
-
-### Running the Backend
+### Running Backend & Frontend
 
 ```powershell
-# Ensure Ollama is running
+# Terminal 1: Start Ollama (if not already running)
 ollama serve
 
-# Start the FastAPI server (from Goalwiser/ with venv active)
-.\.venv\Scripts\python.exe -m uvicorn backend.main:app --reload --host 0.0.0.0 --port 8000
+# Terminal 2: Start FastAPI Backend
+python -m uvicorn backend.main:app --reload --port 8000
+
+# Terminal 3: Start React Frontend
+cd frontend/my-app
+npm run dev
 ```
 
-| URL | Description |
+| Application | URL |
 |---|---|
-| http://localhost:8000/ | Root — lists available endpoints |
-| http://localhost:8000/health | Dependency health check |
-| http://localhost:8000/docs | Swagger UI |
+| Frontend Web App | http://localhost:5173 or http://localhost:5174 |
+| Backend API | http://localhost:8000/ |
+| Health Check | http://localhost:8000/health |
+| Swagger API Docs | http://localhost:8000/docs |
+
+---
+
+## Testing & Quality Assurance
+
+Run the automated integration and regression test suite:
+
+```powershell
+python -m pytest backend/test_integration_surplus_and_roadmap.py
+```
+
+**Test Coverage Assertions:**
+- **Single Source of Truth**: Sum of per-instrument monthly contributions strictly matches the investable surplus.
+- **Year-on-Year Accumulation**: `cumulative_invested` strictly increases year-over-year ($=\text{monthly\_sip} \times 12 \times \text{yearsElapsed}$).
+- **Compounding Growth**: `projected_portfolio_value` compounding is non-zero, monotonic, and strictly exceeds deposits after Year 1.
+- **Milestone Deductions**: Goal outflows are deducted from portfolio capital at maturity.
 
 ---
 
@@ -233,73 +295,38 @@ ollama serve
 | EPF rate | EPFO circular — updated annually in `static_data.py` |
 | SGB details | RBI SGB issue schedule — updated per tranche in `static_data.py` |
 
-### FD Rates — Seeding the Database
-
-The `fd_rates` table uses a **flat upsert design** in SQLite — one row per `(bank_name, tenure_months)`, overwritten on each refresh. This is the correct design because the Instrument Recommendation Agent only needs today's best rate; it does not reason about rate trends.
-
-**Schema (SQLite):**
-
-```sql
-CREATE TABLE IF NOT EXISTS fd_rates (
-    bank_name       TEXT    NOT NULL,
-    tenure_months   INTEGER NOT NULL,
-    interest_rate   REAL    NOT NULL,
-    senior_rate     REAL,
-    last_updated    TEXT    NOT NULL DEFAULT (DATE('now')),
-    source          TEXT    NOT NULL DEFAULT 'manual',
-    PRIMARY KEY (bank_name, tenure_months)
-);
-```
-
-**Current rates (Aug 2026):**
-
-| Bank | 1yr Gen | 1yr Sr | 3yr Gen | 3yr Sr | 5yr Gen | 5yr Sr |
-|---|---|---|---|---|---|---|
-| SBI | 6.25% | 6.75% | 6.30% | 6.80% | 6.05% | 7.05% |
-| HDFC Bank | 6.25% | 6.75% | 6.45% | 6.95% | 6.40% | 6.90% |
-| ICICI Bank | 6.25% | 6.75% | 6.45% | 6.95% | 6.50% | 7.10% |
-| Punjab National Bank | 6.25% | 6.75% | 6.30% | 6.80% | 6.10% | 6.60% |
-| Axis Bank | 6.25% | 6.75% | 6.60% | 7.10% | 6.60% | 7.35% |
-| Bank of Baroda | 6.25% | 6.75% | 6.25% | 6.75% | 6.30% | 6.90% |
-| Canara Bank | 6.25% | 6.75% | 6.25% | 6.75% | 6.25% | 6.75% |
-| Kotak Mahindra Bank | 6.35% | 6.85% | 6.40% | 6.90% | 6.25% | 6.75% |
-| Union Bank of India | 6.20% | 6.70% | 6.10% | 6.60% | 6.00% | 6.50% |
-| IndusInd Bank | 6.75% | 7.25% | 7.00% | 7.50% | 6.65% | 7.15% |
-| IDFC First Bank | 6.50% | 7.00% | 7.35% | 7.85% | 6.75% | 7.25% |
-| Yes Bank | 6.65% | 7.15% | 7.00% | 7.75% | 6.75% | 7.50% |
-| Bank of Maharashtra | 6.20% | 6.70% | 5.25% | 5.75% | 5.00% | 5.50% |
-| Indian Bank | 6.10% | 6.60% | 6.05% | 6.55% | 6.00% | 6.50% |
-| IDBI Bank | 6.20% | 6.70% | 6.35% | 6.85% | 6.25% | 6.75% |
-
 ---
 
 ## API Reference
 
 | Method | Endpoint | Description |
 |---|---|---|
-| `GET` | `/` | Root — lists available endpoints |
-| `GET` | `/health` | Checks IndianAPI key, Ollama reachability, env |
-| `GET` | `/api/chat` | Returns in-memory chat history |
-| `POST` | `/api/chat` | Send a user message, get a bot reply |
-| `GET` | `/docs` | Swagger UI (auto-generated) |
+| `GET` | `/` | Root — service information |
+| `GET` | `/health` | Dependency health check (Ollama, DB, IndianAPI) |
+| `POST` | `/api/analyze` | Full 8-agent LangGraph execution via Server-Sent Events (SSE) |
+| `GET` | `/api/market-rates` | Live Indian indices, Gold, and benchmark equities |
+| `POST` | `/api/auth/register` | User registration |
+| `POST` | `/api/auth/login` | JWT login authentication |
+| `GET` | `/api/auth/me` | Current authenticated user profile |
+| `POST` | `/api/auth/report` | Persist generated report to user profile |
+| `GET` | `/api/auth/report` | Fetch latest saved user report |
+| `GET` | `/docs` | Interactive Swagger UI docs |
 
 ---
 
 ## Scope Boundaries
 
 **In scope:**
-- Single-goal planning with full feasibility, allocation, and instrument recommendation
+- Single-goal & multi-milestone planning with full feasibility, allocation, and instrument recommendations
 - Insurance adequacy gating before investment planning proceeds
 - Loan-financed goal portions and known lumpsum future inflows
 - India-specific tax and instrument reasoning (EPF, PPF, NPS, SGB, Sec 80C/80CCD)
-- Individual stock recommendations for all risk profiles with timeline-based guardrails
+- Categorical fund and instrument picks with timeline-based guardrails
 
 **Out of scope (future work):**
-- Brokerage/bank integration and trade execution
-- Full insurance policy recommendation (adequacy check only)
-- Live streaming market data
-- Multi-goal prioritization across simultaneous goals
-- Automatic periodic re-planning
+- Direct brokerage/bank execution and trade routing
+- Full insurance policy underwriting (adequacy check only)
+- Automatic continuous live portfolio rebalancing
 
 ---
 
@@ -307,11 +334,11 @@ CREATE TABLE IF NOT EXISTS fd_rates (
 
 Investment advice is a regulated activity in India (SEBI). GoalWiser is scoped as an **educational and decision-support tool only**, not a licensed advisory product:
 
-- Mutual fund recommendations remain at **category level** — no specific fund names
+- Mutual fund recommendations remain at **category level** — no specific fund soliciting
 - Stock recommendations for Conservative/Moderate profiles are **capped** as a fraction of equity allocation
-- Every generated report includes a **disclaimer** recommending consultation with a qualified financial advisor
+- Every generated report includes an explicit **disclaimer** recommending consultation with a SEBI-registered advisor
 - **No recommendation is ever acted upon autonomously** — human review is always the final step
 
 ---
 
-*GoalWiser (Lakshya) — Sem 7 Agentic AI Project*
+*GoalWiser (Lakshya) — Multi-Agent Financial Planning System*

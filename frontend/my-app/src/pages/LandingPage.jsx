@@ -63,18 +63,18 @@ const LandingPage = () => {
   };
 
   return (
-    <div className="bg-[#faf9f8] text-[#1b1c1b] font-sans min-h-screen flex flex-col antialiased">
+    <div className="bg-background text-on-surface font-sans min-h-screen flex flex-col antialiased transition-colors duration-300">
       {/* TopNavBar Header */}
-      <header className="fixed top-0 w-full z-50 bg-white/95 backdrop-blur-md border-b border-[#e3e2e1] transition-all duration-300">
-        <div className="flex justify-between items-center px-8 h-16 max-w-[1440px] mx-auto">
+      <header className="fixed top-0 w-full z-50 bg-surface/90 dark:bg-[#09090b]/90 backdrop-blur-md border-b border-outline-variant/30 dark:border-[#27272a] transition-all duration-300">
+        <div className="flex justify-between items-center px-6 md:px-8 h-16 max-w-[1440px] mx-auto">
           {/* Brand Logo */}
-          <a className="text-[20px] font-extrabold text-[#021b19] flex items-center gap-2 tracking-tight" href="/">
-            <span className="material-symbols-outlined text-[24px] text-[#021b19]">account_balance</span>
+          <a className="text-[20px] font-extrabold text-on-surface flex items-center gap-2 tracking-tight" href="/">
+            <span className="material-symbols-outlined text-[24px] text-primary">account_balance</span>
             <span>GoalWiser</span>
           </a>
 
           {/* Navigation Links (Home, AI Agents, Methodology, Pricing) */}
-          <nav className="hidden md:flex items-center gap-10">
+          <nav className="hidden md:flex items-center gap-8">
             {NAV_ITEMS.map(item => {
               const isActive = activeNav === item.id;
               return (
@@ -83,7 +83,7 @@ const LandingPage = () => {
                   href={`#${item.id}`}
                   onClick={(e) => scrollToSection(e, item.id)}
                   className={`text-[15px] transition-colors ${
-                    isActive ? 'text-[#021b19] font-bold' : 'text-[#3e4846] font-semibold hover:text-[#021b19]'
+                    isActive ? 'text-primary font-bold' : 'text-on-surface-variant font-semibold hover:text-on-surface'
                   }`}
                 >
                   {item.label}
@@ -92,12 +92,14 @@ const LandingPage = () => {
             })}
           </nav>
 
-          {/* Action Buttons */}
+          {/* Action Buttons & Theme Toggle */}
           <div className="flex items-center gap-3">
+            <ThemeToggle />
+
             {isAuthenticated ? (
               <button
                 onClick={logout}
-                className="text-[12px] font-bold text-[#414847] hover:text-red-600 transition-colors px-2 py-1 flex items-center gap-1"
+                className="text-[12px] font-bold text-on-surface-variant hover:text-red-500 transition-colors px-2 py-1 flex items-center gap-1 cursor-pointer"
                 title="Sign Out"
               >
                 <span className="material-symbols-outlined text-[16px]">logout</span>
@@ -106,7 +108,7 @@ const LandingPage = () => {
             ) : (
               <button
                 onClick={() => navigate('/login')}
-                className="text-[12px] font-bold text-[#021b19] hover:text-[#855300] transition-colors px-2 py-1"
+                className="text-[12px] font-bold text-on-surface hover:text-primary transition-colors px-2 py-1 cursor-pointer"
               >
                 Sign In
               </button>
@@ -114,7 +116,7 @@ const LandingPage = () => {
 
             <button
               onClick={handleStartPlanning}
-              className="px-6 py-2.5 rounded-md bg-[#855300] hover:bg-[#6e4400] text-white text-[12px] font-bold uppercase tracking-wider shadow-xs transition-all flex items-center gap-1.5 cursor-pointer"
+              className="px-5 py-2 rounded-xl btn-primary text-[12px] font-bold uppercase tracking-wider shadow-md hover:shadow-lg transition-all flex items-center gap-1.5 cursor-pointer"
             >
               {isAuthenticated && (user?.has_report || user?.latest_report) ? (
                 <>
@@ -136,7 +138,7 @@ const LandingPage = () => {
       <main className="flex-grow pt-16">
 
         {/* Live Market Ticker Carousel Bar */}
-        <div className="w-full z-40 relative border-b border-[#e3e2e1] bg-white py-1">
+        <div className="w-full z-40 relative border-b border-outline-variant/30 bg-surface-container-high/30 py-1">
           <MarketTicker />
         </div>
 
@@ -146,24 +148,24 @@ const LandingPage = () => {
 
             {/* Left Column */}
             <div className="lg:col-span-7 flex flex-col gap-6 max-w-2xl">
-              <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#efeeec] border border-[#e3e2e1] text-[#414847] text-[11px] font-bold uppercase tracking-wider w-fit">
-                <span className="w-2 h-2 rounded-full bg-[#76d6d5]" />
+              <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-primary/10 border border-primary/20 text-primary text-[11px] font-bold uppercase tracking-wider w-fit">
+                <span className="w-2 h-2 rounded-full bg-primary animate-pulse" />
                 INSTITUTIONAL AUTONOMOUS AI WEALTH PLANNING
               </div>
 
-              <h1 className="text-[38px] sm:text-[50px] lg:text-[62px] font-extrabold text-[#021b19] leading-[1.08] tracking-tight">
+              <h1 className="text-[38px] sm:text-[50px] lg:text-[62px] font-extrabold text-on-surface leading-[1.08] tracking-tight">
                 Unbiased Wealth Strategy, <br />
-                Tailored <span className="text-[#76d6d5]">100%</span> to Your Life
+                Tailored <span className="text-primary">100%</span> to Your Life
               </h1>
 
-              <p className="text-[16px] md:text-[17px] text-[#414847] leading-relaxed font-normal">
-                Powered by an autonomous engine of <strong className="text-[#021b19] font-bold">8 specialized AI agents</strong> that audit your cash flows, EPF/PPF/NPS holdings, inflation rates, and insurance gaps — generating an institutional-grade, zero-commission roadmap in under 60 seconds.
+              <p className="text-[16px] md:text-[17px] text-on-surface-variant leading-relaxed font-normal">
+                Powered by an autonomous engine of <strong className="text-on-surface font-bold">8 specialized AI agents</strong> that audit your cash flows, EPF/PPF/NPS holdings, inflation rates, and insurance gaps — generating an institutional-grade, zero-commission roadmap in under 60 seconds.
               </p>
 
               <div className="pt-2 flex flex-col sm:flex-row gap-4">
                 <button
                   onClick={handleStartPlanning}
-                  className="px-8 py-3.5 rounded-md bg-[#021b19] hover:bg-[#17302d] text-white font-extrabold text-[12px] uppercase tracking-wider transition-all flex items-center justify-center gap-2 shadow-sm"
+                  className="px-8 py-3.5 rounded-xl btn-primary text-white font-extrabold text-[12px] uppercase tracking-wider transition-all flex items-center justify-center gap-2 shadow-lg hover:shadow-xl cursor-pointer"
                 >
                   BUILD YOUR PLAN NOW
                   <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
@@ -171,7 +173,7 @@ const LandingPage = () => {
 
                 <a
                   href="#agents"
-                  className="px-8 py-3.5 rounded-md bg-[#f4f3f2] hover:bg-[#e9e8e7] border border-[#c1c8c6] text-[#021b19] font-bold text-[12px] uppercase tracking-wider transition-all flex items-center justify-center gap-2"
+                  className="px-8 py-3.5 rounded-xl bg-surface-container-high hover:bg-surface-container-highest border border-outline-variant/40 text-on-surface font-bold text-[12px] uppercase tracking-wider transition-all flex items-center justify-center gap-2"
                 >
                   EXPLORE 8 AI AGENTS
                   <span className="material-symbols-outlined text-[16px]">arrow_downward</span>
@@ -181,60 +183,60 @@ const LandingPage = () => {
 
             {/* Right Column: GoalWiser AI Blueprint Showcase */}
             <div className="lg:col-span-5">
-              <div className="bg-white rounded-xl p-6 md:p-8 border border-[#e3e2e1] shadow-xl relative space-y-6">
+              <div className="glass-card rounded-3xl p-6 md:p-8 border border-outline-variant/40 shadow-2xl relative space-y-6">
                 
                 {/* Blueprint Card Header */}
-                <div className="flex justify-between items-center pb-4 border-b border-[#e3e2e1]">
+                <div className="flex justify-between items-center pb-4 border-b border-outline-variant/30">
                   <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-md bg-[#f4f3f2] border border-[#c1c8c6] flex items-center justify-center">
-                      <span className="material-symbols-outlined text-[#021b19] text-[20px]">analytics</span>
+                    <div className="w-9 h-9 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary">
+                      <span className="material-symbols-outlined text-[20px]">analytics</span>
                     </div>
                     <div>
-                      <h3 className="text-[16px] font-extrabold text-[#021b19]">GoalWiser AI Blueprint</h3>
-                      <p className="text-[11px] text-[#727877] font-medium">Real-Time Multi-Agent Output</p>
+                      <h3 className="text-[16px] font-extrabold text-on-surface">GoalWiser AI Blueprint</h3>
+                      <p className="text-[11px] text-on-surface-variant font-medium">Real-Time Multi-Agent Output</p>
                     </div>
                   </div>
-                  <span className="px-3 py-1 rounded-full bg-[#efeeec] text-[#021b19] text-[10px] font-bold uppercase tracking-wider border border-[#c1c8c6]">
+                  <span className="px-3 py-1 rounded-full bg-primary/15 text-primary text-[10px] font-bold uppercase tracking-wider border border-primary/30">
                     ● 100% FEASIBLE
                   </span>
                 </div>
 
                 {/* Target Wealth Corpus Box */}
-                <div className="p-5 bg-[#f4f3f2] rounded-lg border border-[#e3e2e1] space-y-1">
-                  <p className="text-[10px] font-bold text-[#727877] uppercase tracking-wider">TARGET WEALTH CORPUS (INFLATED)</p>
-                  <p className="text-[30px] font-extrabold text-[#021b19] tracking-tight">₹1,25,00,000</p>
-                  <p className="text-[11px] text-[#414847] font-semibold flex items-center gap-1">
-                    <span className="material-symbols-outlined text-[14px]">verified</span> Grounded in 6% Indian CPI Compounding
+                <div className="p-5 bg-surface-container-high/60 rounded-2xl border border-outline-variant/30 space-y-1">
+                  <p className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider">TARGET WEALTH CORPUS (INFLATED)</p>
+                  <p className="text-[30px] font-extrabold text-on-surface tracking-tight">₹1,25,00,000</p>
+                  <p className="text-[11px] text-on-surface-variant font-semibold flex items-center gap-1">
+                    <span className="material-symbols-outlined text-primary text-[14px]">verified</span> Grounded in 6% Indian CPI Compounding
                   </p>
                 </div>
 
                 {/* Asset Allocation Progress Bar */}
                 <div className="space-y-2">
-                  <div className="flex justify-between text-[12px] font-bold text-[#021b19]">
+                  <div className="flex justify-between text-[12px] font-bold text-on-surface">
                     <span>Optimized Asset Allocation</span>
-                    <span>Moderate Balanced</span>
+                    <span className="text-primary font-bold">Moderate Balanced</span>
                   </div>
                   <div className="flex h-2.5 rounded-full overflow-hidden gap-1">
-                    <div className="bg-[#a3c9c7] w-[60%]" />
-                    <div className="bg-[#e3e2e1] w-[30%]" />
+                    <div className="bg-[#10b981] w-[60%]" />
+                    <div className="bg-[#06b6d4] w-[30%]" />
                     <div className="bg-[#f59e0b] w-[10%]" />
                   </div>
-                  <div className="grid grid-cols-3 text-[11px] text-center pt-1 text-[#727877] font-medium">
-                    <span>Equity 60%</span>
-                    <span>Debt 30%</span>
-                    <span>Gold 10%</span>
+                  <div className="grid grid-cols-3 text-[11px] text-center pt-1 text-on-surface-variant font-medium">
+                    <span className="text-[#10b981] font-bold">Equity 60%</span>
+                    <span className="text-[#06b6d4] font-bold">Debt 30%</span>
+                    <span className="text-[#f59e0b] font-bold">Gold 10%</span>
                   </div>
                 </div>
 
                 {/* Monthly SIP Box */}
-                <div className="pt-3 border-t border-[#e3e2e1] flex items-center justify-between">
+                <div className="pt-3 border-t border-outline-variant/30 flex items-center justify-between">
                   <div>
-                    <p className="text-[10px] font-bold text-[#727877] uppercase tracking-wider">REQUIRED MONTHLY SIP</p>
-                    <p className="text-[20px] font-extrabold text-[#021b19]">₹32,500 <span className="text-[13px] font-normal text-[#727877]">/ month</span></p>
+                    <p className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider">REQUIRED MONTHLY SIP</p>
+                    <p className="text-[20px] font-extrabold text-on-surface">₹32,500 <span className="text-[13px] font-normal text-on-surface-variant">/ month</span></p>
                   </div>
                   <button
                     onClick={handleStartPlanning}
-                    className="px-4 py-2 rounded-md bg-[#f4f3f2] hover:bg-[#e9e8e7] border border-[#c1c8c6] text-[#021b19] font-bold text-[11px] uppercase tracking-wider transition-all"
+                    className="px-4 py-2 rounded-xl bg-surface-container-high hover:bg-surface-container-highest border border-outline-variant/40 text-on-surface hover:text-primary font-bold text-[11px] uppercase tracking-wider transition-all cursor-pointer"
                   >
                     Customize Yours
                   </button>
@@ -529,30 +531,30 @@ const LandingPage = () => {
       </main>
 
       {/* Footer */}
-      <footer className="w-full py-12 bg-[#f4f3f2] border-t border-[#e3e2e1]">
+      <footer className="w-full py-12 bg-surface-container-high/40 border-t border-outline-variant/30 text-on-surface-variant">
         <div className="flex flex-col md:flex-row justify-between items-start px-6 gap-8 max-w-[1440px] mx-auto w-full">
           <div className="max-w-sm space-y-2">
-            <div className="flex items-center gap-2 text-[18px] font-extrabold text-[#021b19]">
-              <span className="material-symbols-outlined text-[22px]">account_balance</span> GoalWiser
+            <div className="flex items-center gap-2 text-[18px] font-extrabold text-on-surface">
+              <span className="material-symbols-outlined text-[22px] text-primary">account_balance</span> GoalWiser
             </div>
-            <p className="text-[12px] text-[#414847] leading-relaxed font-normal">
+            <p className="text-[12px] text-on-surface-variant leading-relaxed font-normal">
               Autonomous AI wealth planning for the institutional fiduciary. Immutable, precise, and professional.
             </p>
           </div>
 
           <div className="flex gap-16 text-[12px]">
             <div className="space-y-2">
-              <p className="font-bold text-[#021b19] uppercase tracking-wider">Platform</p>
-              <ul className="space-y-1.5 text-[#414847]">
-                <li><a href="#agents" className="hover:text-[#021b19] transition-colors">AI Agents</a></li>
-                <li><a href="#pillars" className="hover:text-[#021b19] transition-colors">Strategy</a></li>
+              <p className="font-bold text-on-surface uppercase tracking-wider">Platform</p>
+              <ul className="space-y-1.5 text-on-surface-variant">
+                <li><a href="#agents" className="hover:text-primary transition-colors">AI Agents</a></li>
+                <li><a href="#pillars" className="hover:text-primary transition-colors">Strategy</a></li>
               </ul>
             </div>
             <div className="space-y-2">
-              <p className="font-bold text-[#021b19] uppercase tracking-wider">Firm</p>
-              <ul className="space-y-1.5 text-[#414847]">
-                <li><a href="#pillars" className="hover:text-[#021b19] transition-colors">About Us</a></li>
-                <li><a href="#trust" className="hover:text-[#021b19] transition-colors">Compliance</a></li>
+              <p className="font-bold text-on-surface uppercase tracking-wider">Firm</p>
+              <ul className="space-y-1.5 text-on-surface-variant">
+                <li><a href="#pillars" className="hover:text-primary transition-colors">About Us</a></li>
+                <li><a href="#trust" className="hover:text-primary transition-colors">Compliance</a></li>
               </ul>
             </div>
           </div>
