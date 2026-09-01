@@ -41,6 +41,7 @@ from backend.tools.agent_tools import (
     compute_asset_allocation,
 )
 from backend.tools.lookup_instruments import lookup_instruments
+from backend.tools.tax_engine import annotate_instruments_with_tax, compute_post_tax_return
 from backend.agents import (
     RiskProfilingAgent,
     AffordabilityAgent,
@@ -89,6 +90,7 @@ class PlanState(TypedDict, total=False):
     existing_monthly_debt_contribution: float
     existing_monthly_equity_contribution: float
     nps_treatment: dict
+    nps_withdrawal_strategy: str   # 'default_60_40' | 'defer_annuity_full' | 'full_annuity'
     retirement_cushion_strength: str
     retirement_rationale: str
     counts_toward_current_goal: bool
@@ -120,6 +122,8 @@ class PlanState(TypedDict, total=False):
     gold_instruments: list
     reit_instruments: list
     instrument_rationale: str
+    # Tax information per instrument (added by instrument_recommendation_node)
+    tax_summary: dict          # High-level tax summary keyed by asset class
     # Final output
     final_report: str
     # Error tracking
@@ -263,7 +267,10 @@ async def retirement_node(state: PlanState) -> PlanState:
     sc = state.get("section_c", {})
     sb = state.get("section_b", {})
     sd = state.get("section_d", {})
-    
+
+    # Read user's NPS withdrawal preference (defaults to PFRDA standard)
+    nps_strategy = sc.get("nps_withdrawal_strategy", "default_60_40")
+
     result = aggregate_retirement_assets.invoke({
         "user_age": sb.get("age", 30),
         "retirement_age": sb.get("retirement_age", 60),
@@ -278,32 +285,58 @@ async def retirement_node(state: PlanState) -> PlanState:
     })
     total = result["existing_debt_corpus"] + result["existing_equity_corpus"]
     cushion = "strong" if total >= 2_500_000 else ("moderate" if total >= 500_000 else "weak")
-    
+
     # Check if NPS counts toward goal
     goals_list = sd.get("goals", [])
     primary_goal = goals_list[0].get("goal_type", "general").lower() if goals_list else "general"
     years_to_ret = sb.get("retirement_age", 60) - sb.get("age", 30)
-    
-    if "retire" in primary_goal or sd.get("timeline_years", 10) >= years_to_ret:
-        nps_action = "grow_untouched"
-        count = True
-    elif any(k in primary_goal for k in ("education", "marriage", "house")) and years_to_ret > 5:
-        nps_action = "avoid_unless_shortfall"
-        count = False
-    else:
-        nps_action = "not_applicable"
-        count = False
 
-    nps_t = {"action": nps_action, "count_toward_goal": count, "rationale": "Evaluated against investment horizon."}
+    # ── Strategy-specific NPS action and corpus inclusion ──────────────────
+    nps_balance = result["nps_balance"]
+    if nps_strategy == "defer_annuity_full":
+        # Full corpus deferred — keeps compounding inside NPS after retirement
+        nps_action = "defer_full_corpus"
+        count = True   # counts as a long-term corpus, just deferred
+        nps_rationale = (
+            f"Strategy B selected: Full NPS corpus (₹{nps_balance:,.0f}) will be deferred and allowed to "
+            f"compound inside NPS until up to age 75 (PFRDA deferral rules). "
+            f"No lump sum or annuity at retirement. Best suited when other income sources cover post-retirement expenses."
+        )
+    elif nps_strategy == "full_annuity":
+        # 100% converted to annuity at retirement — no lump sum received
+        nps_action = "full_annuity_conversion"
+        count = False  # Does not contribute to investable lump sum corpus
+        nps_rationale = (
+            f"Strategy C selected: 100% of NPS corpus (₹{nps_balance:,.0f}) will be converted to a "
+            f"guaranteed life annuity at retirement. Monthly pension income maximised, but no lump sum available "
+            f"for goal funding. Annuity income is taxable at slab rate."
+        )
+    else:  # default_60_40 (PFRDA default)
+        nps_action = "grow_untouched" if ("retire" in primary_goal or sd.get("timeline_years", 10) >= years_to_ret) else "avoid_unless_shortfall"
+        count = "retire" in primary_goal or sd.get("timeline_years", 10) >= years_to_ret
+        nps_rationale = (
+            f"Strategy A (PFRDA Default): At retirement, 60% of corpus (₹{nps_balance * 0.6:,.0f}) is "
+            f"withdrawn tax-free (Sec 10(12A)). Remaining 40% (₹{nps_balance * 0.4:,.0f}) mandatorily "
+            f"converted to a life annuity pension."
+        )
+
+    nps_t = {
+        "action": nps_action,
+        "strategy": nps_strategy,
+        "count_toward_goal": count,
+        "rationale": nps_rationale,
+        "nps_balance": nps_balance,
+    }
     return {
         "existing_debt_corpus": result["existing_debt_corpus"],
         "existing_equity_corpus": result["existing_equity_corpus"],
         "existing_monthly_debt_contribution": result["existing_monthly_debt_contribution"],
         "existing_monthly_equity_contribution": result["existing_monthly_equity_contribution"],
         "nps_treatment": nps_t,
+        "nps_withdrawal_strategy": nps_strategy,
         "counts_toward_current_goal": count,
         "retirement_cushion_strength": cushion,
-        "retirement_rationale": f"Total existing long-term corpus: ₹{total:,.0f} ({cushion} cushion).",
+        "retirement_rationale": f"Total existing long-term corpus: ₹{total:,.0f} ({cushion} cushion). NPS Strategy: {nps_strategy}.",
     }
 
 
@@ -442,16 +475,28 @@ async def asset_allocation_node(state: PlanState) -> PlanState:
 
 
 async def instrument_recommendation_node(state: PlanState) -> PlanState:
-    """Instrument Recommendation Node — assigns specific investment instruments strictly derived from monthly surplus."""
+    """Instrument Recommendation Node — assigns specific investment instruments strictly derived from monthly surplus.
+    
+    Each instrument dict is annotated with a `tax_info` block (deterministic, Budget 2024-2026 rules)
+    and a `post_tax_return_info` block estimating the after-tax effective return.
+    """
     sd = state.get("section_d", {})
     gcm = float(state.get("goal_contribution_monthly") or state.get("monthly_surplus") or 0.0)
     profile = state.get("risk_profile", "Moderate")
     timeline = float(sd.get("timeline_years", 10))
-    
+
     eq_pct = float(state.get("equity_pct", 60.0))
     debt_pct = float(state.get("debt_pct", 30.0))
     gold_pct = float(state.get("gold_pct", 6.0))
     reit_pct = float(state.get("reit_pct", 4.0))
+    expected_portfolio_return = float(state.get("expected_portfolio_return", 0.10))
+
+    # Per-asset-class expected returns (used for post-tax estimate)
+    # Derived from asset allocation weighted return assumptions
+    eq_return_pct  = 12.0
+    debt_return_pct = 7.0
+    gold_return_pct = 8.0
+    reit_return_pct = 9.0
 
     eq_amt = round(gcm * eq_pct / 100.0, 2)
     debt_amt = round(gcm * debt_pct / 100.0, 2)
@@ -463,36 +508,112 @@ async def instrument_recommendation_node(state: PlanState) -> PlanState:
     if diff != 0:
         eq_amt = round(eq_amt + diff, 2)
 
+    # ── Build base instrument lists ──
     if profile == "Conservative":
-        equity_instruments = [{"name": "Nifty 50 Index Fund", "type": "Large Cap Index Fund", "monthly_amount": eq_amt}]
+        equity_instruments_raw = [
+            {"name": "Nifty 50 Index Fund", "type": "Large Cap Index Fund", "monthly_amount": eq_amt,
+             "expected_return_pct": eq_return_pct},
+        ]
     elif profile == "Moderate":
         eq_1 = round(eq_amt * 0.60, 2)
         eq_2 = round(eq_amt - eq_1, 2)
-        equity_instruments = [
-            {"name": "Nifty 50 Index Fund", "type": "Large Cap Index Fund", "monthly_amount": eq_1},
-            {"name": "Flexi Cap Equity Fund", "type": "Diversified Equity Fund", "monthly_amount": eq_2},
+        equity_instruments_raw = [
+            {"name": "Nifty 50 Index Fund", "type": "Large Cap Index Fund", "monthly_amount": eq_1,
+             "expected_return_pct": eq_return_pct},
+            {"name": "Flexi Cap Equity Fund", "type": "Diversified Equity Fund", "monthly_amount": eq_2,
+             "expected_return_pct": eq_return_pct},
         ]
     else:
         eq_1 = round(eq_amt * 0.60, 2)
         eq_2 = round(eq_amt - eq_1, 2)
-        equity_instruments = [
-            {"name": "Flexi Cap / Large & Mid Cap Fund", "type": "Growth Equity Fund", "monthly_amount": eq_1},
-            {"name": "Mid Cap / Thematic Opportunity Fund", "type": "High Growth Equity Fund", "monthly_amount": eq_2},
+        equity_instruments_raw = [
+            {"name": "Flexi Cap / Large & Mid Cap Fund", "type": "Growth Equity Fund", "monthly_amount": eq_1,
+             "expected_return_pct": eq_return_pct},
+            {"name": "Mid Cap / Thematic Opportunity Fund", "type": "High Growth Equity Fund", "monthly_amount": eq_2,
+             "expected_return_pct": eq_return_pct},
         ]
 
     debt_1 = round(debt_amt * 0.70, 2)
     debt_2 = round(debt_amt - debt_1, 2)
-    debt_instruments = [
-        {"name": "Corporate Bond / Banking & PSU Fund" if timeline >= 3 else "Low Duration / Liquid Fund", "type": "Debt Mutual Fund", "monthly_amount": debt_1},
-        {"name": "High Yield Bank Fixed Deposit / Target Maturity Fund", "type": "Fixed Income", "monthly_amount": debt_2},
+    debt_instruments_raw = [
+        {"name": "Corporate Bond / Banking & PSU Fund" if timeline >= 3 else "Low Duration / Liquid Fund",
+         "type": "Debt Mutual Fund", "monthly_amount": debt_1, "expected_return_pct": debt_return_pct},
+        {"name": "High Yield Bank Fixed Deposit / Target Maturity Fund",
+         "type": "Fixed Income", "monthly_amount": debt_2, "expected_return_pct": debt_return_pct},
     ]
-    gold_instruments = [
-        {"name": "Sovereign Gold Bonds (SGB)" if timeline >= 6 else "Gold ETF / Gold Savings Fund", "type": "Precious Metals", "monthly_amount": gold_amt}
+
+    gold_name = "Sovereign Gold Bonds (SGB)" if timeline >= 6 else "Gold ETF / Gold Savings Fund"
+    gold_class = "sgb" if timeline >= 6 else "gold_etf"
+    gold_instruments_raw = [
+        {"name": gold_name, "type": "Precious Metals", "monthly_amount": gold_amt,
+         "expected_return_pct": gold_return_pct},
     ]
-    reit_instruments = (
-        [{"name": "Public Indian REITs (Embassy / Nexus / Mindspace)", "type": "Real Estate Investment Trust", "monthly_amount": reit_amt}]
+
+    reit_instruments_raw = (
+        [{"name": "Public Indian REITs (Embassy / Nexus / Mindspace)",
+          "type": "Real Estate Investment Trust", "monthly_amount": reit_amt,
+          "expected_return_pct": reit_return_pct}]
         if reit_amt > 0 else []
     )
+
+    # ── Annotate each instrument list with tax_info and post_tax_return_info ──
+    equity_instruments = annotate_instruments_with_tax(equity_instruments_raw, asset_class_override="equity")
+    debt_instruments   = annotate_instruments_with_tax(debt_instruments_raw,   asset_class_override="debt")
+    # Gold: SGB vs Gold ETF have different tax classes — annotate without override (name-based resolution)
+    gold_instruments   = annotate_instruments_with_tax(gold_instruments_raw)
+    reit_instruments   = annotate_instruments_with_tax(reit_instruments_raw,   asset_class_override="reit")
+
+    # Attach post-tax return estimate to each annotated instrument
+    def _with_post_tax(instruments: list[dict], asset_class: str) -> list[dict]:
+        result = []
+        for inst in instruments:
+            resolved_class = inst["tax_info"].get("asset_class", asset_class)
+            inst["post_tax_return_info"] = compute_post_tax_return(
+                pre_tax_return_pct=inst.get("expected_return_pct", 10.0),
+                asset_class=resolved_class,
+                income_tax_slab_pct=30.0,   # Assume 30% slab (conservative, advisable for planning)
+                holding_years=timeline,
+            )
+            result.append(inst)
+        return result
+
+    equity_instruments = _with_post_tax(equity_instruments, "equity")
+    debt_instruments   = _with_post_tax(debt_instruments,   "debt")
+    gold_instruments   = _with_post_tax(gold_instruments,   gold_class)
+    reit_instruments   = _with_post_tax(reit_instruments,   "reit")
+
+    # ── High-level tax summary for the state (used by explanation_node / frontend) ──
+    tax_summary = {
+        "equity": {
+            "stcg": "20% (if sold within 12 months)",
+            "ltcg": "12.5% on gains above ₹1.25L/yr (after 12 months)",
+            "efficiency": "High — use Growth option, not IDCW",
+        },
+        "debt": {
+            "stcg": "Slab rate (0%–30%) — all holding periods",
+            "ltcg": "Slab rate (0%–30%) — no LTCG benefit post Apr 2023",
+            "efficiency": "Low — same as FD; prefer PPF/NPS for long-term debt",
+        },
+        "gold": {
+            "sgb_maturity": "100% Tax-Free (original subscriber, 8-yr RBI maturity, Sec 47(viic))",
+            "gold_etf_ltcg": "12.5% after 24 months (no indexation)",
+            "gold_etf_stcg": "Slab rate within 24 months",
+            "efficiency": "Very High (SGB) / Medium (ETF)",
+        },
+        "reit": {
+            "stcg": "20% (within 12 months, Budget 2024 reduced from 36 months)",
+            "ltcg": "12.5% after 12 months",
+            "distributions": "Interest & Rental at slab; Dividends conditionally exempt; Return of Capital reduces cost basis",
+            "tds": "10% TDS under Sec 194LBA on taxable distributions — claim credit in ITR",
+            "efficiency": "Medium",
+        },
+        "regime": "Finance Act 2024 & 2026 — Rationalized Capital Gains Regime (effective July 23, 2024)",
+        "disclaimer": (
+            "Tax calculations are estimates based on the 30% marginal slab. "
+            "Actual liability depends on the investor's total income, applicable deductions, and ITR filing. "
+            "Consult a SEBI-registered tax advisor before executing investments."
+        ),
+    }
 
     return {
         "equity_instruments": equity_instruments,
@@ -500,6 +621,7 @@ async def instrument_recommendation_node(state: PlanState) -> PlanState:
         "gold_instruments": gold_instruments,
         "reit_instruments": reit_instruments,
         "instrument_rationale": "Instruments chosen based on liquidity requirements, risk tolerance, and time horizon.",
+        "tax_summary": tax_summary,
     }
 
 

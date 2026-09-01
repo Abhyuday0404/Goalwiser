@@ -136,6 +136,7 @@ const initialForm = {
   has_epf: false, epf: { balance: '', monthly_employee: '', monthly_employer: '' },
   has_ppf: false, ppf: { balance: '', monthly_contribution: '' },
   has_nps: false, nps: { balance: '', monthly_contribution: '', mode: 'auto', equity_pct_if_active: '50' },
+  nps_withdrawal_strategy: 'default_60_40',  // 'default_60_40' | 'defer_annuity_full' | 'full_annuity'
   has_vpf: false, vpf: { balance: '', monthly_contribution: '' },
   has_superannuation: false, superannuation: { balance: '' },
   other_retirement: { description: '', balance: '' },
@@ -692,6 +693,7 @@ export default function Questionnaire() {
       ppf: { balance: parseFloat(form.ppf.balance) || 0, monthly_contribution: parseFloat(form.ppf.monthly_contribution) || 0 },
       has_nps: form.has_nps,
       nps: { balance: parseFloat(form.nps.balance) || 0, monthly_contribution: parseFloat(form.nps.monthly_contribution) || 0, mode: form.nps.mode, equity_pct_if_active: parseFloat(form.nps.equity_pct_if_active) || 50 },
+      nps_withdrawal_strategy: form.nps_withdrawal_strategy || 'default_60_40',
       has_vpf: form.has_vpf,
       vpf: form.has_vpf ? { balance: parseFloat(form.vpf.balance) || 0, monthly_contribution: parseFloat(form.vpf.monthly_contribution) || 0 } : null,
       has_superannuation: form.has_superannuation,
@@ -1153,7 +1155,7 @@ export default function Questionnaire() {
                       </button>
                     </div>
                     {form.has_nps && (
-                      <div className="pt-3 border-t border-[#e2e8f0] space-y-3">
+                      <div className="pt-3 border-t border-[#e2e8f0] space-y-4">
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                           <div>
                             <label className="block text-[10px] font-bold text-[#64748b] uppercase tracking-wider mb-1">NPS Balance (₹)</label>
@@ -1164,6 +1166,67 @@ export default function Questionnaire() {
                             <label className="block text-[10px] font-bold text-[#64748b] uppercase tracking-wider mb-1">Monthly Contribution (₹)</label>
                             <input type="number" value={form.nps.monthly_contribution} onChange={e => setNested('nps', 'monthly_contribution', e.target.value)} placeholder="0" className="w-full bg-white border border-[#cbd5e1] rounded-lg py-2.5 px-3 text-[13px] outline-none" />
                             <AmountWordsBadge value={form.nps.monthly_contribution} />
+                          </div>
+                        </div>
+
+                        {/* ── NPS Withdrawal Strategy ─────────────────────── */}
+                        <div className="pt-3 border-t border-[#e2e8f0]">
+                          <label className="block text-[11px] font-bold text-[#475569] uppercase tracking-wider mb-3">
+                            NPS Withdrawal Strategy at Retirement
+                          </label>
+                          <div className="space-y-2">
+                            {[
+                              {
+                                key: 'default_60_40',
+                                title: 'Option A — PFRDA Default (60% Lump Sum + 40% Annuity)',
+                                desc: 'Withdraw 60% tax-free at retirement (Sec 10(12A)). Remaining 40% converts to a monthly annuity pension.',
+                                tag: 'Most Common',
+                                tagColor: 'bg-emerald-100 text-emerald-800',
+                              },
+                              {
+                                key: 'defer_annuity_full',
+                                title: 'Option B — Defer & Let Full Corpus Grow (Up to Age 75)',
+                                desc: 'Keep the entire NPS corpus invested and compounding after retirement. Withdraw later when needed (PFRDA allows deferral to age 75). Best if you have other post-retirement income.',
+                                tag: 'Maximise Growth',
+                                tagColor: 'bg-blue-100 text-blue-800',
+                              },
+                              {
+                                key: 'full_annuity',
+                                title: 'Option C — Full Annuity (100% Corpus → Monthly Pension)',
+                                desc: 'Voluntarily convert the entire NPS corpus into a guaranteed life annuity at retirement for maximum monthly income. No lump sum taken.',
+                                tag: 'Maximum Guaranteed Income',
+                                tagColor: 'bg-amber-100 text-amber-800',
+                              },
+                            ].map(opt => (
+                              <div
+                                key={opt.key}
+                                onClick={() => set('nps_withdrawal_strategy', opt.key)}
+                                className={`p-3.5 rounded-xl border-2 cursor-pointer transition-all ${
+                                  form.nps_withdrawal_strategy === opt.key
+                                    ? 'border-[#132625] bg-[#132625]/5'
+                                    : 'border-[#e2e8f0] bg-white hover:border-[#132625]/40'
+                                }`}
+                              >
+                                <div className="flex items-start gap-3">
+                                  <div className={`w-4 h-4 rounded-full border-2 flex-shrink-0 mt-0.5 flex items-center justify-center ${
+                                    form.nps_withdrawal_strategy === opt.key
+                                      ? 'border-[#132625] bg-[#132625]'
+                                      : 'border-[#cbd5e1]'
+                                  }`}>
+                                    {form.nps_withdrawal_strategy === opt.key && (
+                                      <div className="w-1.5 h-1.5 rounded-full bg-white" />
+                                    )}
+                                  </div>
+                                  <div className="flex-1 min-w-0">
+                                    <div className="flex items-center gap-2 flex-wrap mb-1">
+                                      <p className="text-[12px] font-bold text-[#0f172a]">{opt.title}</p>
+                                      <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full ${opt.tagColor}`}>{opt.tag}</span>
+                                    </div>
+                                    <p className="text-[11px] text-[#64748b] leading-relaxed">{opt.desc}</p>
+                                  </div>
+                                </div>
+                              </div>
+                            ))}
                           </div>
                         </div>
                       </div>

@@ -540,7 +540,8 @@ def build_yearly_cashflow_schedule(
                 verdict = f"⚠️ Post-Retirement Shortfall (Age {client_age})"
                 status = "Shortfall"
 
-        # PFRDA NPS & Pension withdrawal advice per year
+        # PFRDA NPS & Pension withdrawal advice per year — branched on user-chosen strategy
+        nps_strategy = data.get("nps_withdrawal_strategy", "default_60_40")
         if yr < retire_year:
             if net_needed > 0 and nps_balance > 0:
                 partial_tax_free_max = nps_balance * 0.25
@@ -548,9 +549,32 @@ def build_yearly_cashflow_schedule(
             else:
                 nps_advice = f"🔒 Keep NPS growing untouched until retirement (Age {retirement_age}) to preserve Sec 80CCD(1B) tax benefits."
         elif yr == retire_year:
-            nps_advice = f"🎯 Age {retirement_age} Retirement Reached: Withdraw up to 60% tax-free lump sum under Section 10(12A). Mandatory 40% converts into monthly annuity pension."
+            if nps_strategy == "defer_annuity_full":
+                nps_advice = (
+                    f"📈 Strategy B — NPS Deferral Active (Age {retirement_age}): Corpus stays invested inside NPS "
+                    f"and continues compounding at ~8–10% CAGR. PFRDA allows deferral up to age 75. "
+                    f"No lump sum or annuity initiated yet. Ensure other income sources cover living expenses."
+                )
+            elif nps_strategy == "full_annuity":
+                nps_advice = (
+                    f"🏦 Strategy C — Full Annuity Conversion (Age {retirement_age}): 100% of NPS corpus "
+                    f"(\u20b9{nps_balance:,.0f}) converted to a guaranteed life annuity. No lump sum taken. "
+                    f"Monthly annuity pension begins — taxable at your applicable income slab rate."
+                )
+            else:
+                # default_60_40
+                nps_advice = (
+                    f"🎯 Strategy A — PFRDA Default (Age {retirement_age}): Withdraw 60% (\u20b9{nps_balance * 0.6:,.0f}) "
+                    f"tax-free lump sum under Sec 10(12A). Remaining 40% (\u20b9{nps_balance * 0.4:,.0f}) mandatorily "
+                    f"converted to a monthly life annuity pension."
+                )
         else:
-            nps_advice = f"🏖️ Post-Retirement Phase (Age {client_age}): Annuity payout yields monthly pension while remaining corpus compounds safely."
+            if nps_strategy == "defer_annuity_full":
+                nps_advice = f"📈 NPS Deferral Phase (Age {client_age}): Corpus still compounding inside NPS. Review withdrawal/annuity trigger at age 75 maximum."
+            elif nps_strategy == "full_annuity":
+                nps_advice = f"🏦 Annuity Phase (Age {client_age}): Monthly NPS annuity pension active. Taxable at income slab rate."
+            else:
+                nps_advice = f"🏖️ Post-Retirement Phase (Age {client_age}): Annuity payout yields monthly pension while remaining corpus compounds safely."
 
         # Early Retirement Audit ("What if he retires before the goals?")
         is_early_retire_risk = yr > retire_year or (retire_year <= yr and yr < current_year + 10)
@@ -638,6 +662,16 @@ def build_yearly_cashflow_schedule(
                 )
             compounded_val = max(0.0, compounded_val - yr_outflow)
 
+        # Build action message — NPS strategy-aware at retirement year
+        ledger_nps_strategy = data.get("nps_withdrawal_strategy", "default_60_40") if "data" in dir() else "default_60_40"
+        # Retrieve from the schedule data for the retire year if present
+        if yearly_map.get(retire_year):
+            for _d in yearly_map.values():
+                _strat = _d.get("nps_withdrawal_strategy")
+                if _strat:
+                    ledger_nps_strategy = _strat
+                    break
+
         if yr_outflow > 0 and yr_goals:
             goal_desc = yr_goals[0].get('goal_type', 'Target Goal')
             action = f"🎯 Milestone Outflow: Execute {goal_desc} target payout of ₹{yr_outflow:,.0f}. Reallocate remaining portfolio."
@@ -645,9 +679,17 @@ def build_yearly_cashflow_schedule(
             inflow_desc = yr_inflows[0].get('description', 'Lumpsum Inflow')
             action = f"💰 Inflow Payout: Receive ₹{yr_inflow_sum:,.0f} ({inflow_desc})."
         elif c_yr == retire_year:
-            action = f"🎉 Retirement Year (Age {c_age}): Initiate 60% tax-free NPS lump sum (Sec 10(12A)) and convert 40% into annuity pension."
+            if ledger_nps_strategy == "defer_annuity_full":
+                action = f"📈 Retirement Year (Age {c_age}) — Strategy B: NPS corpus stays invested inside NPS. Full deferral active. No annuity or lump sum initiated. Other income sources fund expenses."
+            elif ledger_nps_strategy == "full_annuity":
+                action = f"🏦 Retirement Year (Age {c_age}) — Strategy C: 100% NPS corpus converted to guaranteed life annuity. Maximum monthly pension secured. All income taxable at slab rate."
+            else:
+                action = f"🎉 Retirement Year (Age {c_age}) — Strategy A: Initiate 60% tax-free NPS lump sum (Sec 10(12A)) and convert 40% into annuity pension."
         elif c_yr > retire_year:
-            action = f"🏖️ Retirement Decumulation (Age {c_age}): Annuity payout active. Portfolio compounded conservatively at 6.5% CAGR."
+            if ledger_nps_strategy == "defer_annuity_full":
+                action = f"📈 NPS Deferral Phase (Age {c_age}): Corpus still compounding inside NPS. Review at age 75."
+            else:
+                action = f"🏖️ Retirement Decumulation (Age {c_age}): Annuity payout active. Portfolio compounded conservatively at 6.5% CAGR."
         else:
             action = f"📈 Compounding Year: Continue monthly SIP of ₹{eff_monthly_sip:,.0f}. Annual 10% rebalancing between equity and debt."
 

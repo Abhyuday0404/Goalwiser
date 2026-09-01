@@ -86,9 +86,27 @@ const getGoalIcon = (name = '') => {
   return 'flag';
 };
 
+const TaxEfficiencyBadge = ({ rating }) => {
+  const cfg = {
+    'Very High': { bg: 'bg-emerald-500/15', border: 'border-emerald-500/40', text: 'text-emerald-400', dot: 'bg-emerald-400' },
+    'High':      { bg: 'bg-green-500/15',   border: 'border-green-500/40',   text: 'text-green-400',   dot: 'bg-green-400' },
+    'Medium':    { bg: 'bg-amber-500/15',   border: 'border-amber-500/40',   text: 'text-amber-400',   dot: 'bg-amber-400' },
+    'Low':       { bg: 'bg-red-500/15',     border: 'border-red-500/40',     text: 'text-red-400',     dot: 'bg-red-400' },
+  };
+  const c = cfg[rating] || cfg['Medium'];
+  return (
+    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${c.bg} ${c.border} ${c.text}`}>
+      <span className={`w-1.5 h-1.5 rounded-full ${c.dot}`} />
+      {rating} Efficiency
+    </span>
+  );
+};
+
 const InstrumentCard = ({ instruments, label, color, gcm, pct }) => {
+  const [expandedIdx, setExpandedIdx] = React.useState(null);
   if (!instruments || instruments.length === 0) return null;
   const count = instruments.length;
+
   return (
     <div className="space-y-2">
       <h4 className="text-[12px] uppercase tracking-wider font-bold" style={{ color }}>{label}</h4>
@@ -97,18 +115,179 @@ const InstrumentCard = ({ instruments, label, color, gcm, pct }) => {
         if ((!amt || amt <= 0) && gcm > 0 && pct > 0 && count > 0) {
           amt = Math.round((gcm * (pct / 100)) / count);
         }
+        const tax = inst.tax_info || null;
+        const ptr = inst.post_tax_return_info || null;
+        const isOpen = expandedIdx === i;
+
         return (
-          <div key={i} className="flex justify-between items-center p-3.5 bg-surface-container-high/40 rounded-xl border border-outline-variant/40 backdrop-blur-sm hover:border-primary/40 transition-all">
-            <div>
-              <p className="text-[13px] text-on-surface font-bold">{inst.name}</p>
-              <p className="text-[11px] text-on-surface-variant font-medium">{inst.type}</p>
+          <div key={i} className="rounded-xl border border-outline-variant/40 backdrop-blur-sm overflow-hidden transition-all"
+               style={{ borderColor: isOpen ? color + '70' : undefined }}>
+            {/* ── Main Row ── */}
+            <div className="flex justify-between items-center p-3.5 bg-surface-container-high/40 hover:bg-surface-container-high/60 transition-all cursor-pointer"
+                 onClick={() => setExpandedIdx(isOpen ? null : i)}>
+              <div className="flex-1 min-w-0">
+                <p className="text-[13px] text-on-surface font-bold">{inst.name}</p>
+                <div className="flex items-center gap-2 mt-0.5 flex-wrap">
+                  <p className="text-[11px] text-on-surface-variant font-medium">{inst.type}</p>
+                  {tax && <TaxEfficiencyBadge rating={tax.tax_efficiency_rating} />}
+                </div>
+              </div>
+              <div className="flex items-center gap-2 flex-shrink-0">
+                <div className="text-right">
+                  <div className="text-[13px] font-bold" style={{ color }}>
+                    {amt && amt > 0 ? `${fmt(amt)}/mo` : 'Not yet allocated'}
+                  </div>
+                  {ptr && (
+                    <div className="text-[10px] text-on-surface-variant font-mono">
+                      Post-tax: <span className="text-emerald-400 font-bold">{ptr.post_tax_return_pct}%</span>
+                    </div>
+                  )}
+                </div>
+                <span className="material-symbols-outlined text-on-surface-variant text-[16px] transition-transform duration-200"
+                      style={{ transform: isOpen ? 'rotate(180deg)' : 'rotate(0deg)' }}>
+                  expand_more
+                </span>
+              </div>
             </div>
-            <span className="text-[13px] font-bold" style={{ color }}>
-              {amt && amt > 0 ? `${fmt(amt)}/mo` : 'Not yet allocated'}
-            </span>
+
+            {/* ── Tax Details Drawer ── */}
+            {isOpen && tax && (
+              <div className="px-4 pb-4 pt-2 border-t border-outline-variant/30 bg-surface-container/60">
+                <p className="text-[10px] uppercase tracking-widest text-on-surface-variant/60 font-bold mb-3">Tax Details (Finance Act 2024–26)</p>
+                <div className="grid grid-cols-2 gap-2 mb-3">
+                  {/* STCG */}
+                  <div className="p-2.5 rounded-lg bg-surface-container-high/60 border border-outline-variant/30">
+                    <p className="text-[9px] uppercase tracking-wider text-on-surface-variant/70 font-bold mb-1">Short-Term</p>
+                    <p className="text-[12px] font-bold text-amber-400">
+                      {tax.stcg_rate_pct != null ? `${tax.stcg_rate_pct}%` : 'Slab Rate'}
+                    </p>
+                    <p className="text-[9px] text-on-surface-variant mt-0.5">
+                      {tax.ltcg_holding_months != null ? `≤${tax.ltcg_holding_months} months` : 'All periods'}
+                    </p>
+                  </div>
+                  {/* LTCG */}
+                  <div className="p-2.5 rounded-lg bg-surface-container-high/60 border border-outline-variant/30">
+                    <p className="text-[9px] uppercase tracking-wider text-on-surface-variant/70 font-bold mb-1">Long-Term</p>
+                    <p className="text-[12px] font-bold text-emerald-400">
+                      {tax.ltcg_rate_pct != null ? `${tax.ltcg_rate_pct}%` : 'Slab Rate'}
+                    </p>
+                    <p className="text-[9px] text-on-surface-variant mt-0.5">
+                      {tax.ltcg_holding_months != null ? `>${tax.ltcg_holding_months} months` : 'N/A'}
+                    </p>
+                  </div>
+                </div>
+
+                {/* LTCG exemption chip */}
+                {tax.ltcg_exemption_per_year_inr > 0 && (
+                  <div className="mb-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-primary/10 border border-primary/30 text-[10px] text-primary font-semibold">
+                    <span className="material-symbols-outlined text-[12px]">star</span>
+                    ₹{(tax.ltcg_exemption_per_year_inr / 100000).toFixed(2)}L LTCG exempt per year
+                  </div>
+                )}
+
+                {/* Post-tax return */}
+                {ptr && (
+                  <div className="mb-3 p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/25">
+                    <div className="flex justify-between items-center">
+                      <span className="text-[10px] text-on-surface-variant">Pre-tax return</span>
+                      <span className="text-[11px] font-bold text-on-surface">{ptr.pre_tax_return_pct}%</span>
+                    </div>
+                    <div className="flex justify-between items-center mt-0.5">
+                      <span className="text-[10px] text-on-surface-variant">Tax applied</span>
+                      <span className="text-[11px] font-bold text-amber-400">{ptr.tax_rate_applied_pct}%</span>
+                    </div>
+                    <div className="flex justify-between items-center mt-0.5 pt-1.5 border-t border-emerald-500/20">
+                      <span className="text-[10px] font-bold text-emerald-400">Est. post-tax return</span>
+                      <span className="text-[13px] font-extrabold text-emerald-400">{ptr.post_tax_return_pct}%</span>
+                    </div>
+                    <p className="text-[9px] text-on-surface-variant/70 mt-1">{ptr.basis}</p>
+                  </div>
+                )}
+
+                {/* Section + applicable law */}
+                {tax.applicable_section && (
+                  <div className="flex items-start gap-1.5 mb-2">
+                    <span className="material-symbols-outlined text-[12px] text-primary mt-0.5">gavel</span>
+                    <p className="text-[10px] text-on-surface-variant">
+                      <span className="font-bold text-primary">Applicable: </span>{tax.applicable_section}
+                    </p>
+                  </div>
+                )}
+
+                {/* 80C chip */}
+                {tax['80c_eligible'] && (
+                  <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-violet-500/15 border border-violet-500/30 text-[9px] font-bold text-violet-400 mr-1.5">
+                    <span className="material-symbols-outlined text-[10px]">verified</span>
+                    80C Eligible
+                  </div>
+                )}
+
+                {/* Efficiency note */}
+                {tax.tax_efficiency_note && (
+                  <div className="mt-2 p-2 rounded-lg bg-surface-container/60 border border-outline-variant/20">
+                    <p className="text-[9px] text-on-surface-variant leading-relaxed">
+                      <span className="text-primary font-bold">💡 </span>{tax.tax_efficiency_note}
+                    </p>
+                  </div>
+                )}
+
+                <p className="text-[9px] text-on-surface-variant/40 mt-2 italic">Source: {tax.budget_reference}</p>
+              </div>
+            )}
           </div>
         );
       })}
+    </div>
+  );
+};
+
+const TaxSummaryPanel = ({ taxSummary }) => {
+  if (!taxSummary) return null;
+  const classes = [
+    { key: 'equity', icon: 'trending_up',  label: 'Equity',    color: '#10b981' },
+    { key: 'debt',   icon: 'account_balance', label: 'Debt',   color: '#06b6d4' },
+    { key: 'gold',   icon: 'diamond',      label: 'Gold',      color: '#f59e0b' },
+    { key: 'reit',   icon: 'apartment',    label: 'REITs',     color: '#a78bfa' },
+  ];
+  return (
+    <div className="glass-card rounded-3xl p-6 md:p-8 border border-outline-variant shadow-xl">
+      <div className="flex items-center gap-2 mb-6">
+        <span className="material-symbols-outlined text-amber-400 text-[22px]">receipt_long</span>
+        <div>
+          <h3 className="text-[20px] font-bold text-on-surface">Tax Implications</h3>
+          <p className="text-[11px] text-on-surface-variant">{taxSummary.regime || 'Finance Act 2024 & 2026 — Rationalized Capital Gains Regime'}</p>
+        </div>
+      </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 mb-5">
+        {classes.map(({ key, icon, label, color }) => {
+          const info = taxSummary[key];
+          if (!info) return null;
+          return (
+            <div key={key} className="p-4 rounded-2xl bg-surface-container-high/40 border border-outline-variant/40 hover:border-primary/30 transition-all">
+              <div className="flex items-center gap-2 mb-3">
+                <div className="w-8 h-8 rounded-xl flex items-center justify-center" style={{ background: color + '22' }}>
+                  <span className="material-symbols-outlined text-[16px]" style={{ color }}>{icon}</span>
+                </div>
+                <span className="text-[13px] font-bold text-on-surface">{label}</span>
+              </div>
+              <div className="space-y-1.5">
+                {Object.entries(info).map(([k, v]) => (
+                  <div key={k}>
+                    <p className="text-[9px] uppercase tracking-wider text-on-surface-variant/60 font-bold">{k.replace(/_/g, ' ')}</p>
+                    <p className="text-[11px] text-on-surface-variant leading-snug">{v}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      {taxSummary.disclaimer && (
+        <div className="flex items-start gap-2 p-3 rounded-xl bg-amber-500/8 border border-amber-500/20">
+          <span className="material-symbols-outlined text-amber-400 text-[14px] mt-0.5 flex-shrink-0">info</span>
+          <p className="text-[10px] text-on-surface-variant/80 leading-relaxed">{taxSummary.disclaimer}</p>
+        </div>
+      )}
     </div>
   );
 };
@@ -1253,13 +1432,64 @@ export default function ReportDashboard() {
                     </div>
                   )}
                 </div>
+
+                {/* NPS Withdrawal Strategy Badge */}
+                {report.nps_treatment && (
+                  <div className="mt-4 pt-4 border-t border-outline-variant/30">
+                    {(() => {
+                      const strat = report.nps_treatment.strategy || report.nps_withdrawal_strategy || 'default_60_40';
+                      const cfg = {
+                        default_60_40: {
+                          icon: 'account_balance',
+                          label: 'Strategy A — PFRDA Default',
+                          sub: '60% tax-free lump sum + 40% mandatory annuity at retirement',
+                          color: 'text-emerald-400', bg: 'bg-emerald-500/10', border: 'border-emerald-500/30',
+                        },
+                        defer_annuity_full: {
+                          icon: 'trending_up',
+                          label: 'Strategy B — Defer & Grow (Up to Age 75)',
+                          sub: 'Full NPS corpus stays invested after retirement. No lump sum or annuity until needed.',
+                          color: 'text-blue-400', bg: 'bg-blue-500/10', border: 'border-blue-500/30',
+                        },
+                        full_annuity: {
+                          icon: 'payments',
+                          label: 'Strategy C — 100% Annuity Conversion',
+                          sub: 'Entire corpus converts to guaranteed monthly pension. Maximum income, no lump sum.',
+                          color: 'text-amber-400', bg: 'bg-amber-500/10', border: 'border-amber-500/30',
+                        },
+                      };
+                      const c = cfg[strat] || cfg['default_60_40'];
+                      return (
+                        <div className={`p-4 rounded-2xl border ${c.bg} ${c.border} flex items-start gap-3`}>
+                          <span className={`material-symbols-outlined text-[22px] flex-shrink-0 ${c.color}`}>{c.icon}</span>
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap mb-1">
+                              <h4 className={`text-[13px] font-bold ${c.color}`}>NPS {c.label}</h4>
+                            </div>
+                            <p className="text-[11px] text-on-surface-variant leading-relaxed">{c.sub}</p>
+                            {report.nps_treatment.rationale && (
+                              <p className="text-[10px] text-on-surface-variant/70 mt-1.5 leading-relaxed">
+                                {report.nps_treatment.rationale}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })()}
+                  </div>
+                )}
               </div>
 
               {/* Suggested Instruments Breakdown */}
               <div className="xl:col-span-6 glass-card rounded-3xl p-6 md:p-8 border border-outline-variant shadow-xl">
-                <div className="flex items-center gap-2 mb-6">
-                  <span className="material-symbols-outlined text-primary text-[22px]">account_tree</span>
-                  <h3 className="text-[20px] font-bold text-on-surface">Recommended Direct Instruments</h3>
+                <div className="flex items-center justify-between mb-6">
+                  <div className="flex items-center gap-2">
+                    <span className="material-symbols-outlined text-primary text-[22px]">account_tree</span>
+                    <h3 className="text-[20px] font-bold text-on-surface">Recommended Direct Instruments</h3>
+                  </div>
+                  <span className="text-[10px] text-on-surface-variant px-2 py-1 rounded-lg bg-surface-container border border-outline-variant/40">
+                    Tap any instrument to view tax details
+                  </span>
                 </div>
                 <div className="space-y-5">
                   <InstrumentCard instruments={report.equity_instruments} label="Equity SIP Instruments" color="#10b981" gcm={gcm} pct={report.equity_pct || 60} />
@@ -1270,6 +1500,11 @@ export default function ReportDashboard() {
               </div>
 
             </div>
+
+            {/* ── TAX SUMMARY PANEL ────────────────────────────────────────────── */}
+            {report.tax_summary && (
+              <TaxSummaryPanel taxSummary={report.tax_summary} />
+            )}
 
             {/* ── SECTION 5: FULL AI ADVISORY TEXT REPORT ────────────────────────── */}
             <div className="glass-card rounded-3xl p-6 md:p-10 border border-outline-variant shadow-2xl mb-8">

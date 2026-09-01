@@ -15,6 +15,9 @@ fd_rates            — SQLite-backed FD rate store; flat table (one row per
                       Includes static fallback for offline resilience.
 static_data         — PPF/EPF/SGB rates (static government tables)
 cache               — local JSON cache for demo-day protection
+tax_engine          — Deterministic Indian income-tax rules for all recommended
+                      instruments (Finance Act 2024 & 2026). Provides per-instrument
+                      tax_info dicts and post-tax return estimates.
 """
 
 from .lookup_instruments import (
@@ -29,6 +32,7 @@ from .lookup_instruments import (
 from .fd_rates import get_fd_rates, upsert_fd_rates
 from .static_data import get_ppf_rate, get_epf_rate, get_sgb_details
 from .cache import get_cached, set_cached, clear_cache
+from .tax_engine import get_tax_info, annotate_instruments_with_tax, compute_post_tax_return
 
 __all__ = [
     # Main instrument lookup (used by Instrument Recommendation Agent)
@@ -47,6 +51,10 @@ __all__ = [
     "get_ppf_rate",
     "get_epf_rate",
     "get_sgb_details",
+    # Tax engine — Budget 2024 & 2026 capital gains rules
+    "get_tax_info",
+    "annotate_instruments_with_tax",
+    "compute_post_tax_return",
     # Cache utilities
     "get_cached",
     "set_cached",
