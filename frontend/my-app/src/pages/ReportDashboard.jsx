@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
-import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, PieChart, Pie, Cell } from 'recharts';
+import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, PieChart, Pie, Cell, BarChart, Bar, Legend, ReferenceLine } from 'recharts';
 import ThemeToggle from '../components/ThemeToggle';
 import { useAuth } from '../context/AuthContext';
 
@@ -13,6 +13,55 @@ const fmtLakhs = (n) => {
   return `₹ ${Number(n).toLocaleString('en-IN')}`;
 };
 const fmtPct = (n) => n ? `${(n * 100).toFixed(1)}%` : '0%';
+
+// ── Tax Computation Engine (Finance Act 2024/2026 — deterministic, no LLM) ──
+// New regime FY2025-26 income tax slabs (no exemptions, lower rates)
+const getSlabRate = (annualIncome) => {
+  if (annualIncome <= 300000) return 0;
+  if (annualIncome <= 700000) return 0.05;
+  if (annualIncome <= 1000000) return 0.10;
+  if (annualIncome <= 1200000) return 0.15;
+  if (annualIncome <= 1500000) return 0.20;
+  return 0.30;
+};
+
+// Per-year tax estimate from SIP contributions and capital growth
+// Returns object with tax breakdown by category and total
+const computeYearlyTax = ({
+  equityMonthly, debtMonthly, goldMonthly, goldIssgb, reitMonthly,
+  annualGain, portfolioValue, slabRate, yr,
+}) => {
+  // 1. Equity LTCG: 12.5% on gains (Sec 112A). First ₹1.25L annual exemption.
+  //    Modelled as if gains are systematically harvested each year.
+  const rawEquityGain = Math.max(0, annualGain * 0.70); // equity drives ~70% of compound gain
+  const ltcgExemption = yr >= 1 ? 125000 : 0;
+  const equityLTCG = Math.max(0, rawEquityGain - ltcgExemption) * 0.125;
+
+  // 2. Debt MF / FD: all gains taxed at slab rate each year (Sec 50AA / 194A)
+  //    Approximated at 8% yield on deployed debt capital
+  const debtAnnual = debtMonthly * 12;
+  const debtGain = debtAnnual * 0.075; // ~7.5% yield on debt instruments
+  const debtSlab = debtGain * slabRate;
+
+  // 3. SGB: 2.5% p.a. semi-annual coupon taxed at slab. Capital gain exempt at maturity.
+  //    Gold ETF: no annual tax event for LTCG holders
+  const goldAnnual = goldMonthly * 12;
+  const sgbInterest = goldIssgb ? (goldAnnual * 0.025 * slabRate) : 0;
+
+  // 4. REIT distributions: ~7% yield; interest component taxed at slab (Sec 194LBA)
+  const reitAnnual = reitMonthly * 12;
+  const reitDistrib = (reitAnnual * 0.07) * slabRate;
+
+  const net = Math.round(equityLTCG + debtSlab + sgbInterest + reitDistrib);
+  return {
+    equityLTCG: Math.round(equityLTCG),
+    debtSlab: Math.round(debtSlab),
+    sgbInterest: Math.round(sgbInterest),
+    reitDistrib: Math.round(reitDistrib),
+    ltcgExemption: Math.round(ltcgExemption * 0.125), // benefit captured
+    net,
+  };
+};
 
 // Helper to clean and format bold segments and inline tags
 const renderFormattedText = (text) => {
@@ -175,6 +224,7 @@ const CustomChartTooltip = ({ active, payload, label }) => {
     const portfolio = data.Portfolio || 0;
     const invested = data.Invested || 0;
     const gain = data.Gain || 0;
+    const taxNet = data.taxBreakdown?.net || 0;
 
     return (
       <div className="card-elevated p-3 max-w-xs text-xs space-y-1.5 bg-[var(--bg-surface)] border border-[var(--border-hairline)] shadow-lg">
@@ -195,6 +245,12 @@ const CustomChartTooltip = ({ active, payload, label }) => {
             <span className="text-[var(--text-muted)]">Gain:</span>
             <span className="font-bold text-[var(--success-emerald)] tabular-nums">+{fmtLakhs(gain)}</span>
           </div>
+          {taxNet > 0 && (
+            <div className="flex justify-between border-t border-[var(--border-hairline)] pt-1">
+              <span className="text-[var(--warning-amber)]">Est. Tax:</span>
+              <span className="font-bold text-[var(--warning-amber)] tabular-nums">{fmtLakhs(taxNet)}</span>
+            </div>
+          )}
           {data.milestone_event && (
             <div className="pt-1 border-t border-[var(--border-hairline)] text-[10px] font-sans text-[var(--accent-gold)] font-medium">
               🎯 {data.milestone_event}
@@ -530,6 +586,19 @@ export default function ReportDashboard() {
     ? report.expected_portfolio_return
     : 0.108;
 
+  // ── Tax slab derivation from monthly income ──
+  const annualIncome = (report.monthly_income || 0) * 12;
+  const slabRate = getSlabRate(annualIncome);
+  const equityPct = report.equity_pct || 60;
+  const debtPct = report.debt_pct || 30;
+  const goldPct = report.gold_pct || 6;
+  const reitPct = report.reit_pct || 4;
+  const goldIssgb = (trajectoryYears >= 6); // SGB only for long-enough timelines
+  const equityMonthlyBase = gcm * equityPct / 100;
+  const debtMonthlyBase = gcm * debtPct / 100;
+  const goldMonthlyBase = gcm * goldPct / 100;
+  const reitMonthlyBase = gcm * reitPct / 100;
+
   const canonicalLedger = [];
   let runningPortfolio = 0;
   let runningInvested = 0;
@@ -551,13 +620,18 @@ export default function ReportDashboard() {
     const outflowSum = matchedSchedule?.total_inflated_required || goalsInYear.reduce((s, g) => s + (g.inflated_amount || 0), 0);
     const inflowSum = matchedSchedule?.total_lumpsum_inflows || inflowsInYear.reduce((s, inf) => s + (inf.amount || 0), 0);
 
+    const prevPortfolio = runningPortfolio;
     for (let m = 0; m < 12; m++) {
       runningPortfolio = (runningPortfolio + monthlyDeposit) * (1 + monthlyRate);
       runningInvested += monthlyDeposit;
     }
-
     if (inflowSum > 0) runningPortfolio += inflowSum;
+
+    // Capture portfolio BEFORE goal withdrawal so ledger can show the impact split
+    const preGoalPortfolio = Math.round(runningPortfolio);
     if (outflowSum > 0) runningPortfolio = Math.max(0, runningPortfolio - outflowSum);
+
+    const annualGain = Math.max(0, runningPortfolio - prevPortfolio - annualDeposit);
 
     let eventLabel = null;
     if (goalsInYear.length > 0) {
@@ -567,6 +641,19 @@ export default function ReportDashboard() {
     }
 
     const wealthGain = Math.max(0, runningPortfolio - runningInvested);
+
+    // Per-year tax breakdown
+    const taxBreakdown = isWorking ? computeYearlyTax({
+      equityMonthly: equityMonthlyBase,
+      debtMonthly: debtMonthlyBase,
+      goldMonthly: goldMonthlyBase,
+      goldIssgb,
+      reitMonthly: reitMonthlyBase,
+      annualGain,
+      portfolioValue: runningPortfolio,
+      slabRate,
+      yr,
+    }) : { equityLTCG: 0, debtSlab: 0, sgbInterest: 0, reitDistrib: 0, ltcgExemption: 0, net: 0 };
 
     canonicalLedger.push({
       year: `Yr ${yr}`,
@@ -578,12 +665,14 @@ export default function ReportDashboard() {
       annual_deposit: annualDeposit,
       cumulative_invested: Math.round(runningInvested),
       projected_portfolio_value: Math.round(runningPortfolio),
+      pre_goal_portfolio: preGoalPortfolio,
       Portfolio: Math.round(runningPortfolio),
       Invested: Math.round(runningInvested),
       Gain: Math.round(wealthGain),
       goal_outflow: outflowSum,
       lumpsum_inflow: inflowSum,
       milestone_event: eventLabel,
+      taxBreakdown,
     });
   }
 
@@ -606,11 +695,18 @@ export default function ReportDashboard() {
   const goldInstruments = (report.instrument_recommendations || []).filter(i => i.type?.toLowerCase().includes('gold') || i.type?.toLowerCase().includes('sgb'));
   const reitInstruments = (report.instrument_recommendations || []).filter(i => i.type?.toLowerCase().includes('reit') || i.type?.toLowerCase().includes('real estate'));
 
+  const totalTaxOutgo = canonicalLedger.reduce((sum, row) => sum + (row.taxBreakdown?.net || 0), 0);
+  const peakTaxYear = canonicalLedger.reduce((best, row) => (row.taxBreakdown?.net || 0) > (best.taxBreakdown?.net || 0) ? row : best, canonicalLedger[0]);
+  const totalGain = canonicalLedger[canonicalLedger.length - 1]?.Gain || 1;
+  const taxAsPctOfGain = totalGain > 0 ? ((totalTaxOutgo / totalGain) * 100).toFixed(1) : '0';
+  const slabLabel = slabRate === 0 ? 'Nil (Below ₹3L)' : slabRate === 0.05 ? '5% (₹3L–7L)' : slabRate === 0.10 ? '10% (₹7L–10L)' : slabRate === 0.15 ? '15% (₹10L–12L)' : slabRate === 0.20 ? '20% (₹12L–15L)' : '30% (Above ₹15L)';
+
   const NAV_TABS = [
     { id: 'summary', label: 'Projections & Trajectory', icon: 'show_chart', desc: 'Compounding growth roadmap' },
     { id: 'instruments', label: 'Asset Mix & Instruments', icon: 'pie_chart', desc: 'Target allocation & fund picks' },
     { id: 'ledger', label: 'Annual Roadmap Ledger', icon: 'table_chart', desc: 'Year-by-year cashflow audit' },
     { id: 'synthesis', label: 'Executive Synthesis Report', icon: 'article', desc: 'Plain-English fiduciary rationale' },
+    { id: 'tax', label: 'Tax Liability Roadmap', icon: 'receipt_long', desc: 'Annual income tax on investments' },
   ];
 
   return (
@@ -771,8 +867,8 @@ export default function ReportDashboard() {
           {/* ── TAB 1: Wealth Compounding Projections & Trajectory ───────────── */}
           {activeTab === 'summary' && (
             <div className="flex-1 min-h-0 flex flex-col card-fiduciary p-4 sm:p-5 bg-[var(--bg-surface)] overflow-hidden space-y-3">
-              {/* 4 Large Key Metric Cards ABOVE the Chart */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 flex-shrink-0">
+              {/* 5 Large Key Metric Cards ABOVE the Chart */}
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 flex-shrink-0">
                 <div className="p-3 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-hairline)] shadow-2xs">
                   <span className="text-[10px] sm:text-[11px] font-mono font-bold tracking-wider text-[var(--text-muted)] uppercase block">
                     Cumulative Deposits
@@ -808,10 +904,145 @@ export default function ReportDashboard() {
                     {trajectoryYears} Years
                   </span>
                 </div>
+
+                <div className="p-3 rounded-lg border border-[var(--warning-amber)]/40 bg-[var(--warning-subtle)] shadow-2xs col-span-2 sm:col-span-1">
+                  <span className="text-[10px] sm:text-[11px] font-mono font-bold tracking-wider text-[var(--warning-amber)] uppercase block">
+                    Est. Tax Outgo
+                  </span>
+                  <span className="text-base sm:text-xl md:text-2xl font-black text-[var(--warning-amber)] font-mono tabular-nums tracking-tight mt-0.5 block">
+                    {fmtLakhs(totalTaxOutgo)}
+                  </span>
+                </div>
               </div>
+
+              {/* ── Goal Milestones Timeline ────────────────────────────────── */}
+              {(() => {
+                // Flatten all goals across all schedule years with their target year
+                const allGoals = scheduleItems.flatMap(s =>
+                  (s.goals || []).map(g => ({ ...g, targetYear: s.year, yearsAway: s.year - currentCalendarYear }))
+                ).filter(g => g.today_amount > 0 || g.inflated_amount > 0);
+
+                if (allGoals.length === 0) return null;
+
+                const goalIcons = {
+                  retirement: 'self_improvement', retire: 'self_improvement',
+                  home: 'home', house: 'home', property: 'home',
+                  education: 'school', college: 'school', study: 'school',
+                  marriage: 'favorite', wedding: 'favorite',
+                  car: 'directions_car', vehicle: 'directions_car',
+                  travel: 'flight', vacation: 'flight', trip: 'flight',
+                  emergency: 'health_and_safety', medical: 'health_and_safety',
+                  business: 'storefront',
+                  child: 'child_care', children: 'child_care',
+                  wealth: 'trending_up', general: 'trending_up',
+                };
+                const resolveIcon = (type = '') => {
+                  const t = type.toLowerCase();
+                  return Object.entries(goalIcons).find(([k]) => t.includes(k))?.[1] ?? 'flag';
+                };
+                const proximityColor = (yrs) => {
+                  if (yrs <= 3) return { ring: '#d97706', bg: 'var(--warning-subtle)', text: 'var(--warning-amber)', label: 'Near-term' };
+                  if (yrs <= 8) return { ring: '#0284c7', bg: 'rgba(2,132,199,0.06)', text: '#0284c7', label: 'Mid-term' };
+                  return { ring: 'var(--primary-base)', bg: 'var(--primary-subtle)', text: 'var(--primary-base)', label: 'Long-term' };
+                };
+
+                return (
+                  <div className="flex-shrink-0">
+                    <div className="flex items-center justify-between mb-2">
+                      <div className="flex items-center gap-1.5">
+                        <span className="material-symbols-outlined text-[14px] text-[var(--primary-base)]">flag</span>
+                        <h3 className="text-[11px] font-bold text-[var(--text-main)] tracking-tight">Goal Milestones</h3>
+                        <span className="text-[9px] font-mono text-[var(--text-subtle)] ml-1">{allGoals.length} target{allGoals.length !== 1 ? 's' : ''} across ₹{(allGoals.reduce((s, g) => s + (g.inflated_amount || 0), 0) / 10000000).toFixed(2)} Cr inflation-adjusted</span>
+                      </div>
+                      <div className="hidden sm:flex items-center gap-3 text-[9px] font-mono text-[var(--text-subtle)]">
+                        <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#d97706] inline-block"/>Near ≤3yr</span>
+                        <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#0284c7] inline-block"/>Mid 3–8yr</span>
+                        <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[var(--primary-base)] inline-block"/>Long &gt;8yr</span>
+                      </div>
+                    </div>
+
+                    {/* Horizontal scrollable goal rail */}
+                    <div className="flex gap-2.5 overflow-x-auto pb-1 scrollbar-none" style={{ scrollbarWidth: 'none' }}>
+                      {allGoals.map((g, idx) => {
+                        const col = proximityColor(g.yearsAway);
+                        const icon = resolveIcon(g.goal_type);
+                        const pctSaved = g.today_amount > 0 ? Math.min(100, ((g.existing_savings || 0) / g.today_amount) * 100) : 0;
+                        const loanCover = g.loan_financed > 0 ? Math.round((g.loan_financed / (g.inflated_amount || 1)) * 100) : 0;
+                        return (
+                          <div
+                            key={idx}
+                            className="flex-shrink-0 w-52 rounded-xl border overflow-hidden transition-shadow hover:shadow-md"
+                            style={{ borderColor: `${col.ring}40`, backgroundColor: col.bg }}
+                          >
+                            {/* Top accent bar + header */}
+                            <div className="h-0.5 w-full" style={{ backgroundColor: col.ring }} />
+                            <div className="p-2.5 space-y-2">
+                              {/* Goal type + year */}
+                              <div className="flex items-start justify-between gap-1">
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                  <div className="w-6 h-6 rounded-md flex items-center justify-center flex-shrink-0" style={{ backgroundColor: `${col.ring}20` }}>
+                                    <span className="material-symbols-outlined text-[14px]" style={{ color: col.ring }}>{icon}</span>
+                                  </div>
+                                  <p className="text-[11px] font-bold text-[var(--text-main)] leading-tight truncate">{g.goal_type}</p>
+                                </div>
+                                <div className="text-right flex-shrink-0">
+                                  <span className="text-[10px] font-mono font-bold tabular-nums block" style={{ color: col.text }}>{g.targetYear}</span>
+                                  <span className="text-[9px] text-[var(--text-subtle)] font-mono">in {g.yearsAway}yr</span>
+                                </div>
+                              </div>
+
+                              {/* Amount row */}
+                              <div className="grid grid-cols-2 gap-1.5">
+                                <div className="space-y-0">
+                                  <span className="text-[8px] uppercase tracking-wider text-[var(--text-subtle)] font-mono block">Today</span>
+                                  <span className="text-[11px] font-bold font-mono tabular-nums text-[var(--text-main)]">{fmtLakhs(g.today_amount)}</span>
+                                </div>
+                                <div className="space-y-0 text-right">
+                                  <span className="text-[8px] uppercase tracking-wider text-[var(--text-subtle)] font-mono block">Inflation-adj.</span>
+                                  <span className="text-[11px] font-bold font-mono tabular-nums" style={{ color: col.text }}>{fmtLakhs(g.inflated_amount)}</span>
+                                </div>
+                              </div>
+
+                              {/* SIP needed */}
+                              {g.individual_sip_needed > 0 && (
+                                <div className="flex items-center justify-between py-1 px-2 rounded-md" style={{ backgroundColor: `${col.ring}12` }}>
+                                  <span className="text-[9px] font-mono text-[var(--text-muted)]">Goal SIP</span>
+                                  <span className="text-[10px] font-black font-mono tabular-nums" style={{ color: col.text }}>{fmt(Math.round(g.individual_sip_needed))}/mo</span>
+                                </div>
+                              )}
+
+                              {/* Existing savings progress bar */}
+                              {pctSaved > 0 && (
+                                <div>
+                                  <div className="flex justify-between text-[8px] font-mono text-[var(--text-subtle)] mb-0.5">
+                                    <span>Saved: {fmtLakhs(g.existing_savings)}</span>
+                                    <span>{pctSaved.toFixed(0)}%</span>
+                                  </div>
+                                  <div className="h-1 bg-[var(--bg-subtle)] rounded-full overflow-hidden">
+                                    <div className="h-full rounded-full" style={{ width: `${pctSaved}%`, backgroundColor: col.ring }} />
+                                  </div>
+                                </div>
+                              )}
+
+                              {/* Loan badge */}
+                              {loanCover > 0 && (
+                                <span className="text-[8px] font-mono text-[var(--text-subtle)] flex items-center gap-1">
+                                  <span className="material-symbols-outlined text-[11px]">account_balance</span>
+                                  Loan covers {loanCover}%
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* Chart Header Toolbar */}
               <div className="flex justify-between items-center flex-shrink-0 pt-1 border-t border-[var(--border-hairline)]">
+
                 <div>
                   <h3 className="text-xs sm:text-sm font-bold text-[var(--text-main)]">Compounding Growth Trajectory</h3>
                   <p className="text-[10px] text-[var(--text-muted)]">Month-by-month compounding model net of inflation-adjusted milestone outflows.</p>
@@ -855,6 +1086,27 @@ export default function ReportDashboard() {
                     <XAxis dataKey="year" stroke="var(--text-muted)" fontSize={10} tickLine={false} />
                     <YAxis stroke="var(--text-muted)" fontSize={10} tickLine={false} tickFormatter={fmtLakhs} />
                     <Tooltip content={<CustomChartTooltip />} />
+                    {/* Milestone drawdown markers */}
+                    {filteredGrowthData
+                      .filter(d => d.goal_outflow > 0)
+                      .map(d => (
+                        <ReferenceLine
+                          key={d.year}
+                          x={d.year}
+                          stroke="#d97706"
+                          strokeWidth={1.5}
+                          strokeDasharray="4 3"
+                          label={{
+                            value: `−${fmtLakhs(d.goal_outflow)}`,
+                            position: 'top',
+                            fontSize: 9,
+                            fill: '#d97706',
+                            fontFamily: 'monospace',
+                            fontWeight: 700,
+                          }}
+                        />
+                      ))
+                    }
                     <Area
                       type="monotone"
                       dataKey="Portfolio"
@@ -983,12 +1235,46 @@ export default function ReportDashboard() {
           {/* ── TAB 3: Year-on-Year Annual Roadmap Ledger ────────────────────── */}
           {activeTab === 'ledger' && (
             <div className="flex-1 min-h-0 card-fiduciary flex flex-col bg-[var(--bg-surface)] overflow-hidden">
-              <div className="p-3 border-b border-[var(--border-hairline)] flex-shrink-0">
-                <h3 className="text-xs font-bold text-[var(--text-main)]">Year-by-Year Institutional Cash Flow Ledger</h3>
-                <p className="text-[10px] text-[var(--text-muted)]">
-                  Full annual audit tracking client age, annual deposits, milestone outflows, and portfolio balances.
-                </p>
+              <div className="p-3.5 border-b border-[var(--border-hairline)] flex-shrink-0 flex items-center justify-between gap-4">
+                <div>
+                  <h3 className="text-xs font-bold text-[var(--text-main)]">Year-by-Year Institutional Cash Flow Ledger</h3>
+                  <p className="text-[10px] text-[var(--text-muted)] mt-0.5">
+                    Full annual audit tracking client age, annual deposits, milestone outflows, and portfolio balances.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 flex-shrink-0">
+                  <button
+                    onClick={() => {
+                      const rows = [
+                        ['Year', 'Age', 'Phase', 'Annual Deposit', 'Cumulative Invested', 'Pre-Goal Balance', 'Goal Outflow', 'Portfolio Balance (Post-Goal)', 'Est. Tax'],
+                        ...canonicalLedger.slice(1).map(r => [
+                          r.fullYear, r.client_age, r.working_status,
+                          r.annual_deposit, r.cumulative_invested,
+                          r.goal_outflow > 0 ? r.pre_goal_portfolio : '',
+                          r.goal_outflow > 0 ? r.goal_outflow : '',
+                          r.projected_portfolio_value, r.taxBreakdown?.net || 0,
+                        ]),
+                      ];
+                      const csv = rows.map(r => r.join(',')).join('\n');
+                      navigator.clipboard.writeText(csv);
+                    }}
+                    className="px-2.5 py-1 rounded text-[11px] font-medium btn-secondary flex items-center gap-1 cursor-pointer"
+                    title="Copy as CSV"
+                  >
+                    <span className="material-symbols-outlined text-[14px]">content_copy</span>
+                    <span>Copy CSV</span>
+                  </button>
+                  <button
+                    onClick={() => window.print()}
+                    className="px-2.5 py-1 rounded text-[11px] font-medium btn-primary flex items-center gap-1 cursor-pointer shadow-xs"
+                    title="Print or Export PDF"
+                  >
+                    <span className="material-symbols-outlined text-[14px]">print</span>
+                    <span>Export PDF</span>
+                  </button>
+                </div>
               </div>
+
 
               <div className="flex-1 overflow-y-auto">
                 <table className="w-full text-left text-[11px] font-mono">
@@ -1000,31 +1286,74 @@ export default function ReportDashboard() {
                       <th className="p-2.5 text-right">Annual Deposit</th>
                       <th className="p-2.5 text-right">Milestones</th>
                       <th className="p-2.5 text-right">Cumulative Invested</th>
+                      <th className="p-2.5 text-right">Pre-Goal Balance</th>
+                      <th className="p-2.5 text-right text-[var(--warning-amber)]">Goal Outflow</th>
                       <th className="p-2.5 text-right">Portfolio Balance</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[var(--border-hairline)] text-[var(--text-muted)]">
-                    {canonicalLedger.slice(1).map((row, idx) => (
-                      <tr key={idx} className="hover:bg-[var(--bg-subtle)]/50 transition-colors">
-                        <td className="p-2.5 font-bold text-[var(--text-main)]">{row.fullYear}</td>
-                        <td className="p-2.5">{row.client_age}</td>
-                        <td className="p-2.5 font-sans">
-                          <span className={`px-1.5 py-0.5 rounded text-[9px] font-semibold ${
-                            row.working_status === 'Active Salary' ? 'bg-[var(--bg-subtle)] text-[var(--text-main)]' : 'bg-[var(--warning-subtle)] text-[var(--warning-amber)]'
+                    {canonicalLedger.slice(1).map((row, idx) => {
+                      const hasMilestone = row.goal_outflow > 0;
+                      return (
+                        <tr
+                          key={idx}
+                          className={`transition-colors ${
+                            hasMilestone
+                              ? 'bg-[var(--warning-subtle)] hover:bg-[var(--warning-subtle)]/80'
+                              : 'hover:bg-[var(--bg-subtle)]/50'
+                          }`}
+                        >
+                          <td className="p-2.5 font-bold text-[var(--text-main)]">{row.fullYear}</td>
+                          <td className="p-2.5">{row.client_age}</td>
+                          <td className="p-2.5 font-sans">
+                            <span className={`px-1.5 py-0.5 rounded text-[9px] font-semibold ${
+                              row.working_status === 'Active Salary' ? 'bg-[var(--bg-subtle)] text-[var(--text-main)]' : 'bg-[var(--warning-subtle)] text-[var(--warning-amber)]'
+                            }`}>
+                              {row.working_status}
+                            </span>
+                          </td>
+                          <td className="p-2.5 text-right tabular-nums">{fmt(row.annual_deposit)}</td>
+                          <td className="p-2.5 text-right font-sans font-medium">
+                            {hasMilestone ? (
+                              <span className="text-[var(--warning-amber)] flex items-center justify-end gap-1">
+                                <span className="material-symbols-outlined text-[12px]">flag</span>
+                                {row.milestone_event}
+                              </span>
+                            ) : '—'}
+                          </td>
+                          <td className="p-2.5 text-right tabular-nums">{fmt(row.cumulative_invested)}</td>
+
+                          {/* Pre-Goal Balance — shows actual pre-withdrawal value on milestone years */}
+                          <td className="p-2.5 text-right tabular-nums text-[var(--text-muted)]">
+                            {hasMilestone
+                              ? <span className="tabular-nums">{fmt(row.pre_goal_portfolio)}</span>
+                              : <span className="text-[var(--text-subtle)]">—</span>
+                            }
+                          </td>
+
+                          {/* Goal Outflow — amount withdrawn for the milestone */}
+                          <td className="p-2.5 text-right tabular-nums">
+                            {hasMilestone ? (
+                              <span className="font-bold text-[var(--warning-amber)] flex items-center justify-end gap-0.5">
+                                <span className="text-[10px]">−</span>{fmt(row.goal_outflow)}
+                              </span>
+                            ) : <span className="text-[var(--text-subtle)]">—</span>}
+                          </td>
+
+                          {/* Post-Goal / current Portfolio Balance */}
+                          <td className={`p-2.5 text-right font-bold tabular-nums ${
+                            hasMilestone ? 'text-[var(--warning-amber)]' : 'text-[var(--primary-base)] dark:text-[var(--primary-hover)]'
                           }`}>
-                            {row.working_status}
-                          </span>
-                        </td>
-                        <td className="p-2.5 text-right tabular-nums">{fmt(row.annual_deposit)}</td>
-                        <td className="p-2.5 text-right font-sans text-[var(--accent-gold)] font-medium">
-                          {row.milestone_event || '—'}
-                        </td>
-                        <td className="p-2.5 text-right tabular-nums">{fmt(row.cumulative_invested)}</td>
-                        <td className="p-2.5 text-right font-bold text-[var(--primary-base)] dark:text-[var(--primary-hover)] tabular-nums">
-                          {fmt(row.projected_portfolio_value)}
-                        </td>
-                      </tr>
-                    ))}
+                            {fmt(row.projected_portfolio_value)}
+                            {hasMilestone && (
+                              <span className="block text-[8px] font-normal text-[var(--text-subtle)] tabular-nums">
+                                post withdrawal
+                              </span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -1038,6 +1367,205 @@ export default function ReportDashboard() {
               gcm={gcm}
               targetCorpus={targetCorpus}
             />
+          )}
+
+          {/* ── TAB 5: Tax Liability Roadmap ─────────────────────────────────── */}
+          {activeTab === 'tax' && (
+            <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-4 overflow-hidden">
+
+              {/* ── Left: Year-by-Year Table ── */}
+              <div className="lg:col-span-7 card-fiduciary flex flex-col bg-[var(--bg-surface)] overflow-hidden">
+                {/* Header */}
+                <div className="p-3.5 border-b border-[var(--border-hairline)] flex-shrink-0">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <h3 className="text-xs font-bold text-[var(--text-main)]">Annual Tax Liability Breakdown</h3>
+                      <p className="text-[10px] text-[var(--text-muted)] mt-0.5">Deterministic model — Finance Act 2024/2026 rules. Equity LTCG, Debt slab, SGB coupon & REIT distributions.</p>
+                    </div>
+                    <div className="flex-shrink-0 px-2 py-1 rounded-md border border-[var(--warning-amber)]/40 bg-[var(--warning-subtle)] text-[9px] font-mono font-bold text-[var(--warning-amber)] uppercase tracking-wider whitespace-nowrap">
+                      Slab: {slabLabel}
+                    </div>
+                  </div>
+                  {/* Disclaimer banner */}
+                  <div className="mt-2.5 p-2 rounded-md bg-[var(--bg-subtle)] border border-[var(--border-hairline)] flex items-center gap-2 text-[10px] text-[var(--text-muted)]">
+                    <span className="material-symbols-outlined text-[14px] text-[var(--accent-gold)] flex-shrink-0">info</span>
+                    <span>Educational estimates only. LTCG computed as if gains are harvested annually. Actual liability depends on actual redemption timing. Consult your CA for filing.</span>
+                  </div>
+                </div>
+
+                {/* Scrollable Table */}
+                <div className="flex-1 overflow-y-auto">
+                  <table className="w-full text-left text-[10px] font-mono">
+                    <thead className="sticky top-0 z-10 bg-[var(--bg-subtle)] border-b border-[var(--border-hairline)] font-bold text-[var(--text-main)]">
+                      <tr>
+                        <th className="p-2.5">Year</th>
+                        <th className="p-2.5">Age</th>
+                        <th className="p-2.5 text-right text-[var(--primary-base)]">Equity LTCG</th>
+                        <th className="p-2.5 text-right text-[#0284c7]">Debt Slab</th>
+                        <th className="p-2.5 text-right text-[var(--accent-gold)]">SGB Coupon</th>
+                        <th className="p-2.5 text-right text-[#7c3aed]">REIT Distrib.</th>
+                        <th className="p-2.5 text-right font-bold text-[var(--warning-amber)]">Net Tax</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[var(--border-hairline)] text-[var(--text-muted)]">
+                      {canonicalLedger.slice(1).map((row, idx) => {
+                        const t = row.taxBreakdown || {};
+                        const isPeak = row.fullYear === peakTaxYear?.fullYear;
+                        return (
+                          <tr key={idx} className={`transition-colors ${
+                            isPeak ? 'bg-[var(--warning-subtle)] text-[var(--text-main)]' : 'hover:bg-[var(--bg-subtle)]/50'
+                          }`}>
+                            <td className="p-2.5 font-bold text-[var(--text-main)]">{row.fullYear}</td>
+                            <td className="p-2.5">{row.client_age}</td>
+                            <td className="p-2.5 text-right tabular-nums text-[var(--primary-base)] dark:text-[var(--primary-hover)]">
+                              {t.equityLTCG > 0 ? fmt(t.equityLTCG) : <span className="text-[var(--text-subtle)]">—</span>}
+                            </td>
+                            <td className="p-2.5 text-right tabular-nums text-[#0284c7]">
+                              {t.debtSlab > 0 ? fmt(t.debtSlab) : <span className="text-[var(--text-subtle)]">—</span>}
+                            </td>
+                            <td className="p-2.5 text-right tabular-nums text-[var(--accent-gold)]">
+                              {t.sgbInterest > 0 ? fmt(t.sgbInterest) : <span className="text-[var(--text-subtle)]">—</span>}
+                            </td>
+                            <td className="p-2.5 text-right tabular-nums text-[#7c3aed]">
+                              {t.reitDistrib > 0 ? fmt(t.reitDistrib) : <span className="text-[var(--text-subtle)]">—</span>}
+                            </td>
+                            <td className={`p-2.5 text-right tabular-nums font-bold ${
+                              isPeak ? 'text-[var(--warning-amber)]' : 'text-[var(--text-main)]'
+                            }`}>
+                              {t.net > 0 ? fmt(t.net) : '₹0'}
+                              {isPeak && <span className="ml-1 text-[8px] uppercase font-bold text-[var(--warning-amber)] align-middle">PEAK</span>}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                      {/* Total row */}
+                      <tr className="bg-[var(--primary-subtle)]/40 font-bold border-t-2 border-[var(--border-hairline)] text-[var(--text-main)]">
+                        <td className="p-2.5" colSpan={2}>TOTAL</td>
+                        <td className="p-2.5 text-right tabular-nums text-[var(--primary-base)]">
+                          {fmt(canonicalLedger.reduce((s, r) => s + (r.taxBreakdown?.equityLTCG || 0), 0))}
+                        </td>
+                        <td className="p-2.5 text-right tabular-nums text-[#0284c7]">
+                          {fmt(canonicalLedger.reduce((s, r) => s + (r.taxBreakdown?.debtSlab || 0), 0))}
+                        </td>
+                        <td className="p-2.5 text-right tabular-nums text-[var(--accent-gold)]">
+                          {fmt(canonicalLedger.reduce((s, r) => s + (r.taxBreakdown?.sgbInterest || 0), 0))}
+                        </td>
+                        <td className="p-2.5 text-right tabular-nums text-[#7c3aed]">
+                          {fmt(canonicalLedger.reduce((s, r) => s + (r.taxBreakdown?.reitDistrib || 0), 0))}
+                        </td>
+                        <td className="p-2.5 text-right tabular-nums font-black text-[var(--warning-amber)] text-xs">{fmtLakhs(totalTaxOutgo)}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {/* ── Right: Summary Cards + Bar Chart ── */}
+              <div className="lg:col-span-5 flex flex-col gap-3 overflow-hidden">
+                {/* 3 Summary Stat Cards */}
+                <div className="grid grid-cols-1 gap-2.5 flex-shrink-0">
+                  <div className="p-3 card-fiduciary bg-[var(--bg-surface)] flex items-center gap-3">
+                    <div className="w-9 h-9 rounded-lg bg-[var(--warning-subtle)] border border-[var(--warning-amber)]/30 flex items-center justify-center flex-shrink-0">
+                      <span className="material-symbols-outlined text-[18px] text-[var(--warning-amber)]">payments</span>
+                    </div>
+                    <div>
+                      <span className="text-[9px] font-mono font-bold uppercase tracking-wider text-[var(--text-muted)] block">Total Tax Outgo</span>
+                      <span className="text-lg font-black font-mono tabular-nums text-[var(--warning-amber)]">{fmtLakhs(totalTaxOutgo)}</span>
+                    </div>
+                  </div>
+
+                  <div className="p-3 card-fiduciary bg-[var(--bg-surface)] flex items-center gap-3">
+                    <div className="w-9 h-9 rounded-lg bg-[var(--danger-subtle)]/30 border border-[var(--danger-rose)]/20 flex items-center justify-center flex-shrink-0">
+                      <span className="material-symbols-outlined text-[18px] text-[var(--danger-rose)]">trending_up</span>
+                    </div>
+                    <div>
+                      <span className="text-[9px] font-mono font-bold uppercase tracking-wider text-[var(--text-muted)] block">Peak Tax Year</span>
+                      <span className="text-lg font-black font-mono tabular-nums text-[var(--text-main)]">{peakTaxYear?.fullYear || '—'}</span>
+                      <span className="text-[9px] text-[var(--text-muted)] font-mono"> · {fmtLakhs(peakTaxYear?.taxBreakdown?.net || 0)}</span>
+                    </div>
+                  </div>
+
+                  <div className="p-3 card-fiduciary bg-[var(--bg-surface)] flex items-center gap-3">
+                    <div className="w-9 h-9 rounded-lg bg-[var(--success-emerald)]/10 border border-[var(--success-emerald)]/20 flex items-center justify-center flex-shrink-0">
+                      <span className="material-symbols-outlined text-[18px] text-[var(--success-emerald)]">percent</span>
+                    </div>
+                    <div>
+                      <span className="text-[9px] font-mono font-bold uppercase tracking-wider text-[var(--text-muted)] block">Tax as % of Total Gain</span>
+                      <span className="text-lg font-black font-mono tabular-nums text-[var(--success-emerald)]">{taxAsPctOfGain}%</span>
+                      <span className="text-[9px] text-[var(--text-muted)] font-mono"> of {fmtLakhs(totalGain)} gain</span>
+                    </div>
+                  </div>
+
+                  {/* Slab breakdown pills */}
+                  <div className="p-3 card-fiduciary bg-[var(--bg-surface)] space-y-2">
+                    <span className="text-[9px] font-mono font-bold uppercase tracking-wider text-[var(--text-muted)] block">Tax Composition</span>
+                    <div className="space-y-1.5">
+                      {[
+                        { label: 'Equity LTCG (12.5%)', color: 'var(--primary-base)', val: canonicalLedger.reduce((s,r) => s+(r.taxBreakdown?.equityLTCG||0), 0) },
+                        { label: 'Debt/FD Slab Rate', color: '#0284c7', val: canonicalLedger.reduce((s,r) => s+(r.taxBreakdown?.debtSlab||0), 0) },
+                        { label: 'SGB Coupon (2.5%)', color: 'var(--accent-gold)', val: canonicalLedger.reduce((s,r) => s+(r.taxBreakdown?.sgbInterest||0), 0) },
+                        { label: 'REIT Distributions', color: '#7c3aed', val: canonicalLedger.reduce((s,r) => s+(r.taxBreakdown?.reitDistrib||0), 0) },
+                      ].filter(i => i.val > 0).map(item => {
+                        const pct = totalTaxOutgo > 0 ? (item.val / totalTaxOutgo * 100) : 0;
+                        return (
+                          <div key={item.label}>
+                            <div className="flex justify-between text-[10px] font-mono mb-0.5">
+                              <span className="text-[var(--text-muted)]">{item.label}</span>
+                              <span className="font-bold text-[var(--text-main)] tabular-nums">{pct.toFixed(1)}%</span>
+                            </div>
+                            <div className="h-1.5 bg-[var(--bg-subtle)] rounded-full overflow-hidden">
+                              <div className="h-full rounded-full transition-all" style={{ width: `${pct}%`, backgroundColor: item.color }} />
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Stacked Bar Chart — Tax Trend */}
+                <div className="flex-1 min-h-0 card-fiduciary p-3 bg-[var(--bg-surface)] flex flex-col overflow-hidden">
+                  <div className="mb-2 flex-shrink-0">
+                    <h4 className="text-[10px] font-bold text-[var(--text-main)]">Tax Trend Over Horizon</h4>
+                    <p className="text-[9px] text-[var(--text-muted)]">Stacked by tax type, per year</p>
+                  </div>
+                  <div className="flex-1 min-h-[120px]">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={canonicalLedger.slice(1)} margin={{ top: 4, right: 4, left: -20, bottom: 0 }} barSize={6}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="var(--border-hairline)" vertical={false} />
+                        <XAxis dataKey="year" stroke="var(--text-muted)" fontSize={8} tickLine={false} interval={Math.floor(canonicalLedger.length / 6)} />
+                        <YAxis stroke="var(--text-muted)" fontSize={8} tickLine={false} tickFormatter={fmtLakhs} />
+                        <Tooltip
+                          content={({ active, payload, label }) => {
+                            if (!active || !payload?.length) return null;
+                            const total = payload.reduce((s, p) => s + (p.value || 0), 0);
+                            return (
+                              <div className="bg-[var(--bg-surface)] border border-[var(--border-hairline)] rounded-lg p-2 text-[10px] font-mono shadow-lg">
+                                <p className="font-bold text-[var(--text-main)] mb-1">{label}</p>
+                                {payload.map((p, i) => (
+                                  <div key={i} className="flex justify-between gap-3">
+                                    <span style={{ color: p.color }}>{p.name}</span>
+                                    <span className="tabular-nums font-bold text-[var(--text-main)]">{fmt(p.value)}</span>
+                                  </div>
+                                ))}
+                                <div className="border-t border-[var(--border-hairline)] mt-1 pt-1 flex justify-between font-bold">
+                                  <span className="text-[var(--warning-amber)]">Total</span>
+                                  <span className="text-[var(--warning-amber)] tabular-nums">{fmt(total)}</span>
+                                </div>
+                              </div>
+                            );
+                          }}
+                        />
+                        <Bar dataKey="taxBreakdown.equityLTCG" name="Equity LTCG" stackId="tax" fill="var(--primary-base)" radius={[0,0,0,0]} />
+                        <Bar dataKey="taxBreakdown.debtSlab" name="Debt Slab" stackId="tax" fill="#0284c7" />
+                        <Bar dataKey="taxBreakdown.sgbInterest" name="SGB Coupon" stackId="tax" fill="var(--accent-gold)" />
+                        <Bar dataKey="taxBreakdown.reitDistrib" name="REIT Distrib." stackId="tax" fill="#7c3aed" radius={[2,2,0,0]} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                </div>
+              </div>
+            </div>
           )}
         </main>
       </div>

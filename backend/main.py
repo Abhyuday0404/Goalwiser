@@ -232,6 +232,7 @@ class AnalyzeResponse(BaseModel):
     yearly_cashflow_schedule: List[Dict[str, Any]] = Field(default_factory=list)
     user_age: int = Field(30, description="User's current age")
     retirement_age: int = Field(60, description="User's target retirement age")
+    monthly_income: float = Field(0.0, description="User's gross monthly income for tax slab derivation")
 
 
 # ── In-memory chat storage ─────────────────────────────────────────────────────
@@ -363,6 +364,7 @@ async def analyze(payload: AnalyzeRequest):
                         yearly_cashflow_schedule=final_state.get("yearly_cashflow_schedule", []),
                         user_age=input_state.get("user_age", 30),
                         retirement_age=input_state.get("retirement_age", 60),
+                        monthly_income=input_state.get("section_b", {}).get("monthly_income", 0.0),
                     ).model_dump()
                     yield f"data: {json.dumps({'type': 'complete', 'report': response_data})}\n\n"
                 else:
