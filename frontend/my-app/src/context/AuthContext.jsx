@@ -7,11 +7,11 @@ const AuthContext = createContext({
   token: null,
   isAuthenticated: false,
   loading: true,
-  login: async () => {},
-  register: async () => {},
-  logout: () => {},
-  saveReport: async () => {},
-  fetchUserReport: async () => {},
+  login: async () => { },
+  register: async () => { },
+  logout: () => { },
+  saveReport: async () => { },
+  fetchUserReport: async () => { },
 });
 
 export const AuthProvider = ({ children }) => {
@@ -73,7 +73,7 @@ export const AuthProvider = ({ children }) => {
     if (data.user?.latest_report) {
       try {
         localStorage.setItem('goalwiser_last_report', JSON.stringify(data.user.latest_report));
-      } catch (e) {}
+      } catch (e) { }
     }
     return data.user;
   };

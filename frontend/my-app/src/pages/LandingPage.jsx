@@ -1,21 +1,132 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import ThemeToggle from '../components/ThemeToggle';
 import MarketTicker from '../components/MarketTicker';
 import { useAuth } from '../context/AuthContext';
 
 const NAV_ITEMS = [
-  { id: 'home', label: 'Home' },
-  { id: 'agents', label: 'AI Agents' },
-  { id: 'pillars', label: 'Methodology' },
-  { id: 'faq', label: 'Pricing' },
+  { id: 'overview', label: 'Overview' },
+  { id: 'architecture', label: 'Advisory Engine' },
+  { id: 'fiduciary', label: 'Fiduciary Standards' },
+  { id: 'comparison', label: 'Comparison' },
+  { id: 'faq', label: 'FAQ' },
 ];
 
-const LandingPage = () => {
+const AGENT_PIPELINE = [
+  {
+    step: '01',
+    id: 'risk',
+    phase: 'Phase I: Discovery',
+    icon: 'psychology',
+    title: 'Risk Tolerance Analysis',
+    tagline: 'Psychometric Loss Aversion Engine',
+    desc: 'Evaluates behavioral loss aversion across 8 calibrated psychometric dimensions rather than relying on arbitrary labels or generic survey checkboxes.',
+    formula: 'Score = Σ (Weight_i × QuestionScore_i) / Σ Weight_i  →  [1.00 – 5.00]',
+    inputs: ['8 Behavioral Responses', 'Crash Scenario Reactions', 'Liquidity Horizons'],
+    outputs: ['Loss Aversion Index (e.g. 3.25/5.0)', 'Calibrated Profile (e.g. Moderate Balanced)'],
+    guarantee: 'SEBI RIA-Aligned psychometric framework preventing emotional over-allocation to equities.',
+  },
+  {
+    step: '02',
+    id: 'cashflow',
+    phase: 'Phase I: Discovery',
+    icon: 'payments',
+    title: 'Cash Flow & Affordability',
+    tagline: 'Deterministic Monthly Surplus Solver',
+    desc: 'Audits recurring living costs, non-negotiable fixed expenses, active EMI debt obligations, and emergency reserve adequacy to compute the client’s true uncompromised monthly investable capacity (gcm).',
+    formula: 'Surplus (gcm) = Net Take-Home – (Fixed Living Costs + EMIs + Minimum Reserve Buffer)',
+    inputs: ['Monthly Salary / Inflow', 'Living Expenses', 'Existing EMIs', 'Emergency Reserves'],
+    outputs: ['Investable Monthly Surplus (gcm)', 'Debt-to-Income Ratio', '6-Month Emergency Buffer Status'],
+    guarantee: 'Strictly bounds monthly SIP commitments to actual disposable cash flows.',
+  },
+  {
+    step: '03',
+    id: 'retirement',
+    phase: 'Phase I: Discovery',
+    icon: 'account_balance',
+    title: 'Provident & Pension Aggregator',
+    tagline: 'Statutory Retirement Holdings Audit',
+    desc: 'Consolidates EPF, PPF, VPF, and NPS Tier-1 holdings under prevailing statutory PFRDA & EPFO compounding rules so existing retirement balances are accurately deducted from future required corpus targets.',
+    formula: 'FV_Holdings = EPF_balance × (1 + r_epf)^t + NPS_equity × (1 + r_nps)^t',
+    inputs: ['EPF / VPF Account Balances', 'PPF Yearly Contributions', 'NPS Tier-1 Allocation'],
+    outputs: ['Consolidated Maturity Value at Retirement', 'Pre-Funded Corpus Deduction Offset'],
+    guarantee: 'Eliminates double-counting of mandatory employer-matched retirement savings.',
+  },
+  {
+    step: '04',
+    id: 'insurance',
+    phase: 'Phase II: Protection',
+    icon: 'verified_user',
+    title: 'Insurance Safety Gating',
+    tagline: 'Prerequisite Risk Transfer Validator',
+    desc: 'Enforces fiduciary prerequisite gating: validates whether the client possesses 10–15× annual income in pure term life cover and adequate family floater health insurance before unlocking aggressive equity growth allocations.',
+    formula: 'Term Adequacy = (Cover >= 12 × Annual Income) ∧ Health Cover >= ₹10,00,000',
+    inputs: ['Existing Term Life Cover', 'Family Health Insurance Cover', 'Number of Dependents'],
+    outputs: ['Safety Gating Audit (Passed / Action Required)', 'Identified Coverage Gap in ₹ Lakhs'],
+    guarantee: 'Guarantees your wealth plan never crashes from an unexpected medical or mortality shock.',
+  },
+  {
+    step: '05',
+    id: 'inflation',
+    phase: 'Phase III: Mathematical Solvers',
+    icon: 'trending_up',
+    title: 'Compounded Inflation Solver',
+    tagline: '6.0% Compounded CPI Goal Deflator',
+    desc: 'Compounds future life milestones (Child Higher Education, Home Purchase, Healthcare, Retirement) at a strict 6.0% Indian CPI inflation rate, subtracting any scheduled one-off lump-sum inflows.',
+    formula: 'Target_FV = PV × (1 + 0.06)^Years – Σ [ LumpSum_inflow_k × (1 + r)^(Years - t_k) ]',
+    inputs: ['Current Goal Costs in Today’s Rupees', 'Target Horizon in Years', 'Expected Lumpsum Inflows'],
+    outputs: ['Inflated Rupee Requirement', 'Milestone Outflow Schedule by Calendar Year'],
+    guarantee: 'Prevents purchasing power erosion by mathematically compounding real Indian consumer inflation.',
+  },
+  {
+    step: '06',
+    id: 'allocation',
+    phase: 'Phase III: Mathematical Solvers',
+    icon: 'pie_chart',
+    title: 'Asset Allocation & Glide Path',
+    tagline: 'Risk-Weighted Multi-Asset Engine',
+    desc: 'Determines custom asset class weights across Equity (Growth), Fixed Income (Debt/Liquidity), Sovereign Gold (Hedge), and REITs (Yield) with automatic glide-path de-risking as goals near maturity.',
+    formula: 'W_Equity + W_Debt + W_Gold + W_REIT = 100.0%  (Asset-weighted expected CAGR)',
+    inputs: ['Risk Profile (1.0–5.0)', 'Target Horizon (5–35 Years)', 'Client Age & Retirement Timeline'],
+    outputs: ['Exact Asset Weight Proportions (%)', 'Expected Asset-Weighted Portfolio CAGR (%)'],
+    guarantee: 'Eliminates arbitrary guesswork with proven modern portfolio theory & glide-path de-risking.',
+  },
+  {
+    step: '07',
+    id: 'tax',
+    phase: 'Phase III: Mathematical Solvers',
+    icon: 'account_tree',
+    title: 'Instrument & Tax Optimizer',
+    tagline: 'Finance Act 2024 Direct Fund Engine',
+    desc: 'Selects direct index mutual funds, sovereign gold bonds (SGBs), and target maturity debt instruments with Finance Act 2024 LTCG (12.5% over ₹1.25L) & STCG (20%) tax optimization and penny-rounded rupee sum reconciliation.',
+    formula: 'Rupee_Allocation_j = Round( gcm × Weight_j )  →  Σ Rupee_Allocation = gcm (Exact)',
+    inputs: ['Asset Proportions', 'Monthly Surplus (gcm)', 'Finance Act 2024 Capital Gains Rules'],
+    outputs: ['Direct Low-Cost Fund Picks', 'Specific Rupee SIP per Fund', 'Post-Tax Return Estimates'],
+    guarantee: '100% direct mutual funds with zero distributor trail commissions and exact rupee reconciliation.',
+  },
+  {
+    step: '08',
+    id: 'synthesis',
+    phase: 'Phase IV: Fiduciary Audit',
+    icon: 'article',
+    title: 'Executive Synthesis Agent',
+    tagline: 'Plain-English Fiduciary Audit & Ledger',
+    desc: 'Synthesizes all mathematical proofs, asset allocation rationale, tax efficiency notes, and year-by-year cashflow ledgers into an explainable, auditable fiduciary executive report.',
+    formula: 'Ledger: Year_t = Portfolio_(t-1) × (1 + r) + Deposits_t – MilestoneOutflows_t',
+    inputs: ['Outputs from Agents 01 through 07', 'Year-by-Year Cashflow Schedule'],
+    outputs: ['Fiduciary Executive Strategy Report', 'Auditable Cashflow Ledger Table', 'Actionable Next Steps'],
+    guarantee: 'Every recommendation is completely explainable, verifiable, and free of hidden sales pitches.',
+  },
+];
+
+export default function LandingPage() {
   const navigate = useNavigate();
   const { user, isAuthenticated, logout } = useAuth();
   const [openFaq, setOpenFaq] = useState(null);
-  const [activeNav, setActiveNav] = useState('home');
+  const [activeNav, setActiveNav] = useState('overview');
+  const [selectedAgentIdx, setSelectedAgentIdx] = useState(0);
+
+  const activeAgent = AGENT_PIPELINE[selectedAgentIdx];
 
   const handleStartPlanning = () => {
     if (isAuthenticated) {
@@ -36,7 +147,7 @@ const LandingPage = () => {
   useEffect(() => {
     const handleScroll = () => {
       const sections = NAV_ITEMS.map(item => document.getElementById(item.id)).filter(Boolean);
-      const scrollPosition = window.scrollY + 120;
+      const scrollPosition = window.scrollY + 140;
 
       for (let i = sections.length - 1; i >= 0; i--) {
         const section = sections[i];
@@ -56,419 +167,540 @@ const LandingPage = () => {
     setActiveNav(id);
     const element = document.getElementById(id);
     if (element) {
-      const yOffset = -90;
-      const y = element.getBoundingClientRect().top + window.pageYOffset + yOffset;
-      window.scrollTo({ top: y, behavior: 'smooth' });
+      element.scrollIntoView({ behavior: 'smooth' });
     }
   };
 
   return (
-    <div className="bg-background text-on-surface font-sans min-h-screen flex flex-col antialiased transition-colors duration-300">
-      {/* TopNavBar Header */}
-      <header className="fixed top-0 w-full z-50 bg-surface/90 dark:bg-[#09090b]/90 backdrop-blur-md border-b border-outline-variant/30 dark:border-[#27272a] transition-all duration-300">
-        <div className="flex justify-between items-center px-6 md:px-8 h-16 max-w-[1440px] mx-auto">
-          {/* Brand Logo */}
-          <a className="text-[20px] font-extrabold text-on-surface flex items-center gap-2 tracking-tight" href="/">
-            <span className="material-symbols-outlined text-[24px] text-primary">account_balance</span>
-            <span>GoalWiser</span>
-          </a>
+    <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-main)] flex flex-col font-sans antialiased selection:bg-[var(--primary-subtle)]">
+      {/* Top Navigation */}
+      <header className="fixed top-0 left-0 right-0 z-50 bg-[var(--bg-canvas)]/90 backdrop-blur-md border-b border-[var(--border-hairline)] px-6 py-3.5">
+        <div className="max-w-7xl mx-auto flex items-center justify-between">
+          <Link to="/" className="flex items-center gap-2.5">
+            <span className="w-8 h-8 rounded-lg bg-[var(--primary-base)] text-[var(--primary-text)] flex items-center justify-center font-serif text-sm font-bold shadow-xs">
+              GW
+            </span>
+            <div className="flex flex-col leading-none">
+              <span className="font-extrabold text-base tracking-tight text-[var(--text-main)]">GoalWiser</span>
+              <span className="text-[10px] text-[var(--text-muted)] font-mono uppercase tracking-widest mt-0.5">Lakshya</span>
+            </div>
+          </Link>
 
-          {/* Navigation Links (Home, AI Agents, Methodology, Pricing) */}
-          <nav className="hidden md:flex items-center gap-8">
-            {NAV_ITEMS.map(item => {
-              const isActive = activeNav === item.id;
-              return (
-                <a
-                  key={item.id}
-                  href={`#${item.id}`}
-                  onClick={(e) => scrollToSection(e, item.id)}
-                  className={`text-[15px] transition-colors ${
-                    isActive ? 'text-primary font-bold' : 'text-on-surface-variant font-semibold hover:text-on-surface'
-                  }`}
-                >
-                  {item.label}
-                </a>
-              );
-            })}
+          {/* Desktop Nav Links */}
+          <nav className="hidden md:flex items-center gap-6 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+            {NAV_ITEMS.map(item => (
+              <a
+                key={item.id}
+                href={`#${item.id}`}
+                onClick={(e) => scrollToSection(e, item.id)}
+                className={`transition-colors py-1 ${
+                  activeNav === item.id
+                    ? 'text-[var(--text-main)] border-b-2 border-[var(--primary-base)] font-bold'
+                    : 'hover:text-[var(--text-main)]'
+                }`}
+              >
+                {item.label}
+              </a>
+            ))}
           </nav>
 
-          {/* Action Buttons & Theme Toggle */}
+          {/* User Controls */}
           <div className="flex items-center gap-3">
             <ThemeToggle />
-
             {isAuthenticated ? (
-              <button
-                onClick={logout}
-                className="text-[12px] font-bold text-on-surface-variant hover:text-red-500 transition-colors px-2 py-1 flex items-center gap-1 cursor-pointer"
-                title="Sign Out"
-              >
-                <span className="material-symbols-outlined text-[16px]">logout</span>
-                Sign Out
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={logout}
+                  className="px-3 py-1.5 rounded-lg btn-secondary text-xs font-semibold flex items-center gap-1 cursor-pointer"
+                  title="Sign Out"
+                >
+                  <span className="material-symbols-outlined text-[16px]">logout</span>
+                  <span>Sign Out</span>
+                </button>
+                <button
+                  onClick={handleStartPlanning}
+                  className="px-4 py-1.5 rounded-lg btn-primary text-xs font-semibold tracking-wide flex items-center gap-1 shadow-xs cursor-pointer"
+                >
+                  <span>{user?.has_report || user?.latest_report ? 'View Dashboard' : 'Open Planner'}</span>
+                  <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
+                </button>
+              </div>
             ) : (
               <button
                 onClick={() => navigate('/login')}
-                className="text-[12px] font-bold text-on-surface hover:text-primary transition-colors px-2 py-1 cursor-pointer"
+                className="px-4 py-1.5 rounded-lg btn-primary text-xs font-semibold tracking-wide flex items-center gap-1 shadow-xs cursor-pointer"
               >
-                Sign In
+                <span>Access Terminal</span>
+                <span className="material-symbols-outlined text-[16px]">login</span>
               </button>
             )}
-
-            <button
-              onClick={handleStartPlanning}
-              className="px-5 py-2 rounded-xl btn-primary text-[12px] font-bold uppercase tracking-wider shadow-md hover:shadow-lg transition-all flex items-center gap-1.5 cursor-pointer"
-            >
-              {isAuthenticated && (user?.has_report || user?.latest_report) ? (
-                <>
-                  <span>View Dashboard</span>
-                  <span className="material-symbols-outlined text-[16px]">analytics</span>
-                </>
-              ) : (
-                <>
-                  <span>Build Your Plan</span>
-                  <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
-                </>
-              )}
-            </button>
           </div>
         </div>
       </header>
 
       {/* Main Content */}
       <main className="flex-grow pt-16">
-
-        {/* Live Market Ticker Carousel Bar */}
-        <div className="w-full z-40 relative border-b border-outline-variant/30 bg-surface-container-high/30 py-1">
-          <MarketTicker />
-        </div>
+        {/* Market Ticker */}
+        <MarketTicker />
 
         {/* Hero Section */}
-        <section className="relative py-12 md:py-20 px-6 max-w-[1440px] mx-auto" id="home">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
-
-            {/* Left Column */}
-            <div className="lg:col-span-7 flex flex-col gap-6 max-w-2xl">
-              <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-primary/10 border border-primary/20 text-primary text-[11px] font-bold uppercase tracking-wider w-fit">
-                <span className="w-2 h-2 rounded-full bg-primary animate-pulse" />
-                INSTITUTIONAL AUTONOMOUS AI WEALTH PLANNING
+        <section className="py-16 md:py-24 px-6 max-w-7xl mx-auto" id="overview">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-center">
+            {/* Left Column: Thesis & Call to Action */}
+            <div className="lg:col-span-7 flex flex-col gap-6">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--text-muted)] text-xs font-medium w-fit">
+                <span className="w-1.5 h-1.5 rounded-full bg-[var(--success-emerald)]" />
+                <span>SEBI RIA-Aligned Fiduciary Architecture</span>
               </div>
 
-              <h1 className="text-[38px] sm:text-[50px] lg:text-[62px] font-extrabold text-on-surface leading-[1.08] tracking-tight">
-                Unbiased Wealth Strategy, <br />
-                Tailored <span className="text-primary">100%</span> to Your Life
+              <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-[var(--text-main)] tracking-tight leading-[1.12]">
+                Grounded financial blueprints for what truly matters in life.
               </h1>
 
-              <p className="text-[16px] md:text-[17px] text-on-surface-variant leading-relaxed font-normal">
-                Powered by an autonomous engine of <strong className="text-on-surface font-bold">8 specialized AI agents</strong> that audit your cash flows, EPF/PPF/NPS holdings, inflation rates, and insurance gaps — generating an institutional-grade, zero-commission roadmap in under 60 seconds.
+              <p className="text-base sm:text-lg text-[var(--text-muted)] leading-relaxed max-w-2xl font-normal">
+                An objective, eight-agent advisory copilot designed for Indian investors. We reason across real cash flows, existing EPF/PPF/NPS holdings, 6% compounded CPI inflation, and Finance Act 2024 taxation to deliver direct, unconflicted wealth plans.
               </p>
 
-              <div className="pt-2 flex flex-col sm:flex-row gap-4">
+              <div className="pt-2 flex flex-col sm:flex-row gap-3">
                 <button
                   onClick={handleStartPlanning}
-                  className="px-8 py-3.5 rounded-xl btn-primary text-white font-extrabold text-[12px] uppercase tracking-wider transition-all flex items-center justify-center gap-2 shadow-lg hover:shadow-xl cursor-pointer"
+                  className="px-6 py-3 rounded-lg btn-primary text-sm font-semibold tracking-wide flex items-center justify-center gap-2 shadow-xs cursor-pointer"
                 >
-                  BUILD YOUR PLAN NOW
-                  <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
+                  <span>Build Your Personal Plan</span>
+                  <span className="material-symbols-outlined text-[18px]">arrow_forward</span>
                 </button>
 
                 <a
-                  href="#agents"
-                  className="px-8 py-3.5 rounded-xl bg-surface-container-high hover:bg-surface-container-highest border border-outline-variant/40 text-on-surface font-bold text-[12px] uppercase tracking-wider transition-all flex items-center justify-center gap-2"
+                  href="#architecture"
+                  className="px-6 py-3 rounded-lg btn-secondary text-sm font-semibold flex items-center justify-center gap-2"
                 >
-                  EXPLORE 8 AI AGENTS
-                  <span className="material-symbols-outlined text-[16px]">arrow_downward</span>
+                  <span>Explore 8-Agent Pipeline</span>
+                  <span className="material-symbols-outlined text-[18px]">arrow_downward</span>
                 </a>
+              </div>
+
+              {/* Fiduciary Pillars Checklist */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-6 border-t border-[var(--border-hairline)] text-xs text-[var(--text-muted)]">
+                <div className="flex items-center gap-2">
+                  <span className="material-symbols-outlined text-[16px] text-[var(--success-emerald)]">check_circle</span>
+                  <span>Zero commission kickbacks</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="material-symbols-outlined text-[16px] text-[var(--success-emerald)]">check_circle</span>
+                  <span>Exact rupee reconciliation</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="material-symbols-outlined text-[16px] text-[var(--success-emerald)]">check_circle</span>
+                  <span>Private & fully explainable</span>
+                </div>
               </div>
             </div>
 
-            {/* Right Column: GoalWiser AI Blueprint Showcase */}
+            {/* Right Column: Interactive Blueprint Specimen */}
             <div className="lg:col-span-5">
-              <div className="glass-card rounded-3xl p-6 md:p-8 border border-outline-variant/40 shadow-2xl relative space-y-6">
-                
-                {/* Blueprint Card Header */}
-                <div className="flex justify-between items-center pb-4 border-b border-outline-variant/30">
-                  <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary">
-                      <span className="material-symbols-outlined text-[20px]">analytics</span>
-                    </div>
-                    <div>
-                      <h3 className="text-[16px] font-extrabold text-on-surface">GoalWiser AI Blueprint</h3>
-                      <p className="text-[11px] text-on-surface-variant font-medium">Real-Time Multi-Agent Output</p>
-                    </div>
+              <div className="card-fiduciary p-6 md:p-7 space-y-6">
+                <div className="flex justify-between items-start pb-4 border-b border-[var(--border-hairline)]">
+                  <div>
+                    <span className="text-xs font-mono uppercase tracking-widest text-[var(--text-muted)]">Fiduciary Blueprint</span>
+                    <h3 className="text-base font-bold text-[var(--text-main)] mt-0.5">Retirement & Child Education</h3>
                   </div>
-                  <span className="px-3 py-1 rounded-full bg-primary/15 text-primary text-[10px] font-bold uppercase tracking-wider border border-primary/30">
-                    ● 100% FEASIBLE
+                  <span className="badge-emerald font-mono">
+                    Feasible Plan
                   </span>
                 </div>
 
-                {/* Target Wealth Corpus Box */}
-                <div className="p-5 bg-surface-container-high/60 rounded-2xl border border-outline-variant/30 space-y-1">
-                  <p className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider">TARGET WEALTH CORPUS (INFLATED)</p>
-                  <p className="text-[30px] font-extrabold text-on-surface tracking-tight">₹1,25,00,000</p>
-                  <p className="text-[11px] text-on-surface-variant font-semibold flex items-center gap-1">
-                    <span className="material-symbols-outlined text-primary text-[14px]">verified</span> Grounded in 6% Indian CPI Compounding
+                {/* Target Metric */}
+                <div className="p-4 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-hairline)] space-y-1">
+                  <span className="text-[11px] font-semibold text-[var(--text-muted)] uppercase tracking-wider">Required Target Corpus</span>
+                  <div className="text-2xl font-bold font-mono text-[var(--text-main)] tabular-nums">
+                    ₹ 1,45,00,000
+                  </div>
+                  <p className="text-xs text-[var(--text-muted)] flex items-center gap-1 mt-1">
+                    <span className="material-symbols-outlined text-[14px] text-[var(--accent-gold)]">trending_up</span>
+                    <span>Compounded at 6.0% annual Indian CPI</span>
                   </p>
                 </div>
 
-                {/* Asset Allocation Progress Bar */}
+                {/* Asset Mix Breakdown */}
                 <div className="space-y-2">
-                  <div className="flex justify-between text-[12px] font-bold text-on-surface">
-                    <span>Optimized Asset Allocation</span>
-                    <span className="text-primary font-bold">Moderate Balanced</span>
+                  <div className="flex justify-between text-xs font-semibold">
+                    <span className="text-[var(--text-main)]">Target Asset Allocation</span>
+                    <span className="text-[var(--text-muted)] font-mono">Moderate Balanced</span>
                   </div>
-                  <div className="flex h-2.5 rounded-full overflow-hidden gap-1">
-                    <div className="bg-[#10b981] w-[60%]" />
-                    <div className="bg-[#06b6d4] w-[30%]" />
-                    <div className="bg-[#f59e0b] w-[10%]" />
+                  <div className="h-2 rounded-full overflow-hidden flex bg-[var(--bg-muted)]">
+                    <div className="bg-[#059669] w-[55%]" title="Equity 55%" />
+                    <div className="bg-[#0284c7] w-[30%]" title="Debt 30%" />
+                    <div className="bg-[#d97706] w-[10%]" title="Gold 10%" />
+                    <div className="bg-[#7c3aed] w-[5%]" title="REITs 5%" />
                   </div>
-                  <div className="grid grid-cols-3 text-[11px] text-center pt-1 text-on-surface-variant font-medium">
-                    <span className="text-[#10b981] font-bold">Equity 60%</span>
-                    <span className="text-[#06b6d4] font-bold">Debt 30%</span>
-                    <span className="text-[#f59e0b] font-bold">Gold 10%</span>
+                  <div className="grid grid-cols-4 text-[11px] font-mono text-[var(--text-muted)] pt-1">
+                    <div><span className="inline-block w-2 h-2 rounded-full bg-[#059669] mr-1" />55% Eq</div>
+                    <div><span className="inline-block w-2 h-2 rounded-full bg-[#0284c7] mr-1" />30% Debt</div>
+                    <div><span className="inline-block w-2 h-2 rounded-full bg-[#d97706] mr-1" />10% Gold</div>
+                    <div><span className="inline-block w-2 h-2 rounded-full bg-[#7c3aed] mr-1" />5% REIT</div>
                   </div>
                 </div>
 
-                {/* Monthly SIP Box */}
-                <div className="pt-3 border-t border-outline-variant/30 flex items-center justify-between">
+                {/* Monthly Surplus Allocation */}
+                <div className="pt-4 border-t border-[var(--border-hairline)] flex items-center justify-between">
                   <div>
-                    <p className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider">REQUIRED MONTHLY SIP</p>
-                    <p className="text-[20px] font-extrabold text-on-surface">₹32,500 <span className="text-[13px] font-normal text-on-surface-variant">/ month</span></p>
+                    <span className="text-[11px] font-semibold text-[var(--text-muted)] uppercase tracking-wider">Required Monthly SIP</span>
+                    <div className="text-lg font-bold font-mono text-[var(--text-main)] tabular-nums">
+                      ₹ 32,500 <span className="text-xs font-normal text-[var(--text-muted)] font-sans">/ month</span>
+                    </div>
                   </div>
                   <button
                     onClick={handleStartPlanning}
-                    className="px-4 py-2 rounded-xl bg-surface-container-high hover:bg-surface-container-highest border border-outline-variant/40 text-on-surface hover:text-primary font-bold text-[11px] uppercase tracking-wider transition-all cursor-pointer"
+                    className="px-3.5 py-1.5 rounded-lg btn-secondary text-xs font-medium cursor-pointer"
                   >
-                    Customize Yours
+                    Calculate Yours
                   </button>
                 </div>
               </div>
             </div>
-
           </div>
         </section>
 
-        {/* ── CORE PILLARS SECTION: Trust, Hyper-Customization, Agentic AI ──── */}
-        <section className="py-20 px-6" id="pillars">
-          <div className="max-w-[1440px] mx-auto">
-            <div className="text-center mb-16 max-w-3xl mx-auto">
-              <h2 className="text-[28px] md:text-[38px] font-bold text-on-surface mb-4">Built on Three Uncompromising Pillars</h2>
-              <p className="text-[16px] text-on-surface-variant leading-relaxed">
-                Why modern Indian investors trust GoalWiser to construct their life financial blueprints.
+        {/* ── 8-Agent Interactive Pipeline Orchestrator (REDESIGNED FORMAT) ── */}
+        <section className="py-20 px-6 border-t border-[var(--border-hairline)] bg-[var(--bg-subtle)]" id="architecture">
+          <div className="max-w-7xl mx-auto space-y-10">
+            {/* Section Heading */}
+            <div className="max-w-3xl">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-muted)] text-xs font-medium mb-3">
+                <span className="material-symbols-outlined text-[16px] text-[var(--primary-base)]">hub</span>
+                <span>Coordinated Multi-Agent Architecture</span>
+              </div>
+              <h2 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-[var(--text-main)] tracking-tight">
+                Eight specialized domain agents working as your personal wealth committee.
+              </h2>
+              <p className="text-sm sm:text-base text-[var(--text-muted)] mt-2.5 leading-relaxed">
+                Rather than relying on a single generic prompt or rigid calculator, GoalWiser decomposes financial reasoning into dedicated, verified deterministic steps with mathematical proofs.
               </p>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-
-              {/* Pillar 1: Unbiased Fiduciary Trust */}
-              <div className="glass-card rounded-3xl p-8 border border-outline-variant hover:border-primary/40 transition-all duration-300 relative overflow-hidden flex flex-col justify-between">
-                <div>
-                  <div className="w-14 h-14 rounded-2xl bg-primary/10 border border-primary/30 flex items-center justify-center mb-6">
-                    <span className="material-symbols-outlined text-primary text-[28px]">gavel</span>
-                  </div>
-                  <h3 className="text-[22px] font-bold text-on-surface mb-3">1. Fiduciary Trust & Transparency</h3>
-                  <p className="text-[14px] text-on-surface-variant leading-relaxed mb-4">
-                    Traditional distributors earn undisclosed commission kickbacks by selling high-cost funds. GoalWiser operates under a strict <strong className="text-on-surface">zero-commission, fiduciary-first framework</strong>.
-                  </p>
-                  <ul className="space-y-2 text-[13px] text-on-surface-variant">
-                    <li className="flex items-center gap-2">
-                      <span className="material-symbols-outlined text-primary text-[16px]">check_circle</span>
-                      <span>Zero product commissions or distributor kickbacks</span>
-                    </li>
-                    <li className="flex items-center gap-2">
-                      <span className="material-symbols-outlined text-primary text-[16px]">check_circle</span>
-                      <span>Mathematical step-by-step reasoning for every choice</span>
-                    </li>
-                    <li className="flex items-center gap-2">
-                      <span className="material-symbols-outlined text-primary text-[16px]">check_circle</span>
-                      <span>256-bit bank-grade encryption & local privacy</span>
-                    </li>
-                  </ul>
-                </div>
-                <div className="pt-6 mt-6 border-t border-outline-variant/30 text-[12px] font-bold text-primary uppercase tracking-wider">
-                  100% Unbiased Advisory
-                </div>
+            {/* Quick Interactive Stage Stepper Bar */}
+            <div className="overflow-x-auto pb-2 -mx-2 px-2 no-scrollbar">
+              <div className="flex items-center gap-2 min-w-max">
+                {AGENT_PIPELINE.map((agent, idx) => {
+                  const isSelected = selectedAgentIdx === idx;
+                  return (
+                    <button
+                      key={agent.step}
+                      onClick={() => setSelectedAgentIdx(idx)}
+                      className={`px-3 py-2 rounded-lg text-left transition-all duration-150 flex items-center gap-2 cursor-pointer border ${
+                        isSelected
+                          ? 'bg-[var(--primary-base)] text-[var(--primary-text)] border-transparent shadow-xs font-bold'
+                          : 'bg-[var(--bg-surface)] text-[var(--text-muted)] border-[var(--border-hairline)] hover:border-[var(--border-subtle)] hover:text-[var(--text-main)]'
+                      }`}
+                    >
+                      <span className={`text-[11px] font-mono font-bold ${
+                        isSelected ? 'text-[var(--primary-text)]' : 'text-[var(--text-subtle)]'
+                      }`}>
+                        {agent.step}
+                      </span>
+                      <span className="text-xs font-medium whitespace-nowrap">{agent.title}</span>
+                    </button>
+                  );
+                })}
               </div>
-
-              {/* Pillar 2: Hyper-Individual Customization */}
-              <div className="glass-card rounded-3xl p-8 border border-outline-variant hover:border-primary/40 transition-all duration-300 relative overflow-hidden flex flex-col justify-between">
-                <div>
-                  <div className="w-14 h-14 rounded-2xl bg-primary/10 border border-primary/30 flex items-center justify-center mb-6">
-                    <span className="material-symbols-outlined text-primary text-[28px]">tune</span>
-                  </div>
-                  <h3 className="text-[22px] font-bold text-on-surface mb-3">2. Hyper-Individual Customization</h3>
-                  <p className="text-[14px] text-on-surface-variant leading-relaxed mb-4">
-                    No cookie-cutter rules or generic templates. GoalWiser models your unique financial reality, accounting for tax regimes, family liabilities, and existing provident funds.
-                  </p>
-                  <ul className="space-y-2 text-[13px] text-on-surface-variant">
-                    <li className="flex items-center gap-2">
-                      <span className="material-symbols-outlined text-primary text-[16px]">check_circle</span>
-                      <span>EPF, PPF, NPS & VPF exact balance integration</span>
-                    </li>
-                    <li className="flex items-center gap-2">
-                      <span className="material-symbols-outlined text-primary text-[16px]">check_circle</span>
-                      <span>Custom future lump-sum inflows (ESOPs, bonuses)</span>
-                    </li>
-                    <li className="flex items-center gap-2">
-                      <span className="material-symbols-outlined text-primary text-[16px]">check_circle</span>
-                      <span>Dependents & health cover gap calculations</span>
-                    </li>
-                  </ul>
-                </div>
-                <div className="pt-6 mt-6 border-t border-outline-variant/30 text-[12px] font-bold text-primary uppercase tracking-wider">
-                  Tailored to Your Life
-                </div>
-              </div>
-
-              {/* Pillar 3: Multi-Agent AI Engine */}
-              <div className="glass-card rounded-3xl p-8 border border-outline-variant hover:border-primary/40 transition-all duration-300 relative overflow-hidden flex flex-col justify-between">
-                <div>
-                  <div className="w-14 h-14 rounded-2xl bg-primary/10 border border-primary/30 flex items-center justify-center mb-6">
-                    <span className="material-symbols-outlined text-primary text-[28px]">hub</span>
-                  </div>
-                  <h3 className="text-[22px] font-bold text-on-surface mb-3">3. Autonomous 8-Agent Engine</h3>
-                  <p className="text-[14px] text-on-surface-variant leading-relaxed mb-4">
-                    Instead of a single static script, GoalWiser deploys 8 specialized AI agents that cross-evaluate risk, cash flows, inflation, and insurance gaps in a deterministic pipeline.
-                  </p>
-                  <ul className="space-y-2 text-[13px] text-on-surface-variant">
-                    <li className="flex items-center gap-2">
-                      <span className="material-symbols-outlined text-primary text-[16px]">check_circle</span>
-                      <span>8 specialized AI domain agents operating in sequence</span>
-                    </li>
-                    <li className="flex items-center gap-2">
-                      <span className="material-symbols-outlined text-primary text-[16px]">check_circle</span>
-                      <span>Real-time safety checks before equity allocation</span>
-                    </li>
-                    <li className="flex items-center gap-2">
-                      <span className="material-symbols-outlined text-primary text-[16px]">check_circle</span>
-                      <span>Instant synthesis in under 60 seconds</span>
-                    </li>
-                  </ul>
-                </div>
-                <div className="pt-6 mt-6 border-t border-outline-variant/30 text-[12px] font-bold text-primary uppercase tracking-wider">
-                  Agentic AI Technology
-                </div>
-              </div>
-
-            </div>
-          </div>
-        </section>
-
-        {/* ── 8-Agent Intelligence Pipeline Section (MUST HAVE) ──────────────── */}
-        <section className="py-20 px-6 bg-surface-container-high/20 border-y border-outline-variant/30" id="agents">
-          <div className="max-w-[1440px] mx-auto">
-            <div className="text-center mb-16 max-w-3xl mx-auto">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/10 text-primary text-[11px] font-bold uppercase tracking-wider mb-3">
-                Agentic Architecture
-              </div>
-              <h2 className="text-[28px] md:text-[38px] font-bold text-on-surface mb-4">The 8-Agent Intelligence Pipeline</h2>
-              <p className="text-[16px] text-on-surface-variant leading-relaxed">
-                Each AI agent specializes in a distinct financial domain, collaborating sequentially to audit your complete wealth ecosystem.
-              </p>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-              {[
-                { step: '01', icon: 'psychology', title: 'Risk Tolerance Agent', desc: 'Evaluates your behavioral loss sensitivity using 8 standard psychometric loss-sensitivity tests.' },
-                { step: '02', icon: 'payments', title: 'Affordability Agent', desc: 'Calculates true investable surplus while factoring in fixed costs, loan EMIs, and variable buffers.' },
-                { step: '03', icon: 'account_balance', title: 'Retirement Aggregator', desc: 'Sums existing EPF, PPF, NPS & VPF holdings so existing compounding wealth is not double-counted.' },
-                { step: '04', icon: 'verified_user', title: 'Insurance Safety Net', desc: 'Checks health and life sum-assured coverage before allowing high-risk capital deployment.' },
-                { step: '05', icon: 'trending_up', title: 'Goal Inflation Solver', desc: 'Inflates each financial goal with 6% compounding Indian CPI inflation and calculates required returns.' },
-                { step: '06', icon: 'pie_chart', title: 'Asset Allocation Engine', desc: 'Maps risk score to optimal Equity, Debt, and Gold percentage targets.' },
-                { step: '07', icon: 'account_tree', title: 'Instrument Selector', desc: 'Matches asset categories to specific low-cost Nifty index funds, liquid debt, and sovereign gold.' },
-                { step: '08', icon: 'description', title: 'Executive Synthesis Agent', desc: 'Synthesizes an executive-grade Markdown report explaining the exact reasoning behind every step.' },
-              ].map(agent => (
-                <div key={agent.step} className="glass-card rounded-2xl p-6 border border-outline-variant/40 hover:-translate-y-1 transition-transform duration-300 relative overflow-hidden">
-                  <div className="flex justify-between items-center mb-4">
-                    <div className="w-10 h-10 rounded-xl bg-primary/10 border border-primary/30 flex items-center justify-center">
-                      <span className="material-symbols-outlined text-primary text-[20px]">{agent.icon}</span>
-                    </div>
-                    <span className="text-[12px] font-bold text-primary/60 font-mono">AGENT {agent.step}</span>
-                  </div>
-                  <h3 className="text-[17px] font-bold text-on-surface mb-2">{agent.title}</h3>
-                  <p className="text-[13px] text-on-surface-variant leading-relaxed">{agent.desc}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
+            {/* Interactive Split Pipeline Visualizer */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+              {/* Left Column: Structured Pipeline Stages Rail (5 Cols) */}
+              <div className="lg:col-span-5 space-y-2">
+                {AGENT_PIPELINE.map((agent, idx) => {
+                  const isSelected = selectedAgentIdx === idx;
+                  return (
+                    <div
+                      key={agent.step}
+                      onClick={() => setSelectedAgentIdx(idx)}
+                      className={`p-3.5 rounded-xl border transition-all cursor-pointer flex items-center justify-between ${
+                        isSelected
+                          ? 'bg-[var(--bg-surface)] border-[var(--primary-base)] shadow-md'
+                          : 'bg-[var(--bg-surface)]/60 border-[var(--border-hairline)] hover:bg-[var(--bg-surface)] hover:border-[var(--border-subtle)]'
+                      }`}
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className={`w-9 h-9 rounded-lg flex items-center justify-center flex-shrink-0 transition-colors ${
+                          isSelected
+                            ? 'bg-[var(--primary-base)] text-[var(--primary-text)] shadow-xs'
+                            : 'bg-[var(--bg-subtle)] text-[var(--text-muted)] border border-[var(--border-hairline)]'
+                        }`}>
+                          <span className="material-symbols-outlined text-[20px]">{agent.icon}</span>
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="text-[10px] font-mono font-bold text-[var(--text-subtle)]">STAGE {agent.step}</span>
+                            <span className="text-[10px] font-mono text-[var(--text-muted)] hidden sm:inline">· {agent.phase.split(':')[0]}</span>
+                          </div>
+                          <h3 className={`text-xs sm:text-sm font-bold truncate ${
+                            isSelected ? 'text-[var(--text-main)]' : 'text-[var(--text-muted)]'
+                          }`}>
+                            {agent.title}
+                          </h3>
+                        </div>
+                      </div>
 
-        {/* ── TRUST & COMPLIANCE SECTION ───────────────────────────────────── */}
-        <section className="py-20 px-6" id="trust">
-          <div className="max-w-[1200px] mx-auto">
-            <div className="glass-card rounded-3xl p-8 md:p-14 border border-outline-variant relative overflow-hidden shadow-2xl">
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-                <div className="lg:col-span-7 space-y-4">
-                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/10 text-primary text-[11px] font-bold uppercase tracking-wider">
-                    Institutional Standards
+                      <span className={`material-symbols-outlined text-[18px] transition-transform ${
+                        isSelected ? 'text-[var(--primary-base)] translate-x-0.5' : 'text-[var(--text-subtle)] opacity-40'
+                      }`}>
+                        arrow_forward
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Right Column: Active Stage Deep-Dive Inspector Terminal (7 Cols) */}
+              <div className="lg:col-span-7 card-fiduciary p-6 sm:p-8 bg-[var(--bg-surface)] border-2 border-[var(--border-subtle)] flex flex-col justify-between shadow-lg relative overflow-hidden">
+                {/* Background Accent Subtle Glow */}
+                <div className="absolute top-0 right-0 w-48 h-48 bg-[var(--primary-subtle)]/20 rounded-full blur-3xl pointer-events-none" />
+
+                <div className="space-y-6 relative z-10">
+                  {/* Inspector Header */}
+                  <div className="flex justify-between items-start pb-4 border-b border-[var(--border-hairline)]">
+                    <div className="flex items-center gap-3">
+                      <div className="w-12 h-12 rounded-xl bg-[var(--primary-base)] text-[var(--primary-text)] flex items-center justify-center shadow-xs">
+                        <span className="material-symbols-outlined text-[26px]">{activeAgent.icon}</span>
+                      </div>
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-mono font-bold text-[var(--primary-base)] dark:text-[var(--primary-hover)]">
+                            STAGE {activeAgent.step} OF 08
+                          </span>
+                          <span className="badge-subtle text-[10px]">{activeAgent.phase}</span>
+                        </div>
+                        <h3 className="text-lg sm:text-xl font-extrabold text-[var(--text-main)] tracking-tight mt-0.5">
+                          {activeAgent.title}
+                        </h3>
+                      </div>
+                    </div>
                   </div>
-                  <h2 className="text-[28px] md:text-[36px] font-bold text-on-surface leading-tight">
-                    Grounded in Fiduciary Standards & Indian Regulations
-                  </h2>
-                  <p className="text-[15px] text-on-surface-variant leading-relaxed">
-                    GoalWiser is engineered around investor protection principles. We believe financial advice should be transparent, verifiable, and free from commercial bias.
-                  </p>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
-                    <div className="p-4 bg-surface-container-high/40 rounded-2xl border border-outline-variant/30">
-                      <h4 className="text-[14px] font-bold text-on-surface mb-1">Zero Distributor Fees</h4>
-                      <p className="text-[12px] text-on-surface-variant">We recommend low-cost direct plans and index funds with zero commission markups.</p>
-                    </div>
-                    <div className="p-4 bg-surface-container-high/40 rounded-2xl border border-outline-variant/30">
-                      <h4 className="text-[14px] font-bold text-on-surface mb-1">Local Data Security</h4>
-                      <p className="text-[12px] text-on-surface-variant">Your personal data is encrypted locally and never sold to third-party lenders.</p>
-                    </div>
-                  </div>
-                </div>
-                <div className="lg:col-span-5 flex justify-center">
-                  <div className="w-full max-w-sm p-6 bg-surface-container-high/60 rounded-3xl border border-outline-variant/60 text-center space-y-4 shadow-xl">
-                    <div className="w-16 h-16 rounded-full bg-primary/15 border border-primary/30 flex items-center justify-center mx-auto">
-                      <span className="material-symbols-outlined text-primary text-[32px]">verified_user</span>
-                    </div>
-                    <h3 className="text-[18px] font-bold text-on-surface">The GoalWiser Pledge</h3>
-                    <p className="text-[13px] text-on-surface-variant leading-relaxed">
-                      "Every calculation is mathematically verifiable. Every recommendation is made strictly in the investor's best interest."
+
+                  {/* Core Description & Tagline */}
+                  <div className="space-y-2">
+                    <h4 className="text-xs font-mono uppercase tracking-wider text-[var(--text-muted)] font-bold">
+                      Domain Mandate & Role
+                    </h4>
+                    <p className="text-sm sm:text-base text-[var(--text-main)] leading-relaxed font-medium">
+                      {activeAgent.desc}
                     </p>
                   </div>
+
+                  {/* Deterministic Mathematical Formula Box */}
+                  <div className="p-4 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-hairline)] space-y-1.5 font-mono">
+                    <div className="flex justify-between items-center text-[10px] uppercase tracking-wider text-[var(--text-muted)] font-bold">
+                      <span>Reasoning Contract / Mathematical Engine</span>
+                      <span className="text-[var(--primary-base)] dark:text-[var(--primary-hover)]">Deterministic</span>
+                    </div>
+                    <p className="text-xs sm:text-sm text-[var(--text-main)] font-semibold break-all">
+                      {activeAgent.formula}
+                    </p>
+                  </div>
+
+                  {/* Inputs & Outputs Flow */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                    <div className="p-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] space-y-1.5">
+                      <span className="text-[10px] font-mono font-bold text-[var(--text-muted)] uppercase block">
+                        Input Parameters
+                      </span>
+                      <ul className="space-y-1">
+                        {activeAgent.inputs.map((inp, idx) => (
+                          <li key={idx} className="flex items-center gap-1.5 text-[var(--text-main)] font-medium">
+                            <span className="w-1.5 h-1.5 rounded-full bg-[var(--text-subtle)]" />
+                            <span>{inp}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+
+                    <div className="p-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] space-y-1.5">
+                      <span className="text-[10px] font-mono font-bold text-[var(--success-emerald)] uppercase block">
+                        Verified Output Artifacts
+                      </span>
+                      <ul className="space-y-1">
+                        {activeAgent.outputs.map((out, idx) => (
+                          <li key={idx} className="flex items-center gap-1.5 text-[var(--text-main)] font-medium">
+                            <span className="w-1.5 h-1.5 rounded-full bg-[var(--success-emerald)]" />
+                            <span>{out}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  </div>
+
+                  {/* Fiduciary Guarantee Box */}
+                  <div className="p-3 rounded-lg bg-[var(--success-subtle)] border border-[var(--success-emerald)]/20 text-xs text-[var(--text-main)] flex items-start gap-2.5">
+                    <span className="material-symbols-outlined text-[18px] text-[var(--success-emerald)] flex-shrink-0 mt-0.5">
+                      verified
+                    </span>
+                    <div>
+                      <strong className="text-[var(--success-emerald)] font-bold text-[11px] uppercase tracking-wider block">
+                        Fiduciary Verification Standard
+                      </strong>
+                      <span className="text-[11px] leading-relaxed text-[var(--text-main)]">
+                        {activeAgent.guarantee}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Navigation Controls Footer */}
+                <div className="pt-6 mt-6 border-t border-[var(--border-hairline)] flex justify-between items-center relative z-10">
+                  <button
+                    onClick={() => setSelectedAgentIdx((selectedAgentIdx - 1 + AGENT_PIPELINE.length) % AGENT_PIPELINE.length)}
+                    className="px-3.5 py-1.5 rounded-lg btn-secondary text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <span className="material-symbols-outlined text-[16px]">arrow_back</span>
+                    <span>Previous Stage</span>
+                  </button>
+
+                  <div className="text-xs font-mono text-[var(--text-muted)] font-semibold">
+                    {selectedAgentIdx + 1} / {AGENT_PIPELINE.length}
+                  </div>
+
+                  <button
+                    onClick={() => setSelectedAgentIdx((selectedAgentIdx + 1) % AGENT_PIPELINE.length)}
+                    className="px-4 py-1.5 rounded-lg btn-primary text-xs font-semibold flex items-center gap-1.5 cursor-pointer shadow-xs"
+                  >
+                    <span>Next Stage</span>
+                    <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
+                  </button>
                 </div>
               </div>
             </div>
           </div>
         </section>
 
-        {/* Institutional Comparison Table */}
-        <section className="py-20 px-6 bg-surface-container-high/10 border-t border-outline-variant/30" id="comparison">
-          <div className="max-w-[1200px] mx-auto">
-            <div className="text-center mb-16 max-w-2xl mx-auto">
-              <h2 className="text-[28px] md:text-[36px] font-bold text-on-surface mb-4">Why GoalWiser Outperforms</h2>
-              <p className="text-[16px] text-on-surface-variant">See how autonomous multi-agent financial planning compares to conventional options.</p>
+        {/* Fiduciary Standards & Trust */}
+        <section className="py-20 px-6 border-t border-[var(--border-hairline)]" id="fiduciary">
+          <div className="max-w-7xl mx-auto">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
+              <div className="lg:col-span-6 space-y-6">
+                <div>
+                  <span className="text-xs font-mono uppercase tracking-widest text-[var(--text-muted)]">Unbiased Fiduciary Duty</span>
+                  <h2 className="text-2xl sm:text-3xl font-extrabold text-[var(--text-main)] mt-1 tracking-tight">
+                    Why objective wealth advice requires zero distributor commissions.
+                  </h2>
+                </div>
+
+                <p className="text-sm sm:text-base text-[var(--text-muted)] leading-relaxed">
+                  In India, the majority of mutual fund distributors earn ongoing trailing commissions between 1.0% and 2.0% per year paid directly out of your invested corpus. Over a 20-year horizon, this silent fee can erode up to 30% of your total compound returns.
+                </p>
+
+                <div className="space-y-3 pt-2">
+                  <div className="flex items-start gap-3 p-3.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
+                    <span className="material-symbols-outlined text-[20px] text-[var(--success-emerald)] mt-0.5">verified</span>
+                    <div>
+                      <h4 className="text-sm font-bold text-[var(--text-main)]">100% Direct Plans & Low-Cost Index Funds</h4>
+                      <p className="text-xs text-[var(--text-muted)] mt-0.5">We only recommend direct mutual funds and ETFs with minimal expense ratios.</p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-start gap-3 p-3.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
+                    <span className="material-symbols-outlined text-[20px] text-[var(--success-emerald)] mt-0.5">account_balance_wallet</span>
+                    <div>
+                      <h4 className="text-sm font-bold text-[var(--text-main)]">Exact Rupee Allocation Integrity</h4>
+                      <p className="text-xs text-[var(--text-muted)] mt-0.5">Every single rupee of monthly surplus is allocated across asset classes with zero rounding drift.</p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-start gap-3 p-3.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
+                    <span className="material-symbols-outlined text-[20px] text-[var(--success-emerald)] mt-0.5">lock</span>
+                    <div>
+                      <h4 className="text-sm font-bold text-[var(--text-main)]">Encrypted & Confidential Session Data</h4>
+                      <p className="text-xs text-[var(--text-muted)] mt-0.5">Your personal financial records remain private and are never monetized or sold to third-party lenders.</p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Fiduciary Pledge Box */}
+              <div className="lg:col-span-6">
+                <div className="card-fiduciary p-8 space-y-6 bg-[var(--bg-surface)] border-2 border-[var(--primary-base)]/20 shadow-lg">
+                  <div className="flex items-center gap-3 pb-4 border-b border-[var(--border-hairline)]">
+                    <span className="w-10 h-10 rounded-xl bg-[var(--primary-base)] text-[var(--primary-text)] flex items-center justify-center font-bold text-lg">
+                      §
+                    </span>
+                    <div>
+                      <h3 className="text-base font-bold text-[var(--text-main)]">The GoalWiser Fiduciary Guarantee</h3>
+                      <span className="text-xs font-mono text-[var(--text-muted)]">SEBI (Investment Advisers) Regulations, 2013</span>
+                    </div>
+                  </div>
+
+                  <p className="text-xs sm:text-sm text-[var(--text-muted)] leading-relaxed italic">
+                    "Every mathematical calculation, inflation compounding rate, and instrument selection executed within GoalWiser is designed strictly for client wealth maximization. We accept zero kickbacks, zero trailing commissions, and zero affiliate incentives from asset management companies."
+                  </p>
+
+                  <div className="grid grid-cols-2 gap-3 pt-2 text-xs font-mono">
+                    <div className="p-3 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-hairline)]">
+                      <span className="text-[10px] text-[var(--text-muted)] block">DISTRIBUTOR FEES</span>
+                      <span className="text-sm font-bold text-[var(--danger-rose)]">0.00%</span>
+                    </div>
+                    <div className="p-3 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-hairline)]">
+                      <span className="text-[10px] text-[var(--text-muted)] block">PLAN TYPE</span>
+                      <span className="text-sm font-bold text-[var(--success-emerald)]">100% DIRECT</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Objective Comparison Table */}
+        <section className="py-20 px-6 border-t border-[var(--border-hairline)] bg-[var(--bg-subtle)]" id="comparison">
+          <div className="max-w-7xl mx-auto space-y-8">
+            <div className="max-w-2xl">
+              <span className="text-xs font-mono uppercase tracking-widest text-[var(--text-muted)]">Objective Standard</span>
+              <h2 className="text-2xl sm:text-3xl font-extrabold text-[var(--text-main)] mt-1 tracking-tight">
+                How GoalWiser compares to conventional financial advisory.
+              </h2>
             </div>
 
-            <div className="glass-card rounded-3xl overflow-hidden border border-outline-variant shadow-xl">
+            <div className="card-fiduciary overflow-hidden bg-[var(--bg-surface)]">
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-[14px]">
+                <table className="w-full text-left text-xs sm:text-sm">
                   <thead>
-                    <tr className="bg-surface-container-high/60 text-on-surface border-b border-outline-variant">
-                      <th className="p-5 font-bold">Feature</th>
-                      <th className="p-5 font-bold text-primary">GoalWiser AI (8 Agents)</th>
-                      <th className="p-5 font-bold text-on-surface-variant">Traditional Advisors</th>
-                      <th className="p-5 font-bold text-on-surface-variant">Basic Calculators</th>
+                    <tr className="bg-[var(--bg-subtle)] text-[var(--text-main)] border-b border-[var(--border-hairline)] font-bold">
+                      <th className="p-4">Advisory Dimension</th>
+                      <th className="p-4 text-[var(--text-muted)]">Mutual Fund Distributors (Regular Plans)</th>
+                      <th className="p-4 text-[var(--text-muted)]">Generic Online SIP Calculators</th>
+                      <th className="p-4 bg-[var(--primary-subtle)] text-[var(--primary-base)] dark:text-[var(--primary-hover)] font-extrabold">GoalWiser Fiduciary Copilot</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-outline-variant/20">
-                    {[
-                      { feature: 'Unbiased Zero-Commission Advisory', gw: '✓ 100% Fee-Free Fiduciary', trad: '❌ Commission-biased', calc: '✓ Free (No advice)' },
-                      { feature: 'Hyper-Individual EPF / PPF / NPS Aggregation', gw: '✓ Integrated Automatically', trad: 'Manual Statements', calc: '❌ Ignored' },
-                      { feature: 'Inflation-Adjusted Multi-Goal Target', gw: '✓ 6% Compounded CPI', trad: 'Manual / Extra Fee', calc: '❌ Single Fixed Rate' },
-                      { feature: 'Insurance Adequacy Pre-Check', gw: '✓ Safety Gated', trad: 'Varies', calc: '❌ Ignored' },
-                      { feature: 'Specific Fund & Instrument Allocation', gw: '✓ Low-Cost Direct SIPs', trad: 'Commission-biased', calc: '❌ Generic % only' },
-                      { feature: 'Execution Speed', gw: '< 60 Seconds', trad: '3 - 7 Days', calc: 'Instant (Incomplete)' },
-                    ].map((row, i) => (
-                      <tr key={i} className="hover:bg-surface-container-high/20 transition-colors">
-                        <td className="p-5 font-medium text-on-surface">{row.feature}</td>
-                        <td className="p-5 font-bold text-primary bg-primary/5">{row.gw}</td>
-                        <td className="p-5 text-on-surface-variant">{row.trad}</td>
-                        <td className="p-5 text-on-surface-variant">{row.calc}</td>
-                      </tr>
-                    ))}
+                  <tbody className="divide-y divide-[var(--border-hairline)] text-[var(--text-muted)]">
+                    <tr>
+                      <td className="p-4 font-bold text-[var(--text-main)]">Commission Structure</td>
+                      <td className="p-4 text-[var(--danger-rose)]">1.0%–2.0% annual trailing fees</td>
+                      <td className="p-4">Free (leads monetized to distributors)</td>
+                      <td className="p-4 bg-[var(--primary-subtle)]/40 font-bold text-[var(--success-emerald)]">0% Commission (100% Direct Plans)</td>
+                    </tr>
+                    <tr>
+                      <td className="p-4 font-bold text-[var(--text-main)]">Retirement EPF / NPS Integration</td>
+                      <td className="p-4">Ignored (focus on selling fresh funds)</td>
+                      <td className="p-4">None</td>
+                      <td className="p-4 bg-[var(--primary-subtle)]/40 font-bold text-[var(--text-main)]">Full EPF, PPF & NPS Tier-1 deduction</td>
+                    </tr>
+                    <tr>
+                      <td className="p-4 font-bold text-[var(--text-main)]">Inflation Modeling</td>
+                      <td className="p-4">Static nominal growth assumptions</td>
+                      <td className="p-4">Flat rate, no milestone timing</td>
+                      <td className="p-4 bg-[var(--primary-subtle)]/40 font-bold text-[var(--text-main)]">6.0% Compounded Indian CPI per goal</td>
+                    </tr>
+                    <tr>
+                      <td className="p-4 font-bold text-[var(--text-main)]">Tax Optimization</td>
+                      <td className="p-4">Rarely accounted for in pitch books</td>
+                      <td className="p-4">None</td>
+                      <td className="p-4 bg-[var(--primary-subtle)]/40 font-bold text-[var(--text-main)]">Finance Act 2024 LTCG/STCG rules applied</td>
+                    </tr>
+                    <tr>
+                      <td className="p-4 font-bold text-[var(--text-main)]">Rupee Allocation Precision</td>
+                      <td className="p-4">Approximated per fund push</td>
+                      <td className="p-4">Isolated SIP amounts</td>
+                      <td className="p-4 bg-[var(--primary-subtle)]/40 font-bold text-[var(--text-main)]">Exact penny reconciliation to surplus</td>
+                    </tr>
                   </tbody>
                 </table>
               </div>
@@ -477,32 +709,36 @@ const LandingPage = () => {
         </section>
 
         {/* FAQ Section */}
-        <section className="py-20 px-6" id="faq">
-          <div className="max-w-[900px] mx-auto">
-            <div className="text-center mb-16">
-              <h2 className="text-[28px] md:text-[36px] font-bold text-on-surface mb-4">Frequently Asked Questions</h2>
-              <p className="text-[16px] text-on-surface-variant">Everything you need to know about GoalWiser's AI financial planning engine.</p>
+        <section className="py-20 px-6 border-t border-[var(--border-hairline)]" id="faq">
+          <div className="max-w-4xl mx-auto space-y-8">
+            <div>
+              <span className="text-xs font-mono uppercase tracking-widest text-[var(--text-muted)]">Frequently Asked Questions</span>
+              <h2 className="text-2xl sm:text-3xl font-extrabold text-[var(--text-main)] mt-1 tracking-tight">
+                Clear answers regarding our fiduciary architecture.
+              </h2>
             </div>
 
-            <div className="space-y-4">
+            <div className="space-y-3">
               {[
-                { q: 'How does GoalWiser ensure unbiased, trustworthy advice?', a: 'GoalWiser does not sell financial products or earn distributor commissions. Our 8-agent AI engine operates strictly on fiduciary principles, recommending direct index funds, sovereign gold bonds, and government-backed fixed income.' },
-                { q: 'How is my plan customized to my personal financial situation?', a: 'GoalWiser models your exact financial reality: income stability, loan EMIs, number of dependents, existing EPF/PPF/NPS balances, tax regime, and future lump-sum inflows like ESOP vesting or property sales.' },
-                { q: 'Why is the 8-Agent AI Architecture essential?', a: 'Financial planning requires multi-domain expertise. By assigning specialized AI agents to risk, cash flow, retirement compounding, insurance gaps, and asset allocation, GoalWiser eliminates human bias and single-formula errors.' },
-                { q: 'How does GoalWiser calculate inflation for future goals?', a: 'GoalWiser applies compounding annual inflation (defaulting to 6% p.a. based on Indian CPI benchmarks) over your target timeline, calculating the true future cost of education, home purchases, or retirement.' },
-                { q: 'Is my personal financial data secure?', a: 'Yes. All data processing occurs securely in your encrypted session. GoalWiser never stores or sells your personal financial records to third parties.' },
-              ].map((item, idx) => (
-                <div key={idx} className="glass-card rounded-2xl border border-outline-variant/40 overflow-hidden">
+                { q: 'What is a SEBI RIA-aligned fiduciary planning copilot?', a: 'Under SEBI regulations, a fiduciary advisor works solely in the investor\'s interest and is prohibited from taking commissions or sales incentives from mutual fund companies. GoalWiser calculates financial recommendations strictly using direct index plans with zero distributor commissions.' },
+                { q: 'How does GoalWiser calculate my monthly investable surplus?', a: 'Our Affordability Agent subtracts fixed non-negotiable living costs, ongoing EMIs, and a designated emergency reserve from your net monthly income to find your exact unencumbered investment capacity.' },
+                { q: 'Why is 6% inflation used for goal compounding?', a: 'Historical consumer price index (CPI) inflation in India averages between 5.5% and 6.5%. Compounding future targets (like education and retirement) at 6% ensures you build purchasing power rather than just nominal paper wealth.' },
+                { q: 'How are capital gains taxes handled under Finance Act 2024?', a: 'Our Instrument & Tax Optimizer models the new capital gains regime: listed equity LTCG at 12.5% (with ₹1.25L yearly exemption) and STCG at 20%, ensuring post-tax portfolio returns are accurately projected.' },
+              ].map((faq, idx) => (
+                <div key={idx} className="card-fiduciary overflow-hidden">
                   <button
                     onClick={() => toggleFaq(idx)}
-                    className="w-full p-6 text-left font-bold text-[16px] text-on-surface flex justify-between items-center gap-4 hover:text-primary transition-colors"
+                    className="w-full p-4 text-left font-bold text-sm sm:text-base text-[var(--text-main)] flex justify-between items-center cursor-pointer hover:bg-[var(--bg-subtle)] transition-colors"
                   >
-                    <span>{item.q}</span>
-                    <span className="material-symbols-outlined text-primary text-[20px]">{openFaq === idx ? 'remove' : 'add'}</span>
+                    <span>{faq.q}</span>
+                    <span className="material-symbols-outlined text-[18px] text-[var(--text-muted)] transition-transform duration-200"
+                      style={{ transform: openFaq === idx ? 'rotate(180deg)' : 'rotate(0deg)' }}>
+                      expand_more
+                    </span>
                   </button>
                   {openFaq === idx && (
-                    <div className="px-6 pb-6 text-[14px] text-on-surface-variant leading-relaxed border-t border-outline-variant/20 pt-4">
-                      {item.a}
+                    <div className="p-4 pt-0 text-xs sm:text-sm text-[var(--text-muted)] leading-relaxed border-t border-[var(--border-hairline)] bg-[var(--bg-subtle)]">
+                      {faq.a}
                     </div>
                   )}
                 </div>
@@ -511,57 +747,40 @@ const LandingPage = () => {
           </div>
         </section>
 
-        {/* Final CTA Banner */}
-        <section className="py-20 px-6">
-          <div className="max-w-[1100px] mx-auto glass-card rounded-3xl p-10 md:p-16 text-center relative overflow-hidden border border-outline-variant shadow-2xl">
-            <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-primary via-[#93f2f2] to-transparent" />
-            <h2 className="text-[32px] md:text-[44px] font-bold text-on-surface mb-4">Build Your Personalized Wealth Strategy</h2>
-            <p className="text-[16px] text-on-surface-variant max-w-2xl mx-auto mb-8">
-              Generate your unbiased, 8-agent AI financial planning blueprint tailored 100% to your life goals in under 60 seconds.
+        {/* CTA Banner */}
+        <section className="py-20 px-6 border-t border-[var(--border-hairline)] bg-[var(--primary-base)] text-[var(--primary-text)]">
+          <div className="max-w-4xl mx-auto text-center space-y-6">
+            <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight">
+              Ready to construct your objective fiduciary blueprint?
+            </h2>
+            <p className="text-sm sm:text-base text-[var(--primary-text)]/80 max-w-xl mx-auto leading-relaxed">
+              Experience transparent, eight-agent wealth reasoning with zero commissions, exact rupee reconciliation, and Finance Act 2024 tax optimization.
             </p>
-            <button
-              onClick={handleStartPlanning}
-              className="btn-primary px-10 py-4 rounded-xl font-bold text-[14px] uppercase tracking-wider shadow-xl hover:shadow-2xl transition-all"
-            >
-              Start Questionnaire
-            </button>
+            <div className="pt-2">
+              <button
+                onClick={handleStartPlanning}
+                className="px-8 py-3.5 rounded-lg bg-[var(--bg-surface)] text-[var(--primary-base)] font-bold text-sm tracking-wide shadow-md hover:bg-[var(--bg-subtle)] transition-all cursor-pointer"
+              >
+                Launch Fiduciary Questionnaire
+              </button>
+            </div>
           </div>
         </section>
-
       </main>
 
       {/* Footer */}
-      <footer className="w-full py-12 bg-surface-container-high/40 border-t border-outline-variant/30 text-on-surface-variant">
-        <div className="flex flex-col md:flex-row justify-between items-start px-6 gap-8 max-w-[1440px] mx-auto w-full">
-          <div className="max-w-sm space-y-2">
-            <div className="flex items-center gap-2 text-[18px] font-extrabold text-on-surface">
-              <span className="material-symbols-outlined text-[22px] text-primary">account_balance</span> GoalWiser
-            </div>
-            <p className="text-[12px] text-on-surface-variant leading-relaxed font-normal">
-              Autonomous AI wealth planning for the institutional fiduciary. Immutable, precise, and professional.
-            </p>
+      <footer className="border-t border-[var(--border-hairline)] bg-[var(--bg-surface)] px-6 py-8 text-xs text-[var(--text-muted)]">
+        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row justify-between items-center gap-4">
+          <div className="flex items-center gap-2">
+            <span className="w-6 h-6 rounded bg-[var(--primary-base)] text-[var(--primary-text)] flex items-center justify-center font-serif text-xs font-bold">
+              GW
+            </span>
+            <span className="font-bold text-[var(--text-main)]">GoalWiser (Lakshya)</span>
+            <span>· Fiduciary Wealth Architecture</span>
           </div>
-
-          <div className="flex gap-16 text-[12px]">
-            <div className="space-y-2">
-              <p className="font-bold text-on-surface uppercase tracking-wider">Platform</p>
-              <ul className="space-y-1.5 text-on-surface-variant">
-                <li><a href="#agents" className="hover:text-primary transition-colors">AI Agents</a></li>
-                <li><a href="#pillars" className="hover:text-primary transition-colors">Strategy</a></li>
-              </ul>
-            </div>
-            <div className="space-y-2">
-              <p className="font-bold text-on-surface uppercase tracking-wider">Firm</p>
-              <ul className="space-y-1.5 text-on-surface-variant">
-                <li><a href="#pillars" className="hover:text-primary transition-colors">About Us</a></li>
-                <li><a href="#trust" className="hover:text-primary transition-colors">Compliance</a></li>
-              </ul>
-            </div>
-          </div>
+          <p>© {new Date().getFullYear()} GoalWiser. For educational & financial advisory planning.</p>
         </div>
       </footer>
     </div>
   );
-};
-
-export default LandingPage;
+}
