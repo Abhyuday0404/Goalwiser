@@ -1,5 +1,23 @@
-# Secrets — never commit the real .env
+# Secrets — never commit real .env files
 .env
+.env.*
+!.env.example
+
+# Databases
+*.db
+*.sqlite
+*.sqlite3
+*.db-journal
+*.db-shm
+*.db-wal
+backend/goalwiser.db
+
+# Dependencies & Build output
+node_modules/
+dist/
+build/
+frontend/my-app/node_modules/
+frontend/my-app/dist/
 
 # Python
 __pycache__/
@@ -7,9 +25,6 @@ __pycache__/
 *.pyo
 .pytest_cache/
 *.egg-info/
-dist/
-build/
-.eggs/
 
 # Virtual environments
 venv/
@@ -19,11 +34,10 @@ env/
 # Local tool cache (IndianAPI responses, FD rates, etc.)
 backend/tools/.cache/
 
-# IDE
+# IDE & OS
 .vscode/
 .idea/
 *.iml
-
-# OS
 .DS_Store
 Thumbs.db
+
