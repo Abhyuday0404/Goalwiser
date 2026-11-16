@@ -51,7 +51,8 @@ User Questionnaire (risk, income, retirement, goals, insurance, inflows)
 └───────┬─────────────────────────────────────────────────────────────┘
         │
 Goal Planning Agent  (feasibility · 6% CPI inflation · lumpsum inflows · loan financing)
-        │
+        │ infeasible?  ──yes──►  Goal Negotiator (LLM explores delay / reduce / save-more via a solver tool;
+        │                        code enforces limits; deterministic fallback)
 Asset Allocation Agent  (debt / equity / gold / REIT split + glide path)
         │
 Instrument Recommendation Agent  (FD · mutual fund · gold · REIT picks + exact sum reconciliation)
@@ -269,17 +270,19 @@ npm run dev
 
 ## Testing & Quality Assurance
 
-Run the automated integration and regression test suite:
+Run the full suite (no Ollama needed - the LLM is stubbed, so results are deterministic):
 
 ```powershell
-python -m pytest backend/test_integration_surplus_and_roadmap.py
+python -m pytest backend/test_personas.py backend/test_negotiator.py
 ```
 
-**Test Coverage Assertions:**
-- **Single Source of Truth**: Sum of per-instrument monthly contributions strictly matches the investable surplus.
-- **Year-on-Year Accumulation**: `cumulative_invested` strictly increases year-over-year ($=\text{monthly\_sip} \times 12 \times \text{yearsElapsed}$).
-- **Compounding Growth**: `projected_portfolio_value` compounding is non-zero, monotonic, and strictly exceeds deposits after Year 1.
-- **Milestone Deductions**: Goal outflows are deducted from portfolio capital at maturity.
+**`test_personas.py`** runs the real LangGraph pipeline on nine hand-reasoned personas (comfortable saver,
+stretch goal, hopeless goal, conservative short horizon, young aggressive, overspender, retired client,
+missing insurance, inconsistent risk answers) plus graph-shape checks (parallel tier, conditional negotiator edge).
+
+**`test_negotiator.py`** tests the Goal Negotiator with a scripted fake LLM: tool feedback reaches the model,
+out-of-bounds proposals are rejected, an unverified plan can never be recommended, and the deterministic
+search takes over when the LLM fails.
 
 ---
 

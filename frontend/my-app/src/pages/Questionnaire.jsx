@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import ThemeToggle from '../components/ThemeToggle';
 import { useAuth } from '../context/AuthContext';
+import { numberToWordsIndian, formatIndianCurrency } from '../lib/utils';
 
 // ── 8 Psychometric Risk Questions ───────────────────────────────────────────
 const RISK_QUESTIONS = [
@@ -139,57 +140,46 @@ const initialForm = {
   lumpsum_inflows: [],
 };
 
-// ── Indian Currency Words Helper ───────────────────────────────────────────
-export function numberToWordsIndian(num) {
-  if (num === undefined || num === null || num === '' || isNaN(num)) return '';
-  let n = Math.floor(Number(num));
-  if (n <= 0) return '';
 
-  const units = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten',
-    'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
-  const tens = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
+function HelpTooltip({ content, whereToFind }) {
+  const [open, setOpen] = useState(false);
 
-  function convertChunk(val) {
-    let str = '';
-    if (val >= 100) {
-      str += units[Math.floor(val / 100)] + ' Hundred ';
-      val %= 100;
-    }
-    if (val >= 20) {
-      str += tens[Math.floor(val / 10)] + (val % 10 !== 0 ? ' ' + units[val % 10] : '') + ' ';
-    } else if (val > 0) {
-      str += units[val] + ' ';
-    }
-    return str;
-  }
-
-  let words = '';
-  if (n >= 10000000) {
-    words += convertChunk(Math.floor(n / 10000000)) + 'Crore ';
-    n %= 10000000;
-  }
-  if (n >= 100000) {
-    words += convertChunk(Math.floor(n / 100000)) + 'Lakh ';
-    n %= 100000;
-  }
-  if (n >= 1000) {
-    words += convertChunk(Math.floor(n / 1000)) + 'Thousand ';
-    n %= 1000;
-  }
-  if (n > 0) {
-    words += convertChunk(n);
-  }
-  return words.trim() + ' Rupees';
+  return (
+    <span className="relative inline-flex items-center ml-1.5 align-middle">
+      <button
+        type="button"
+        onClick={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          setOpen(!open);
+        }}
+        onMouseEnter={() => setOpen(true)}
+        onMouseLeave={() => setOpen(false)}
+        className="w-4 h-4 rounded-full bg-[var(--bg-subtle)] hover:bg-[var(--primary-subtle)] text-[var(--text-muted)] hover:text-[var(--primary-base)] dark:hover:text-[var(--primary-hover)] text-[10px] font-bold flex items-center justify-center border border-[var(--border-hairline)] transition-colors cursor-pointer"
+        aria-label="More information"
+        tabIndex={-1}
+      >
+        ?
+      </button>
+      {open && (
+        <span
+          role="tooltip"
+          className="absolute z-50 left-1/2 -translate-x-1/2 bottom-full mb-2 w-72 p-3 rounded-xl bg-[var(--bg-surface)] text-[var(--text-main)] text-[11px] leading-relaxed border border-[var(--border-subtle)] shadow-xl pointer-events-auto font-normal normal-case tracking-normal block text-left"
+        >
+          <span className="block font-medium">{content}</span>
+          {whereToFind && (
+            <span className="block mt-2 pt-2 border-t border-[var(--border-hairline)] text-[10px] text-[var(--text-muted)]">
+              💡 <span className="font-semibold text-[var(--text-main)]">Where to check:</span> {whereToFind}
+            </span>
+          )}
+          <span className="absolute left-1/2 -translate-x-1/2 top-full w-2 h-2 bg-[var(--bg-surface)] border-r border-b border-[var(--border-subtle)] rotate-45 -mt-1" />
+        </span>
+      )}
+    </span>
+  );
 }
 
-export function formatIndianCurrency(num) {
-  if (!num && num !== 0) return '₹0';
-  const val = Number(num);
-  if (isNaN(val)) return '₹0';
-  return '₹ ' + val.toLocaleString('en-IN');
-}
-
-export function AmountWordsBadge({ value }) {
+function AmountWordsBadge({ value }) {
   if (!value || isNaN(value) || Number(value) <= 0) return null;
   const num = Number(value);
   let shortFormat = '';
@@ -239,7 +229,8 @@ export default function Questionnaire() {
   });
 
   const [submitting, setSubmitting] = useState(false);
-  const [loadingText, setLoadingText] = useState('Initializing Multi-Agent Pipeline...');
+  const [loadingNode, setLoadingNode] = useState('start');
+  const [loadingText, setLoadingText] = useState('Crafting Your Personalized Wealth Plan...');
   const [error, setError] = useState('');
 
   const set = (key, val) => setForm(f => ({ ...f, [key]: val }));
@@ -328,6 +319,9 @@ export default function Questionnaire() {
     const discretionary_expenses = Number(form.discretionary_expenses) || 0;
     const liquid_savings = Number(form.liquid_savings) || 0;
     const dependents = Number(form.dependents) || 0;
+    const income_type = form.income_type || 'fixed';
+    // Detect post-job retirement: person age >= 60 who was in salaried employment
+    const is_post_job_retired = age >= 60 && income_type === 'fixed';
 
     const loans = (form.loans || []).map(l => ({
       type: l.type || 'Personal',
@@ -383,18 +377,30 @@ export default function Questionnaire() {
       expected_year: Number(inf.expected_year) || (new Date().getFullYear() + 5),
     })).filter(inf => inf.amount > 0);
 
+    const sanitized_section_a = {
+      q1: Math.max(1, Math.min(5, Number(form.section_a?.q1) || 3)),
+      q2: Math.max(1, Math.min(5, Number(form.section_a?.q2) || 3)),
+      q3: Math.max(1, Math.min(5, Number(form.section_a?.q3) || 3)),
+      q4: Math.max(1, Math.min(5, Number(form.section_a?.q4) || 3)),
+      q5: Math.max(1, Math.min(5, Number(form.section_a?.q5) || 3)),
+      q6: Math.max(1, Math.min(5, Number(form.section_a?.q6) || 3)),
+      q7: Math.max(1, Math.min(5, Number(form.section_a?.q7) || 3)),
+      q8: Math.max(1, Math.min(5, Number(form.section_a?.q8) || 3)),
+    };
+
     return {
-      section_a: form.section_a,
+      section_a: sanitized_section_a,
       section_b: {
         age,
         retirement_age,
-        monthly_income,
-        income_type: form.income_type || 'fixed',
+        monthly_income: Math.max(1000, monthly_income),
+        income_type,
         fixed_expenses,
         discretionary_expenses,
         liquid_savings,
         dependents,
         loans,
+        is_post_job_retired,
       },
       section_c: {
         has_epf: !!form.has_epf,
@@ -442,7 +448,9 @@ export default function Questionnaire() {
         setError('Please enter a valid age between 18 and 90.');
         return;
       }
-      if (!form.retirement_age || Number(form.retirement_age) <= Number(form.age)) {
+      // Post-job retired: if age >= 60 and salaried, retirement age <= current age is valid
+      const isPostJobRetired = Number(form.age) >= 60 && form.income_type === 'fixed';
+      if (!isPostJobRetired && (!form.retirement_age || Number(form.retirement_age) <= Number(form.age))) {
         setError('Target retirement age must be greater than current age.');
         return;
       }
@@ -531,7 +539,13 @@ export default function Questionnaire() {
 
       if (!res.ok) {
         const errData = await res.json().catch(() => ({}));
-        throw new Error(errData.detail || `Backend returned error code ${res.status}`);
+        let msg = `Backend returned error code ${res.status}`;
+        if (typeof errData.detail === 'string') {
+          msg = errData.detail;
+        } else if (Array.isArray(errData.detail)) {
+          msg = errData.detail.map(d => `${d.loc ? d.loc.join('.') : 'Field'}: ${d.msg}`).join(', ');
+        }
+        throw new Error(msg);
       }
 
       const reader = res.body.getReader();
@@ -546,6 +560,7 @@ export default function Questionnaire() {
         retirement_aggregation: 'Retirement Aggregator — Consolidating EPF/PPF/NPS...',
         insurance_adequacy: 'Insurance Agent — Checking safety net...',
         goal_planning: 'Goal Solver — Compounding 6% CPI inflation...',
+        goal_negotiation: 'Goal Negotiator — Searching for a feasible plan...',
         asset_allocation: 'Asset Allocation — Optimizing glide path...',
         instrument_recommendation: 'Instrument Selector — Mapping direct funds & tax...',
         explanation: 'Synthesis Agent — Building explainable blueprint...',
@@ -576,12 +591,12 @@ export default function Questionnaire() {
                   }
                   try {
                     localStorage.setItem('goalwiser_form_data', JSON.stringify(form));
-                  } catch (e) {}
+                  } catch (e) { }
 
                   navigate('/dashboard', { state: { report: data.report }, replace: true });
                   return;
                 }
-              } catch (e) {}
+              } catch (e) { }
             }
           }
         }
@@ -600,7 +615,7 @@ export default function Questionnaire() {
           <span className="w-7 h-7 rounded-md bg-[var(--primary-base)] text-[var(--primary-text)] flex items-center justify-center font-serif text-sm font-bold shadow-xs">
             GW
           </span>
-          <span className="font-extrabold text-base tracking-tight text-[var(--text-main)]">GoalWiser Intake</span>
+          <span className="font-extrabold text-base tracking-tight text-[var(--text-main)]">Lakshya <span className="font-normal text-xs text-[var(--text-muted)]">· Personal Wealth Journey</span></span>
         </Link>
         <div className="flex items-center gap-3">
           <ThemeToggle />
@@ -615,7 +630,7 @@ export default function Questionnaire() {
       </header>
 
       {/* Stepper Progress Bar */}
-      <div className="w-full bg-[var(--bg-surface)] border-b border-[var(--border-hairline)] px-6 py-3">
+      <div className="w-full bg-[var(--bg-surface)]/95 backdrop-blur-md border-b border-[var(--border-hairline)] px-6 py-3 sticky top-[57px] z-30 shadow-xs">
         <div className="max-w-4xl mx-auto flex items-center justify-between overflow-x-auto gap-2 text-xs">
           {STEPS.map((s, idx) => {
             const isCurrent = step === s.id;
@@ -624,21 +639,19 @@ export default function Questionnaire() {
               <div
                 key={s.id}
                 onClick={() => { if (s.id < step) setStep(s.id); }}
-                className={`flex items-center gap-2 whitespace-nowrap px-2.5 py-1 rounded-md transition-colors ${
-                  isCurrent
+                className={`flex items-center gap-2 whitespace-nowrap px-2.5 py-1 rounded-md transition-colors ${isCurrent
                     ? 'bg-[var(--bg-subtle)] border border-[var(--border-hairline)] font-bold text-[var(--text-main)]'
                     : isDone
-                    ? 'text-[var(--text-muted)] hover:text-[var(--text-main)] cursor-pointer'
-                    : 'text-[var(--text-subtle)] opacity-50'
-                }`}
+                      ? 'text-[var(--text-muted)] hover:text-[var(--text-main)] cursor-pointer'
+                      : 'text-[var(--text-subtle)] opacity-50'
+                  }`}
               >
-                <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-mono ${
-                  isDone
+                <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-mono ${isDone
                     ? 'bg-[var(--success-subtle)] text-[var(--success-emerald)]'
                     : isCurrent
-                    ? 'bg-[var(--primary-base)] text-[var(--primary-text)]'
-                    : 'bg-[var(--bg-muted)] text-[var(--text-subtle)]'
-                }`}>
+                      ? 'bg-[var(--primary-base)] text-[var(--primary-text)]'
+                      : 'bg-[var(--bg-muted)] text-[var(--text-subtle)]'
+                  }`}>
                   {isDone ? '✓' : s.id}
                 </span>
                 <span>{s.label}</span>
@@ -654,16 +667,16 @@ export default function Questionnaire() {
           {/* Step Heading */}
           <div className="mb-8 pb-4 border-b border-[var(--border-hairline)]">
             <span className="text-xs font-mono uppercase tracking-widest text-[var(--text-muted)]">
-              Stage {step} of 7 — {STEPS[step - 1].desc}
+              Step {step} of 7 — {STEPS[step - 1].desc}
             </span>
             <h2 className="text-2xl font-extrabold text-[var(--text-main)] mt-1">
-              {step === 1 && 'Personal Profile & Horizon'}
-              {step === 2 && `Psychometric Risk Assessment (${currentRiskQ + 1} of 8)`}
-              {step === 3 && 'Cash Flow, Income & Debt'}
-              {step === 4 && 'Provident & Pension Holdings'}
-              {step === 5 && 'Insurance Safety Gating'}
-              {step === 6 && 'Life Financial Goals'}
-              {step === 7 && 'Future Lump-Sum Inflows'}
+              {step === 1 && 'Personal Profile & Family Horizon'}
+              {step === 2 && `Your Risk Comfort (${currentRiskQ + 1} of 8)`}
+              {step === 3 && 'Income, Monthly Expenses & Loans'}
+              {step === 4 && 'Retirement & Long-Term Savings'}
+              {step === 5 && 'Family Protection & Insurance Shield'}
+              {step === 6 && 'Your Life Financial Goals'}
+              {step === 7 && 'Future Lump-Sum Windfalls'}
             </h2>
           </div>
 
@@ -716,6 +729,10 @@ export default function Questionnaire() {
                 <div>
                   <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--text-main)] mb-1.5">
                     Financial Dependents
+                    <HelpTooltip
+                      content="Count anyone who relies on your monthly income for their living expenses, such as your spouse, children, or non-earning parents."
+                      whereToFind="Family members with no independent source of income."
+                    />
                   </label>
                   <input
                     type="number"
@@ -731,7 +748,11 @@ export default function Questionnaire() {
 
                 <div>
                   <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--text-main)] mb-1.5">
-                    Current Emergency Fund (₹)
+                    Emergency Fund (Liquid Savings)
+                    <HelpTooltip
+                      content="Cash instantly accessible within 24 hours in savings accounts, liquid mutual funds, or sweep-in fixed deposits."
+                      whereToFind="Check your primary bank account balance and liquid fund portfolio."
+                    />
                   </label>
                   <input
                     type="number"
@@ -744,6 +765,24 @@ export default function Questionnaire() {
                   <AmountWordsBadge value={form.liquid_savings} />
                 </div>
               </div>
+
+              {/* ── Post-Retirement Warning Banner ──────────────────────────── */}
+              {Number(form.age) >= 60 && (
+                <div className="mt-2 p-4 rounded-xl border border-amber-400/40 bg-amber-50/80 dark:bg-amber-900/20 dark:border-amber-500/30 flex gap-3 items-start">
+                  <span className="material-symbols-outlined text-amber-500 text-[22px] flex-shrink-0 mt-0.5">info</span>
+                  <div>
+                    <p className="text-xs font-bold text-amber-700 dark:text-amber-400">
+                      Post-Retirement Mode Detected
+                    </p>
+                    <p className="text-[11px] text-amber-600 dark:text-amber-300 mt-0.5 leading-relaxed">
+                      Since you are <strong>{form.age} years old</strong>, GoalWiser will switch to
+                      <strong> corpus preservation & withdrawal mode</strong>. No new SIP contributions
+                      from salary will be assumed. The plan focuses on managing your existing savings
+                      and generating steady retirement income.
+                    </p>
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
@@ -766,18 +805,16 @@ export default function Questionnaire() {
                       key={opt.score}
                       type="button"
                       onClick={() => setRiskAnswer(qKey, opt.score)}
-                      className={`w-full p-4 text-left rounded-lg border transition-all cursor-pointer flex items-start justify-between gap-4 ${
-                        isSelected
+                      className={`w-full p-4 text-left rounded-lg border transition-all cursor-pointer flex items-start justify-between gap-4 ${isSelected
                           ? 'border-[var(--primary-base)] bg-[var(--primary-subtle)]/40 text-[var(--text-main)] font-semibold shadow-xs'
                           : 'border-[var(--border-hairline)] bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] text-[var(--text-muted)]'
-                      }`}
+                        }`}
                     >
                       <div className="flex items-center gap-3">
-                        <span className={`w-5 h-5 rounded-full flex items-center justify-center text-xs font-mono border ${
-                          isSelected
+                        <span className={`w-5 h-5 rounded-full flex items-center justify-center text-xs font-mono border ${isSelected
                             ? 'border-[var(--primary-base)] bg-[var(--primary-base)] text-[var(--primary-text)] font-bold'
                             : 'border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-muted)]'
-                        }`}>
+                          }`}>
                           {opt.score}
                         </span>
                         <span className="text-xs sm:text-sm">{opt.label}</span>
@@ -801,6 +838,10 @@ export default function Questionnaire() {
                 <div>
                   <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--text-main)] mb-1.5">
                     Monthly Take-Home Income (₹)
+                    <HelpTooltip
+                      content="Your net in-hand salary deposited into your bank account after all deductions (TDS tax, EPF, and professional tax)."
+                      whereToFind="Look at 'Net Pay' on the bottom of your latest monthly salary slip."
+                    />
                   </label>
                   <input
                     type="number"
@@ -817,6 +858,9 @@ export default function Questionnaire() {
                 <div>
                   <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--text-main)] mb-1.5">
                     Income Nature
+                    <HelpTooltip
+                      content="Fixed salaried earners need a 3-6 month emergency fund. Variable or freelancing earners require a larger 6-12 month liquidity buffer."
+                    />
                   </label>
                   <select
                     value={form.income_type}
@@ -826,14 +870,24 @@ export default function Questionnaire() {
                     <option value="fixed">Fixed Salaried</option>
                     <option value="variable">Variable / Freelance / Business</option>
                   </select>
-                  <p className="text-[11px] text-[var(--text-muted)] mt-1">Variable income buffers a larger emergency reserve.</p>
+                  {Number(form.age) >= 60 && form.income_type === 'fixed' ? (
+                    <p className="text-[11px] text-amber-600 dark:text-amber-400 mt-1 font-medium">
+                      ℹ️ Enter your <strong>monthly pension or corpus withdrawal</strong> above, not a salary. GoalWiser treats this as retirement income.
+                    </p>
+                  ) : (
+                    <p className="text-[11px] text-[var(--text-muted)] mt-1">Variable income buffers a larger emergency reserve.</p>
+                  )}
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
                 <div>
                   <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--text-main)] mb-1.5">
-                    Fixed Living Expenses (₹/mo)
+                    Fixed Monthly Expenses (₹/mo)
+                    <HelpTooltip
+                      content="Non-negotiable survival expenses: rent, society maintenance, grocery bills, utilities, school fees, and medical maintenance."
+                      whereToFind="Review your average monthly bank account debit statements."
+                    />
                   </label>
                   <input
                     type="number"
@@ -849,6 +903,10 @@ export default function Questionnaire() {
                 <div>
                   <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--text-main)] mb-1.5">
                     Discretionary Expenses (₹/mo)
+                    <HelpTooltip
+                      content="Lifestyle and leisure spending: dining out, shopping, entertainment subscriptions, weekend travel, and hobbies."
+                      whereToFind="Check your monthly credit card statements and UPI spends."
+                    />
                   </label>
                   <input
                     type="number"
@@ -955,7 +1013,13 @@ export default function Questionnaire() {
               <div className="p-4 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] space-y-3">
                 <div className="flex items-center justify-between">
                   <div>
-                    <h4 className="text-xs font-bold uppercase tracking-wider text-[var(--text-main)]">Employees' Provident Fund (EPF)</h4>
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-[var(--text-main)] flex items-center">
+                      Employees' Provident Fund (EPF)
+                      <HelpTooltip
+                        content="Mandatory retirement benefit for Indian salaried employees. Earns government-fixed compounding interest (currently 8.25% p.a.)."
+                        whereToFind="Log in to EPFO Member Passbook portal or check your UAN passbook app (Umang)."
+                      />
+                    </h4>
                     <p className="text-[11px] text-[var(--text-muted)]">Government-backed 8.25% fixed statutory compounding.</p>
                   </div>
                   <input
@@ -1005,7 +1069,13 @@ export default function Questionnaire() {
               <div className="p-4 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] space-y-3">
                 <div className="flex items-center justify-between">
                   <div>
-                    <h4 className="text-xs font-bold uppercase tracking-wider text-[var(--text-main)]">Public Provident Fund (PPF)</h4>
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-[var(--text-main)] flex items-center">
+                      Public Provident Fund (PPF)
+                      <HelpTooltip
+                        content="15-year sovereign-backed savings scheme with Exempt-Exempt-Exempt (EEE) tax status (currently 7.10% p.a.)."
+                        whereToFind="Check your PPF account passbook in SBI, Post Office, or private bank net banking."
+                      />
+                    </h4>
                     <p className="text-[11px] text-[var(--text-muted)]">Tax-exempt EEE compounding fixed income.</p>
                   </div>
                   <input
@@ -1045,7 +1115,13 @@ export default function Questionnaire() {
               <div className="p-4 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] space-y-3">
                 <div className="flex items-center justify-between">
                   <div>
-                    <h4 className="text-xs font-bold uppercase tracking-wider text-[var(--text-main)]">National Pension System (NPS Tier-1)</h4>
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-[var(--text-main)] flex items-center">
+                      National Pension System (NPS Tier-1)
+                      <HelpTooltip
+                        content="PFRDA pension account offering additional ₹50,000 tax deduction under Sec 80CCD(1B) with low-cost equity and debt exposure."
+                        whereToFind="Log in to Protean (NSDL) CRA or KFintech CRA using your PRAN number."
+                      />
+                    </h4>
                     <p className="text-[11px] text-[var(--text-muted)]">PFRDA-regulated market linked pension with 60% tax-free lump sum.</p>
                   </div>
                   <input
@@ -1091,6 +1167,53 @@ export default function Questionnaire() {
                   </div>
                 )}
               </div>
+
+              {/* VPF */}
+              <div className="p-4 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] space-y-3">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-[var(--text-main)] flex items-center">
+                      Voluntary Provident Fund (VPF)
+                      <HelpTooltip
+                        content="Voluntary contributions made by you over and above the mandatory 12% EPF, earning the same sovereign 8.25% interest rate."
+                        whereToFind="Check your salary slip deductions under 'VPF' or your EPFO passbook voluntary ledger."
+                      />
+                    </h4>
+                    <p className="text-[11px] text-[var(--text-muted)]">Additional voluntary EPF contributions earning sovereign 8.25% tax-advantaged return.</p>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={form.has_vpf}
+                    onChange={(e) => set('has_vpf', e.target.checked)}
+                    className="rounded"
+                  />
+                </div>
+                {form.has_vpf && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+                    <div>
+                      <label className="block text-[10px] text-[var(--text-muted)] uppercase mb-1">Accumulated VPF Balance (₹)</label>
+                      <input
+                        type="number"
+                        value={form.vpf.balance}
+                        onChange={(e) => setNested('vpf', 'balance', e.target.value)}
+                        placeholder="100000"
+                        className="w-full p-2 text-xs rounded font-mono"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] text-[var(--text-muted)] uppercase mb-1">Monthly Contribution (₹/mo)</label>
+                      <input
+                        type="number"
+                        value={form.vpf.monthly_contribution}
+                        onChange={(e) => setNested('vpf', 'monthly_contribution', e.target.value)}
+                        placeholder="5000"
+                        className="w-full p-2 text-xs rounded font-mono"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+
             </div>
           )}
 
@@ -1105,7 +1228,13 @@ export default function Questionnaire() {
               <div className="p-4 rounded-lg border border-[var(--border-hairline)] space-y-3">
                 <div className="flex items-center justify-between">
                   <div>
-                    <h4 className="text-xs font-bold uppercase tracking-wider text-[var(--text-main)]">Pure Term Life Insurance</h4>
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-[var(--text-main)] flex items-center">
+                      Pure Term Life Insurance
+                      <HelpTooltip
+                        content="Pure term life insurance covers the loss of family income in the event of an untimely death. Fiduciary standard recommends 10–15× annual income. Exclude traditional endowment/ULIP policies."
+                        whereToFind="Check your term insurance policy document for 'Sum Assured'."
+                      />
+                    </h4>
                     <p className="text-[11px] text-[var(--text-muted)]">Benchmark: 10× to 15× annual income sum assured.</p>
                   </div>
                   <input
@@ -1236,7 +1365,12 @@ export default function Questionnaire() {
                       </div>
 
                       <div>
-                        <label className="block text-[10px] text-[var(--text-muted)] uppercase mb-1">Timeline (Years)</label>
+                        <label className="block text-[10px] text-[var(--text-muted)] uppercase mb-1">
+                        Timeline (Years)
+                        <HelpTooltip
+                          content="Number of years from today when you will need to spend this corpus."
+                        />
+                      </label>
                         <input
                           type="number"
                           required
@@ -1366,7 +1500,7 @@ export default function Questionnaire() {
               ) : (
                 <>
                   <span>
-                    {step === 7 ? 'Generate Fiduciary Blueprint' : step === 2 && currentRiskQ < 7 ? 'Next Question' : 'Continue'}
+                    {step === 7 ? 'Build My Personal Wealth Plan' : step === 2 && currentRiskQ < 7 ? 'Next Question' : 'Continue'}
                   </span>
                   <span className="material-symbols-outlined text-[16px]">
                     {step === 7 ? 'analytics' : 'arrow_forward'}

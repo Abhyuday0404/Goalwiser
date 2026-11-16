@@ -44,12 +44,59 @@ app.add_middleware(
 
 from backend.database import init_db
 from backend.auth import router as auth_router
+from backend.portfolio_routes import router as portfolio_router
+try:
+    from apscheduler.schedulers.asyncio import AsyncIOScheduler
+    from apscheduler.triggers.cron import CronTrigger
+    HAS_APSCHEDULER = True
+    scheduler = AsyncIOScheduler()
+except ImportError:
+    HAS_APSCHEDULER = False
+    scheduler = None
 
 app.include_router(auth_router)
+app.include_router(portfolio_router)
+
+async def scheduled_9pm_amfi_sync():
+    """Daily 9:00 PM IST background job: Sync AMFI closing NAVs & run Sentinel Agent."""
+    from backend.database import AsyncSessionLocal, User
+    from backend.sentinel import evaluate_portfolio_and_run_sentinel
+    from sqlalchemy import select
+    
+    print("[SENTINEL 9:00 PM IST] Running daily AMFI closing NAV sync and portfolio evaluation...")
+    async with AsyncSessionLocal() as db:
+        users = (await db.execute(select(User))).scalars().all()
+        for u in users:
+            try:
+                await evaluate_portfolio_and_run_sentinel(user_id=u.id, db=db, force_sync_amfi=True)
+            except Exception as e:
+                print(f"[SENTINEL] Sync error for user {u.id}: {e}")
+    print("[SENTINEL 9:00 PM IST] All portfolios synchronized successfully.")
+
 
 @app.on_event("startup")
 async def on_startup():
     await init_db()
+    if HAS_APSCHEDULER and scheduler:
+        try:
+            scheduler.add_job(
+                scheduled_9pm_amfi_sync,
+                CronTrigger(hour=21, minute=0, timezone="Asia/Kolkata"),
+                id="daily_9pm_amfi_sync",
+                replace_existing=True
+            )
+            scheduler.start()
+            print("[SENTINEL] Background APScheduler active: Daily 9:00 PM IST AMFI sync registered.")
+        except Exception as e:
+            print(f"[SENTINEL] APScheduler start notice: {e}")
+    else:
+        print("[SENTINEL] APScheduler not detected; background cron will use API sync endpoints.")
+
+
+@app.on_event("shutdown")
+async def on_shutdown():
+    if HAS_APSCHEDULER and scheduler and scheduler.running:
+        scheduler.shutdown(wait=False)
 
 @app.exception_handler(RequestValidationError)
 async def validation_exception_handler(request: Request, exc: RequestValidationError):
@@ -233,6 +280,28 @@ class AnalyzeResponse(BaseModel):
     user_age: int = Field(30, description="User's current age")
     retirement_age: int = Field(60, description="User's target retirement age")
     monthly_income: float = Field(0.0, description="User's gross monthly income for tax slab derivation")
+    is_post_job_retired: bool = Field(False, description="Whether the user is 60+ and formerly salaried (post-employment decumulation)")
+    income_type: str = Field("fixed", description="Income nature (fixed or variable)")
+    liquid_savings: float = Field(0.0, description="Liquid savings buffer")
+    existing_debt_corpus: float = Field(0.0, description="Aggregated debt/EPF/PPF corpus")
+    existing_equity_corpus: float = Field(0.0, description="Aggregated equity corpus")
+    monte_carlo_results: Optional[Dict[str, Any]] = None
+    negotiation: Optional[Dict[str, Any]] = Field(None, description="Goal Negotiator audit trail (infeasible plans only)")
+
+
+class MonteCarloRequest(BaseModel):
+    monthly_sip: float = Field(..., ge=0)
+    current_savings: float = Field(0.0, ge=0)
+    equity_pct: float = Field(60.0, ge=0, le=100)
+    debt_pct: float = Field(30.0, ge=0, le=100)
+    gold_pct: float = Field(6.0, ge=0, le=100)
+    reit_pct: float = Field(4.0, ge=0, le=100)
+    user_age: int = Field(30, ge=18, le=90)
+    retirement_age: int = Field(60, ge=40, le=85)
+    target_inflated_goal: float = Field(0.0, ge=0)
+    timeline_years: int = Field(10, ge=1, le=50)
+    stress_scenario: str = Field("base", description="base | early_crash | stagflation")
+    num_simulations: int = Field(1000, ge=100, le=5000)
 
 
 # ── In-memory chat storage ─────────────────────────────────────────────────────
@@ -365,6 +434,13 @@ async def analyze(payload: AnalyzeRequest):
                         user_age=input_state.get("user_age", 30),
                         retirement_age=input_state.get("retirement_age", 60),
                         monthly_income=input_state.get("section_b", {}).get("monthly_income", 0.0),
+                        is_post_job_retired=final_state.get("is_post_job_retired", False),
+                        income_type=input_state.get("section_b", {}).get("income_type", "fixed"),
+                        liquid_savings=input_state.get("section_b", {}).get("liquid_savings", 0.0),
+                        existing_debt_corpus=final_state.get("existing_debt_corpus", 0.0),
+                        existing_equity_corpus=final_state.get("existing_equity_corpus", 0.0),
+                        monte_carlo_results=final_state.get("monte_carlo_results"),
+                        negotiation=final_state.get("negotiation"),
                     ).model_dump()
                     yield f"data: {json.dumps({'type': 'complete', 'report': response_data})}\n\n"
                 else:
@@ -373,6 +449,34 @@ async def analyze(payload: AnalyzeRequest):
             yield f"data: {json.dumps({'type': 'error', 'detail': str(e)})}\n\n"
 
     return StreamingResponse(event_generator(), media_type="text/event-stream")
+
+
+@app.post("/api/monte-carlo", tags=["analysis"])
+def run_monte_carlo_endpoint(payload: MonteCarloRequest):
+    """
+    On-demand Monte Carlo stress testing simulator.
+    Allows live toggle of stress scenarios (base, early_crash, stagflation)
+    and custom asset allocations.
+    """
+    from backend.tools.monte_carlo_engine import run_monte_carlo_simulation
+    try:
+        results = run_monte_carlo_simulation(
+            monthly_sip=payload.monthly_sip,
+            current_savings=payload.current_savings,
+            equity_pct=payload.equity_pct,
+            debt_pct=payload.debt_pct,
+            gold_pct=payload.gold_pct,
+            reit_pct=payload.reit_pct,
+            user_age=payload.user_age,
+            retirement_age=payload.retirement_age,
+            target_inflated_goal=payload.target_inflated_goal,
+            timeline_years=payload.timeline_years,
+            stress_scenario=payload.stress_scenario,
+            num_simulations=payload.num_simulations,
+        )
+        return results
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Monte Carlo simulation failed: {str(exc)}")
 
 
 @app.get("/api/chat", response_model=List[ChatMessage], tags=["chat"])

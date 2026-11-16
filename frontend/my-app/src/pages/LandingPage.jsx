@@ -193,11 +193,10 @@ export default function LandingPage() {
                 key={item.id}
                 href={`#${item.id}`}
                 onClick={(e) => scrollToSection(e, item.id)}
-                className={`transition-colors py-1 ${
-                  activeNav === item.id
+                className={`transition-colors py-1 ${activeNav === item.id
                     ? 'text-[var(--text-main)] border-b-2 border-[var(--primary-base)] font-bold'
                     : 'hover:text-[var(--text-main)]'
-                }`}
+                  }`}
               >
                 {item.label}
               </a>
@@ -250,15 +249,15 @@ export default function LandingPage() {
             <div className="lg:col-span-7 flex flex-col gap-6">
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--text-muted)] text-xs font-medium w-fit">
                 <span className="w-1.5 h-1.5 rounded-full bg-[var(--success-emerald)]" />
-                <span>SEBI RIA-Aligned Fiduciary Architecture</span>
+                <span>100% Commission-Free · SEBI RIA Fiduciary Standard</span>
               </div>
 
               <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-[var(--text-main)] tracking-tight leading-[1.12]">
-                Grounded financial blueprints for what truly matters in life.
+                Clear, commission-free wealth planning for what truly matters in life.
               </h1>
 
               <p className="text-base sm:text-lg text-[var(--text-muted)] leading-relaxed max-w-2xl font-normal">
-                An objective, eight-agent advisory copilot designed for Indian investors. We reason across real cash flows, existing EPF/PPF/NPS holdings, 6% compounded CPI inflation, and Finance Act 2024 taxation to deliver direct, unconflicted wealth plans.
+                Know exactly when you can retire, how to protect your family, and how to fund your children's dreams. We analyze your salary, EPF, PPF, NPS, real 6% Indian inflation, and latest tax rules to give you an exact, personalized wealth roadmap.
               </p>
 
               <div className="pt-2 flex flex-col sm:flex-row gap-3">
@@ -274,7 +273,7 @@ export default function LandingPage() {
                   href="#architecture"
                   className="px-6 py-3 rounded-lg btn-secondary text-sm font-semibold flex items-center justify-center gap-2"
                 >
-                  <span>Explore 8-Agent Pipeline</span>
+                  <span>How We Plan Your Wealth</span>
                   <span className="material-symbols-outlined text-[18px]">arrow_downward</span>
                 </a>
               </div>
@@ -283,29 +282,30 @@ export default function LandingPage() {
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-6 border-t border-[var(--border-hairline)] text-xs text-[var(--text-muted)]">
                 <div className="flex items-center gap-2">
                   <span className="material-symbols-outlined text-[16px] text-[var(--success-emerald)]">check_circle</span>
-                  <span>Zero commission kickbacks</span>
+                  <span>Zero distributor kickbacks</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <span className="material-symbols-outlined text-[16px] text-[var(--success-emerald)]">check_circle</span>
-                  <span>Exact rupee reconciliation</span>
+                  <span>Exact rupee allocation</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <span className="material-symbols-outlined text-[16px] text-[var(--success-emerald)]">check_circle</span>
-                  <span>Private & fully explainable</span>
+                  <span>Confidential & ad-free</span>
                 </div>
               </div>
             </div>
 
-            {/* Right Column: Interactive Blueprint Specimen */}
+            {/* Right Column: Real-World Plan Specimen */}
             <div className="lg:col-span-5">
               <div className="card-fiduciary p-6 md:p-7 space-y-6">
                 <div className="flex justify-between items-start pb-4 border-b border-[var(--border-hairline)]">
                   <div>
-                    <span className="text-xs font-mono uppercase tracking-widest text-[var(--text-muted)]">Fiduciary Blueprint</span>
-                    <h3 className="text-base font-bold text-[var(--text-main)] mt-0.5">Retirement & Child Education</h3>
+                    <span className="text-xs font-mono uppercase tracking-widest text-[var(--text-muted)]">Client Plan Specimen</span>
+                    <h3 className="text-base font-bold text-[var(--text-main)] mt-0.5">Rahul (32) & Pooja (30) · Bengaluru</h3>
+                    <p className="text-[11px] text-[var(--text-subtle)] mt-0.5">Dream Home in 6 Yrs + Retirement at 55</p>
                   </div>
                   <span className="badge-emerald font-mono">
-                    Feasible Plan
+                    Plan Feasible
                   </span>
                 </div>
 
@@ -344,7 +344,7 @@ export default function LandingPage() {
                 {/* Monthly Surplus Allocation */}
                 <div className="pt-4 border-t border-[var(--border-hairline)] flex items-center justify-between">
                   <div>
-                    <span className="text-[11px] font-semibold text-[var(--text-muted)] uppercase tracking-wider">Required Monthly SIP</span>
+                    <span className="text-[11px] font-semibold text-[var(--text-muted)] uppercase tracking-wider">Recommended Monthly SIP</span>
                     <div className="text-lg font-bold font-mono text-[var(--text-main)] tabular-nums">
                       ₹ 32,500 <span className="text-xs font-normal text-[var(--text-muted)] font-sans">/ month</span>
                     </div>
@@ -367,14 +367,14 @@ export default function LandingPage() {
             {/* Section Heading */}
             <div className="max-w-3xl">
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-muted)] text-xs font-medium mb-3">
-                <span className="material-symbols-outlined text-[16px] text-[var(--primary-base)]">hub</span>
-                <span>Coordinated Multi-Agent Architecture</span>
+                <span className="material-symbols-outlined text-[16px] text-[var(--primary-base)]">verified</span>
+                <span>The Lakshya Advisory Method</span>
               </div>
               <h2 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-[var(--text-main)] tracking-tight">
-                Eight specialized domain agents working as your personal wealth committee.
+                Eight specialized planning stages acting as your personal wealth committee.
               </h2>
               <p className="text-sm sm:text-base text-[var(--text-muted)] mt-2.5 leading-relaxed">
-                Rather than relying on a single generic prompt or rigid calculator, GoalWiser decomposes financial reasoning into dedicated, verified deterministic steps with mathematical proofs.
+                Rather than relying on a generic sales pitch or a rigid calculator, Lakshya breaks down financial planning into eight verified steps, ensuring every rupee is protected and strategically invested.
               </p>
             </div>
 
@@ -387,15 +387,13 @@ export default function LandingPage() {
                     <button
                       key={agent.step}
                       onClick={() => setSelectedAgentIdx(idx)}
-                      className={`px-3 py-2 rounded-lg text-left transition-all duration-150 flex items-center gap-2 cursor-pointer border ${
-                        isSelected
+                      className={`px-3 py-2 rounded-lg text-left transition-all duration-150 flex items-center gap-2 cursor-pointer border ${isSelected
                           ? 'bg-[var(--primary-base)] text-[var(--primary-text)] border-transparent shadow-xs font-bold'
                           : 'bg-[var(--bg-surface)] text-[var(--text-muted)] border-[var(--border-hairline)] hover:border-[var(--border-subtle)] hover:text-[var(--text-main)]'
-                      }`}
+                        }`}
                     >
-                      <span className={`text-[11px] font-mono font-bold ${
-                        isSelected ? 'text-[var(--primary-text)]' : 'text-[var(--text-subtle)]'
-                      }`}>
+                      <span className={`text-[11px] font-mono font-bold ${isSelected ? 'text-[var(--primary-text)]' : 'text-[var(--text-subtle)]'
+                        }`}>
                         {agent.step}
                       </span>
                       <span className="text-xs font-medium whitespace-nowrap">{agent.title}</span>
@@ -415,18 +413,16 @@ export default function LandingPage() {
                     <div
                       key={agent.step}
                       onClick={() => setSelectedAgentIdx(idx)}
-                      className={`p-3.5 rounded-xl border transition-all cursor-pointer flex items-center justify-between ${
-                        isSelected
+                      className={`p-3.5 rounded-xl border transition-all cursor-pointer flex items-center justify-between ${isSelected
                           ? 'bg-[var(--bg-surface)] border-[var(--primary-base)] shadow-md'
                           : 'bg-[var(--bg-surface)]/60 border-[var(--border-hairline)] hover:bg-[var(--bg-surface)] hover:border-[var(--border-subtle)]'
-                      }`}
+                        }`}
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        <div className={`w-9 h-9 rounded-lg flex items-center justify-center flex-shrink-0 transition-colors ${
-                          isSelected
+                        <div className={`w-9 h-9 rounded-lg flex items-center justify-center flex-shrink-0 transition-colors ${isSelected
                             ? 'bg-[var(--primary-base)] text-[var(--primary-text)] shadow-xs'
                             : 'bg-[var(--bg-subtle)] text-[var(--text-muted)] border border-[var(--border-hairline)]'
-                        }`}>
+                          }`}>
                           <span className="material-symbols-outlined text-[20px]">{agent.icon}</span>
                         </div>
                         <div className="min-w-0">
@@ -434,17 +430,15 @@ export default function LandingPage() {
                             <span className="text-[10px] font-mono font-bold text-[var(--text-subtle)]">STAGE {agent.step}</span>
                             <span className="text-[10px] font-mono text-[var(--text-muted)] hidden sm:inline">· {agent.phase.split(':')[0]}</span>
                           </div>
-                          <h3 className={`text-xs sm:text-sm font-bold truncate ${
-                            isSelected ? 'text-[var(--text-main)]' : 'text-[var(--text-muted)]'
-                          }`}>
+                          <h3 className={`text-xs sm:text-sm font-bold truncate ${isSelected ? 'text-[var(--text-main)]' : 'text-[var(--text-muted)]'
+                            }`}>
                             {agent.title}
                           </h3>
                         </div>
                       </div>
 
-                      <span className={`material-symbols-outlined text-[18px] transition-transform ${
-                        isSelected ? 'text-[var(--primary-base)] translate-x-0.5' : 'text-[var(--text-subtle)] opacity-40'
-                      }`}>
+                      <span className={`material-symbols-outlined text-[18px] transition-transform ${isSelected ? 'text-[var(--primary-base)] translate-x-0.5' : 'text-[var(--text-subtle)] opacity-40'
+                        }`}>
                         arrow_forward
                       </span>
                     </div>
@@ -488,11 +482,11 @@ export default function LandingPage() {
                     </p>
                   </div>
 
-                  {/* Deterministic Mathematical Formula Box */}
+                  {/* Verified Financial Logic Box */}
                   <div className="p-4 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-hairline)] space-y-1.5 font-mono">
                     <div className="flex justify-between items-center text-[10px] uppercase tracking-wider text-[var(--text-muted)] font-bold">
-                      <span>Reasoning Contract / Mathematical Engine</span>
-                      <span className="text-[var(--primary-base)] dark:text-[var(--primary-hover)]">Deterministic</span>
+                      <span className="font-sans">Verified Financial Logic & Formula</span>
+                      <span className="text-[var(--primary-base)] dark:text-[var(--primary-hover)] font-sans">Exact Calculation</span>
                     </div>
                     <p className="text-xs sm:text-sm text-[var(--text-main)] font-semibold break-all">
                       {activeAgent.formula}
@@ -500,14 +494,14 @@ export default function LandingPage() {
                   </div>
 
                   {/* Inputs & Outputs Flow */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-                    <div className="p-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] space-y-1.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs font-sans">
+                    <div className="p-3.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] space-y-2">
                       <span className="text-[10px] font-mono font-bold text-[var(--text-muted)] uppercase block">
-                        Input Parameters
+                        What We Analyze
                       </span>
-                      <ul className="space-y-1">
+                      <ul className="space-y-1.5">
                         {activeAgent.inputs.map((inp, idx) => (
-                          <li key={idx} className="flex items-center gap-1.5 text-[var(--text-main)] font-medium">
+                          <li key={idx} className="flex items-center gap-2 text-[var(--text-main)] font-medium">
                             <span className="w-1.5 h-1.5 rounded-full bg-[var(--text-subtle)]" />
                             <span>{inp}</span>
                           </li>
@@ -515,13 +509,13 @@ export default function LandingPage() {
                       </ul>
                     </div>
 
-                    <div className="p-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] space-y-1.5">
+                    <div className="p-3.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] space-y-2">
                       <span className="text-[10px] font-mono font-bold text-[var(--success-emerald)] uppercase block">
-                        Verified Output Artifacts
+                        What You Receive
                       </span>
-                      <ul className="space-y-1">
+                      <ul className="space-y-1.5">
                         {activeAgent.outputs.map((out, idx) => (
-                          <li key={idx} className="flex items-center gap-1.5 text-[var(--text-main)] font-medium">
+                          <li key={idx} className="flex items-center gap-2 text-[var(--text-main)] font-medium">
                             <span className="w-1.5 h-1.5 rounded-full bg-[var(--success-emerald)]" />
                             <span>{out}</span>
                           </li>
@@ -531,15 +525,15 @@ export default function LandingPage() {
                   </div>
 
                   {/* Fiduciary Guarantee Box */}
-                  <div className="p-3 rounded-lg bg-[var(--success-subtle)] border border-[var(--success-emerald)]/20 text-xs text-[var(--text-main)] flex items-start gap-2.5">
+                  <div className="p-3.5 rounded-lg bg-[var(--success-subtle)] border border-[var(--success-emerald)]/20 text-xs text-[var(--text-main)] flex items-start gap-2.5">
                     <span className="material-symbols-outlined text-[18px] text-[var(--success-emerald)] flex-shrink-0 mt-0.5">
                       verified
                     </span>
                     <div>
-                      <strong className="text-[var(--success-emerald)] font-bold text-[11px] uppercase tracking-wider block">
-                        Fiduciary Verification Standard
+                      <strong className="text-[var(--success-emerald)] font-bold text-[11px] uppercase tracking-wider block font-sans">
+                        Our Quality Guarantee
                       </strong>
-                      <span className="text-[11px] leading-relaxed text-[var(--text-main)]">
+                      <span className="text-xs leading-relaxed text-[var(--text-main)] font-sans">
                         {activeAgent.guarantee}
                       </span>
                     </div>

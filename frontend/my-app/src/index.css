@@ -1,5 +1,11 @@
 @import "tailwindcss";
 
+@theme {
+  --font-sans: 'Sora', system-ui, -apple-system, sans-serif;
+  --font-heading: 'Bricolage Grotesque', system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', monospace;
+}
+
 :root {
   /* Warm Cashmere & Forest Spruce Fiduciary Palette */
   --bg-canvas: #fbf9f5;
@@ -47,35 +53,35 @@
 }
 
 html.dark {
-  /* Deep Obsidian & Luminous Sage Palette */
-  --bg-canvas: #090c0b;
-  --bg-surface: #111514;
-  --bg-subtle: #171d1b;
-  --bg-muted: #202825;
+  /* Warm Espresso & Dignified Sage Dark Palette */
+  --bg-canvas: #0c0f0e;
+  --bg-surface: #141817;
+  --bg-subtle: #1a201e;
+  --bg-muted: #242c2a;
 
-  --text-main: #f2f5f4;
-  --text-muted: #93a39e;
-  --text-subtle: #61726d;
+  --text-main: #f5f7f6;
+  --text-muted: #9aa8a3;
+  --text-subtle: #687974;
 
-  --border-hairline: #1c2522;
-  --border-subtle: #293430;
+  --border-hairline: #222b28;
+  --border-subtle: #2d3834;
 
-  --primary-base: #10b981;
-  --primary-hover: #34d399;
-  --primary-subtle: rgba(16, 185, 129, 0.12);
-  --primary-text: #05241c;
+  --primary-base: #2ec486;
+  --primary-hover: #3dd697;
+  --primary-subtle: rgba(46, 196, 134, 0.14);
+  --primary-text: #052419;
 
-  --accent-gold: #f59e0b;
-  --accent-gold-subtle: rgba(245, 158, 11, 0.12);
+  --accent-gold: #e5a93c;
+  --accent-gold-subtle: rgba(229, 169, 60, 0.14);
 
-  --success-emerald: #10b981;
-  --success-subtle: rgba(16, 185, 129, 0.12);
+  --success-emerald: #2ec486;
+  --success-subtle: rgba(46, 196, 134, 0.14);
 
-  --warning-amber: #f59e0b;
-  --warning-subtle: rgba(245, 158, 11, 0.12);
+  --warning-amber: #e5a93c;
+  --warning-subtle: rgba(229, 169, 60, 0.14);
 
   --danger-rose: #f43f5e;
-  --danger-subtle: rgba(244, 63, 94, 0.12);
+  --danger-subtle: rgba(244, 63, 94, 0.14);
 
   /* Backward Compatibility Mapping */
   --bg-color: var(--bg-canvas);
@@ -99,23 +105,30 @@ html.dark {
 body {
   background-color: var(--bg-canvas);
   color: var(--text-main);
-  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  font-family: 'Sora', system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   line-height: 1.5;
   transition: background-color 0.2s ease, color 0.2s ease;
 }
 
-h1, h2, h3, h4, h5, h6 {
-  font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  font-family: 'Bricolage Grotesque', system-ui, sans-serif;
   letter-spacing: -0.02em;
   font-weight: 700;
   color: var(--text-main);
 }
 
 /* Financial data and code typography */
-.font-mono-data, .font-mono, .tabular-nums {
-  font-family: 'Geist Mono', monospace;
+.font-mono-data,
+.font-mono,
+.tabular-nums {
+  font-family: 'IBM Plex Mono', monospace;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;
 }
@@ -126,26 +139,33 @@ h1, h2, h3, h4, h5, h6 {
   color: var(--text-main);
 }
 
-input, textarea, select {
+input,
+textarea,
+select {
   caret-color: var(--primary-base);
   font-family: inherit;
 }
 
 /* Form input styling */
-input, select, textarea {
+input,
+select,
+textarea {
   background-color: var(--bg-surface);
   color: var(--text-main);
   border: 1px solid var(--border-hairline);
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
-input:focus, select:focus, textarea:focus {
+input:focus,
+select:focus,
+textarea:focus {
   outline: none;
   border-color: var(--primary-base);
   box-shadow: 0 0 0 2px var(--primary-subtle);
 }
 
-input::placeholder, textarea::placeholder {
+input::placeholder,
+textarea::placeholder {
   color: var(--text-subtle);
   opacity: 0.8;
 }
@@ -193,7 +213,7 @@ input::placeholder, textarea::placeholder {
 .btn-primary {
   background-color: var(--primary-base);
   color: var(--primary-text);
-  font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+  font-family: 'Bricolage Grotesque', system-ui, sans-serif;
   font-weight: 600;
   border: 1px solid transparent;
   border-radius: 8px;
@@ -212,7 +232,7 @@ input::placeholder, textarea::placeholder {
   background-color: var(--bg-surface);
   color: var(--text-main);
   border: 1px solid var(--border-hairline);
-  font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+  font-family: 'Bricolage Grotesque', system-ui, sans-serif;
   font-weight: 600;
   border-radius: 8px;
   transition: all 0.15s ease;
@@ -265,8 +285,13 @@ input::placeholder, textarea::placeholder {
 
 /* Marquee Animation */
 @keyframes marquee {
-  0% { transform: translateX(0%); }
-  100% { transform: translateX(-50%); }
+  0% {
+    transform: translateX(0%);
+  }
+
+  100% {
+    transform: translateX(-50%);
+  }
 }
 
 .animate-marquee {

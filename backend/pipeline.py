@@ -27,7 +27,7 @@ import re
 from typing import TypedDict, Annotated, Any
 
 from langchain_core.messages import HumanMessage, SystemMessage
-from langgraph.graph import StateGraph, END
+from langgraph.graph import StateGraph, START, END
 
 from backend.llm_config import get_llm, invoke_with_retry
 from backend.tools.agent_tools import (
@@ -41,7 +41,9 @@ from backend.tools.agent_tools import (
     compute_asset_allocation,
 )
 from backend.tools.lookup_instruments import lookup_instruments
+from backend.negotiator import build_base, negotiate_goal
 from backend.tools.tax_engine import annotate_instruments_with_tax, compute_post_tax_return
+from backend.tools.monte_carlo_engine import run_monte_carlo_simulation
 from backend.agents import (
     RiskProfilingAgent,
     AffordabilityAgent,
@@ -70,6 +72,11 @@ class PlanState(TypedDict, total=False):
     retirement_age: int
     goal_type: str
     goal_timeline_years: float
+    # ── Retirement phase flag ──────────────────────────────────────────────────
+    # True when the person is already post-retirement from a salaried job
+    # (age >= 60 AND income_type was 'fixed'). In this mode, no new SIP
+    # contributions are expected — planning switches to corpus decumulation.
+    is_post_job_retired: bool
     # Risk Profiling outputs
     risk_score: float
     risk_profile: str
@@ -104,6 +111,9 @@ class PlanState(TypedDict, total=False):
     required_nominal_return: float
     required_real_return: float
     feasible: bool
+    weighted_timeline_years: float
+    goal_existing_corpus: float
+    negotiation: dict          # Goal Negotiator output (only when plan was infeasible)
     alternatives: list
     yearly_cashflow_schedule: list
     goal_rationale: str
@@ -124,6 +134,8 @@ class PlanState(TypedDict, total=False):
     instrument_rationale: str
     # Tax information per instrument (added by instrument_recommendation_node)
     tax_summary: dict          # High-level tax summary keyed by asset class
+    # Monte Carlo Stress Testing outputs
+    monte_carlo_results: dict  # Percentile cones, success probability, VaR
     # Final output
     final_report: str
     # Error tracking
@@ -207,6 +219,22 @@ async def _call_agent_with_tools(
     raise RuntimeError("Agent failed after all retries")
 
 
+def _primary_goal_horizon(state: PlanState) -> tuple[float, str]:
+    """
+    (timeline_years, goal_type) used by allocation / retirement logic.
+
+    SectionD carries a `goals` list and no top-level `timeline_years`, so reading
+    `section_d["timeline_years"]` silently fell back to 10 for every client.
+    Prefer the solver's cash-weighted horizon; otherwise use the first goal.
+    """
+    sd = state.get("section_d", {})
+    goals = sd.get("goals") or []
+    first = goals[0] if goals else sd
+    goal_type = str(first.get("goal_type", sd.get("goal_type", "general")))
+    timeline = state.get("weighted_timeline_years") or first.get("timeline_years") or sd.get("timeline_years") or 10
+    return float(timeline), goal_type
+
+
 # ─── Agent Nodes (Fast Hybrid Execution) ──────────────────────────────────────
 
 async def risk_node(state: PlanState) -> PlanState:
@@ -228,8 +256,22 @@ async def risk_node(state: PlanState) -> PlanState:
 
 
 async def affordability_node(state: PlanState) -> PlanState:
-    """Affordability Node — calculates monthly investable surplus and emergency fund status."""
+    """Affordability Node — calculates monthly investable surplus and emergency fund status.
+    
+    Special case: If the user is already retired from a salaried job (age >= 60 AND
+    income_type was 'fixed'), their 'monthly_income' is pension/corpus withdrawal, not
+    a salary. No new SIP contributions are expected. We set goal_contribution_monthly = 0
+    and flag is_post_job_retired = True so downstream nodes switch to decumulation logic.
+    """
     sb = state["section_b"]
+    user_age = int(sb.get("age", 30))
+    income_type = sb.get("income_type", "fixed")
+
+    # Detect post-job retirement: salaried person who has crossed retirement age
+    # In India, govt/PSU/most corporate employees retire at 60. If they are 60+ and
+    # were on a fixed salary, they are no longer receiving an employment salary.
+    is_post_job_retired = (user_age >= 60 and income_type == "fixed")
+
     result = calculate_surplus.invoke({
         "monthly_income": sb.get("monthly_income", 0),
         "income_type": sb.get("income_type", "fixed"),
@@ -248,17 +290,32 @@ async def affordability_node(state: PlanState) -> PlanState:
     else:
         ef_status = "critical"
 
+    # If post-job retired: they will NOT be making fresh SIP contributions from salary.
+    # Their corpus is already built; planning is now about managing/drawing it down.
+    goal_contribution_monthly = 0.0 if is_post_job_retired else result["goal_contribution_monthly"]
+
+    if is_post_job_retired:
+        affordability_note = (
+            f"⚠️ Post-Retirement Phase Detected (Age {user_age}, Former Salaried): "
+            f"Monthly income of ₹{sb.get('monthly_income', 0):,.0f} represents pension/corpus withdrawal, not employment salary. "
+            f"No fresh SIP contributions are expected. Planning switches to corpus preservation & systematic withdrawal (SWP). "
+            f"Monthly living expenses: ₹{result['buffered_surplus']:,.0f} surplus from existing income/corpus."
+        )
+    else:
+        affordability_note = (
+            f"Monthly surplus after expenses & debt EMIs: ₹{result['buffered_surplus']:,.0f}. "
+            f"Monthly goal allocation: ₹{result['goal_contribution_monthly']:,.0f}."
+        )
+
     return {
+        "is_post_job_retired": is_post_job_retired,
         "monthly_surplus": result["buffered_surplus"],
         "buffer_applied": result["buffer_applied"],
         "emergency_fund_status": ef_status,
         "emergency_gap_amount": result["emergency_fund_gap"],
         "emergency_contribution_monthly": result["emergency_contribution_monthly"],
-        "goal_contribution_monthly": result["goal_contribution_monthly"],
-        "affordability_rationale": (
-            f"Monthly surplus after expenses & debt EMIs: ₹{result['buffered_surplus']:,.0f}. "
-            f"Monthly goal allocation: ₹{result['goal_contribution_monthly']:,.0f}."
-        ),
+        "goal_contribution_monthly": goal_contribution_monthly,
+        "affordability_rationale": affordability_note,
     }
 
 
@@ -275,7 +332,7 @@ async def retirement_node(state: PlanState) -> PlanState:
         "user_age": sb.get("age", 30),
         "retirement_age": sb.get("retirement_age", 60),
         "goal_type": sd.get("goal_type", "general"),
-        "goal_timeline_years": sd.get("timeline_years", 10),
+        "goal_timeline_years": _primary_goal_horizon(state)[0],
         "epf": sc.get("epf", {"balance": 0, "monthly_employee": 0, "monthly_employer": 0}),
         "ppf": sc.get("ppf", {"balance": 0, "monthly_contribution": 0}),
         "nps": sc.get("nps", {"balance": 0, "monthly_contribution": 0, "mode": "auto", "equity_pct_if_active": 50}),
@@ -312,8 +369,8 @@ async def retirement_node(state: PlanState) -> PlanState:
             f"for goal funding. Annuity income is taxable at slab rate."
         )
     else:  # default_60_40 (PFRDA default)
-        nps_action = "grow_untouched" if ("retire" in primary_goal or sd.get("timeline_years", 10) >= years_to_ret) else "avoid_unless_shortfall"
-        count = "retire" in primary_goal or sd.get("timeline_years", 10) >= years_to_ret
+        nps_action = "grow_untouched" if ("retire" in primary_goal or _primary_goal_horizon(state)[0] >= years_to_ret) else "avoid_unless_shortfall"
+        count = "retire" in primary_goal or _primary_goal_horizon(state)[0] >= years_to_ret
         nps_rationale = (
             f"Strategy A (PFRDA Default): At retirement, 60% of corpus (₹{nps_balance * 0.6:,.0f}) is "
             f"withdrawn tax-free (Sec 10(12A)). Remaining 40% (₹{nps_balance * 0.4:,.0f}) mandatorily "
@@ -400,15 +457,19 @@ async def goal_planning_node(state: PlanState) -> PlanState:
         "retirement_age": retire_age,
     })
 
+    is_post_job_retired = state.get("is_post_job_retired", False)
+    effective_retire_age = user_age if is_post_job_retired else retire_age
+    effective_gcm = 0.0 if is_post_job_retired else state.get("goal_contribution_monthly", 0)
+
     schedule_result = build_yearly_cashflow_schedule.invoke({
         "goals": goals_list,
         "lumpsum_inflows": inflows,
         "inflation_rate": inflation,
         "user_age": user_age,
-        "retirement_age": retire_age,
+        "retirement_age": effective_retire_age,
         "life_expectancy_age": 75,
         "nps_balance": nps_bal,
-        "monthly_surplus": state.get("goal_contribution_monthly", 0),
+        "monthly_surplus": effective_gcm,
     })
 
     sr_result = solve_required_return.invoke({
@@ -419,22 +480,22 @@ async def goal_planning_node(state: PlanState) -> PlanState:
         "risk_profile": state.get("risk_profile", "Moderate"),
     })
     
+    # Feasible -> nothing to negotiate. Infeasible -> the Goal Negotiator node fills
+    # `alternatives` with solver-computed options (see goal_negotiation_node).
     alts = [
         {"type": "extended_timeline", "extra_years": None, "new_timeline_years": None, "description": "Plan is currently feasible."},
         {"type": "reduced_goal", "reduced_amount": None, "reduction_pct": None, "description": "No reduction needed."},
         {"type": "increased_contribution", "additional_monthly": None, "new_monthly_total": None, "description": "Current contribution meets target."},
-    ] if sr_result["feasible"] else [
-        {"type": "extended_timeline", "extra_years": 3, "new_timeline_years": it_result["weighted_timeline_years"] + 3, "description": "Extend target timeline by 3 years."},
-        {"type": "reduced_goal", "reduced_amount": it_result["total_inflated_target"] * 0.85, "reduction_pct": 15, "description": "Adjust target amount by 15%."},
-        {"type": "increased_contribution", "additional_monthly": state.get("goal_contribution_monthly", 0) * 0.3, "new_monthly_total": state.get("goal_contribution_monthly", 0) * 1.3, "description": "Increase monthly investment contribution by 30%."},
-    ]
-    
+    ] if sr_result["feasible"] else []
+
     return {
         "inflated_target": it_result["total_inflated_target"],
         "net_amount_needed": it_result["total_net_amount_needed"],
         "required_nominal_return": sr_result["required_nominal_return"],
         "required_real_return": sr_result["required_real_return"],
         "feasible": sr_result["feasible"],
+        "weighted_timeline_years": it_result["weighted_timeline_years"],
+        "goal_existing_corpus": existing_corpus,
         "alternatives": alts,
         "yearly_cashflow_schedule": schedule_result,
         "goal_rationale": (
@@ -445,19 +506,84 @@ async def goal_planning_node(state: PlanState) -> PlanState:
     }
 
 
+async def goal_negotiation_node(state: PlanState) -> PlanState:
+    """
+    Goal Negotiator - runs only for infeasible plans (conditional edge).
+
+    An LLM agent explores delay / reduce / save-more combinations through a
+    solver tool; code enforces the limits and picks the result. Falls back to a
+    deterministic search if the LLM is unavailable. See backend/negotiator.py.
+    """
+    sb = state.get("section_b", {})
+    base = build_base(
+        net_amount_needed=state.get("net_amount_needed", 0.0),
+        timeline_years=state.get("weighted_timeline_years", 10.0),
+        monthly_contribution=state.get("goal_contribution_monthly", 0.0),
+        existing_corpus=state.get("goal_existing_corpus", 0.0),
+        risk_profile=state.get("risk_profile", "Moderate"),
+        inflation_rate=state.get("assumed_inflation_rate", 0.06),
+        discretionary_expenses=sb.get("discretionary_expenses", 0.0),
+    )
+    try:
+        llm = get_llm()
+    except Exception:
+        llm = None
+    result = await negotiate_goal(base, state.get("inflated_target", 0.0), llm=llm)
+    return {
+        "negotiation": {k: v for k, v in result.items() if k != "alternatives"},
+        "alternatives": result["alternatives"],
+    }
+
+
+def route_after_goal_planning(state: PlanState) -> str:
+    """Conditional edge: only infeasible plans go through the Goal Negotiator."""
+    return "asset_allocation" if state.get("feasible", True) else "goal_negotiation"
+
+
 async def asset_allocation_node(state: PlanState) -> PlanState:
-    """Asset Allocation Node — determines optimal asset distribution."""
+    """Asset Allocation Node — determines optimal asset distribution and runs Monte Carlo simulation."""
     sb = state.get("section_b", {})
     sd = state.get("section_d", {})
     
+    horizon_years, primary_goal_type = _primary_goal_horizon(state)
     result = compute_asset_allocation.invoke({
         "risk_profile": state.get("risk_profile", "Moderate"),
         "user_age": sb.get("age", 30),
-        "timeline_years": sd.get("timeline_years", 10),
+        "timeline_years": horizon_years,
         "retirement_cushion_strength": state.get("retirement_cushion_strength", "moderate"),
-        "goal_type": sd.get("goal_type", "general"),
+        "goal_type": primary_goal_type,
         "feasible": state.get("feasible", True),
     })
+
+    # Run Monte Carlo Simulation across 1,000 randomized market paths
+    is_post_job_retired = state.get("is_post_job_retired", False)
+    gcm = float(state.get("goal_contribution_monthly") or state.get("monthly_surplus") or 0.0)
+    # Post-job retired: no new SIP contributions — corpus compounds & decumulates only
+    if is_post_job_retired:
+        gcm = 0.0
+    current_savings = float(state.get("existing_debt_corpus", 0) + state.get("existing_equity_corpus", 0))
+    inflated_target = float(state.get("inflated_target", 0))
+    timeline = int(round(horizon_years))
+    user_age = int(sb.get("age", 30))
+    retire_age = int(sb.get("retirement_age", 60))
+    # If already retired, Monte Carlo starts with zero working months (all corpus, no new SIP)
+    effective_retire_age = user_age if is_post_job_retired else retire_age
+    sched = state.get("yearly_cashflow_schedule", [])
+
+    mc_results = run_monte_carlo_simulation(
+        monthly_sip=gcm,
+        current_savings=current_savings,
+        equity_pct=result["equity_pct"],
+        debt_pct=result["debt_pct"],
+        gold_pct=result["gold_pct"],
+        reit_pct=result["reit_pct"],
+        user_age=user_age,
+        retirement_age=effective_retire_age,
+        target_inflated_goal=inflated_target,
+        timeline_years=timeline,
+        milestone_schedule=sched,
+        num_simulations=1000,
+    )
     
     return {
         "equity_pct": result["equity_pct"],
@@ -471,6 +597,7 @@ async def asset_allocation_node(state: PlanState) -> PlanState:
             f"Target Allocation: {result['equity_pct']}% Equity, {result['debt_pct']}% Debt, "
             f"{result['gold_pct']}% Gold, {result['reit_pct']}% REITs."
         ),
+        "monte_carlo_results": mc_results,
     }
 
 
@@ -483,7 +610,7 @@ async def instrument_recommendation_node(state: PlanState) -> PlanState:
     sd = state.get("section_d", {})
     gcm = float(state.get("goal_contribution_monthly") or state.get("monthly_surplus") or 0.0)
     profile = state.get("risk_profile", "Moderate")
-    timeline = float(sd.get("timeline_years", 10))
+    timeline = _primary_goal_horizon(state)[0]
 
     eq_pct = float(state.get("equity_pct", 60.0))
     debt_pct = float(state.get("debt_pct", 30.0))
@@ -626,47 +753,137 @@ async def instrument_recommendation_node(state: PlanState) -> PlanState:
 
 
 async def explanation_node(state: PlanState) -> PlanState:
-    """Explanation Node — synthesizes the complete personalized strategy report using the LLM."""
+    """Explanation Node — synthesizes the full personalized strategy report using Ollama LLM."""
     sd = state.get("section_d", {})
     sb = state.get("section_b", {})
-    gcm = float(state.get("goal_contribution_monthly") or state.get("monthly_surplus") or 0.0)
+    is_post_job_retired = state.get("is_post_job_retired", False)
+    gcm = float(state.get("goal_contribution_monthly") or 0.0)
+    if is_post_job_retired:
+        gcm = 0.0  # No fresh SIP — corpus decumulation mode
     eq = state.get("equity_pct", 60)
     dt = state.get("debt_pct", 30)
     gd = state.get("gold_pct", 6)
     re = state.get("reit_pct", 4)
     feasible = state.get("feasible", True)
 
+    retirement_phase_note = ""
+    if is_post_job_retired:
+        retirement_phase_note = (
+            f"\n⚠️ POST-RETIREMENT PHASE: Client is {sb.get('age', 60)} years old, formerly salaried. "
+            f"No new salary/SIP contributions expected. Strategy shifts to corpus preservation, "
+            f"systematic withdrawal (SWP), and income generation from existing assets."
+        )
+
+    prompt_context = f"""
+Please generate a comprehensive, highly personalized Fiduciary Wealth Blueprint based on the following verified client data:
+{retirement_phase_note}
+
+## 1. Client & Risk Temperament
+- Age: {sb.get('age', 30)} {'(POST-RETIREMENT — formerly salaried)' if is_post_job_retired else f'(Target Retirement Age: {sb.get("retirement_age", 60)})'}
+- Behavioral Risk Profile: {state.get('risk_profile', 'Moderate')} (Calculated Score: {state.get('risk_score', 3.0):.2f}/5.0)
+- Inconsistencies Flagged: {state.get('inconsistencies_found', False)} ({state.get('inconsistency_notes') or 'None'})
+- Risk Rationale: {state.get('risk_rationale', '')}
+
+## 2. Cash Flow & Affordability
+- Monthly Income (Pension/Withdrawal): ₹{state.get('monthly_surplus', 0):,.0f}
+- Emergency Fund Status: {state.get('emergency_fund_status', 'adequate')} (Monthly allocation: ₹{state.get('emergency_contribution_monthly', 0):,.0f})
+- {'Monthly SWP / Drawdown (no new SIPs)' if is_post_job_retired else 'Monthly Dedicated Goal SIP'}: ₹{gcm:,.0f}
+- Affordability Notes: {state.get('affordability_rationale', '')}
+
+## 3. Insurance & Protection Net
+- Life Cover Adequate: {state.get('life_cover_adequate', True)}
+- Health Cover Adequate: {state.get('health_cover_adequate', True)}
+- Protection Gap Summary: {state.get('coverage_gap_notes') or 'Sufficient coverage in place'}
+
+## 4. Milestone Feasibility
+- Inflation-Adjusted Target: ₹{state.get('inflated_target', 0):,.0f} (at 6% CPI)
+- Required Nominal Return: {state.get('required_nominal_return', 0.10)*100:.1f}% p.a.
+- Feasibility Verdict: {'Feasible & On Track' if feasible else 'Shortfall / Adjustment Required'}
+- Alternatives: {json.dumps(state.get('alternatives', []))}
+
+## 5. Strategic Asset Mix & Instruments
+- Equity: {eq}% (₹{gcm * eq / 100:,.0f}/mo)
+- Debt: {dt}% (₹{gcm * dt / 100:,.0f}/mo)
+- Gold: {gd}% (₹{gcm * gd / 100:,.0f}/mo)
+- REITs: {re}% (₹{gcm * re / 100:,.0f}/mo)
+- Equity Funds: {[i.get('name') for i in state.get('equity_instruments', [])]}
+- Debt Funds: {[i.get('name') for i in state.get('debt_instruments', [])]}
+- Gold/Commodity: {[i.get('name') for i in state.get('gold_instruments', [])]}
+- REITs: {[i.get('name') for i in state.get('reit_instruments', [])]}
+
+Please format the response in clean, professional GitHub-flavored Markdown following the Explanation Agent specification, complete with executive summary, tables, and mandatory educational disclaimer.
+"""
+
+    # Try generating with local Ollama LLM
     try:
         llm = get_llm()
-        user_msg = (
-            f"Generate an executive financial strategy report for this client:\n"
-            f"- Age: {sb.get('age', 30)}, Retirement Age: {sb.get('retirement_age', 60)}\n"
-            f"- Risk Profile: {state.get('risk_profile', 'Moderate')} (Score: {state.get('risk_score', 0):.2f}/5)\n"
-            f"- Monthly Investable Surplus: ₹{gcm:,.0f}\n"
-            f"- Goals: {json.dumps(sd.get('goals', []), indent=2)}\n"
-            f"- Total Inflated Target: ₹{state.get('inflated_target', 0):,.0f}\n"
-            f"- Required Return: {state.get('required_nominal_return', 0)*100:.1f}%\n"
-            f"- Feasibility: {'Feasible' if feasible else 'Infeasible'}\n"
-            f"- Allocation: Equity {eq}%, Debt {dt}%, Gold {gd}%, REIT {re}%\n"
-            f"- Insurance Gap Notes: {state.get('coverage_gap_notes', 'Adequate')}\n\n"
-            f"Write a crisp, motivating, executive Markdown advisory report with key insights and next steps. "
-            f"IMPORTANT: Keep your response concise and under 400 words (maximum 3-4 short paragraphs). Do not generate excessive verbose text."
-        )
         messages = [
             SystemMessage(content=ExplanationAgent.SYSTEM_PROMPT),
-            HumanMessage(content=user_msg),
+            HumanMessage(content=prompt_context),
         ]
-        response = await llm.ainvoke(messages)
-        if response and response.content and len(response.content.strip()) > 50:
-            return {"final_report": response.content}
-    except Exception as e:
-        print(f"[pipeline] Explanation LLM fallback: {e}")
+        response = await asyncio.wait_for(llm.ainvoke(messages), timeout=120.0)
+        report_text = response.content.strip()
+        if report_text and len(report_text) > 150:
+            return {"final_report": report_text}
+    except Exception as exc:
+        print(f"[ExplanationNode] LLM invocation fell back to structured blueprint: {exc}")
 
-    # High quality instant fallback report
-    report = f"""# GoalWiser Financial Strategy Report
+    # High quality fallback template
+    user_age_val = sb.get('age', 30)
+    
+    if is_post_job_retired:
+        # Decumulation-mode report for post-retirement salaried persons
+        corpus_total = state.get('existing_debt_corpus', 0) + state.get('existing_equity_corpus', 0)
+        report = f"""# GoalWiser Post-Retirement Wealth Management Report
+
+## ⚠️ Post-Retirement Phase — Corpus Decumulation Mode
+
+You are **{user_age_val} years old** and have completed your primary earning years as a salaried employee. This plan does **not** assume any fresh SIP contributions from salary. Instead, it focuses on:
+- Preserving the corpus you have already built (EPF, PPF, NPS, savings)
+- Generating a steady, inflation-protected income through Systematic Withdrawal Plans (SWP)
+- Managing longevity risk (outliving your money) up to Age 85+
+
+## Client Profile & Risk Assessment
+- **Risk Category:** {state.get('risk_profile', 'Moderate')} (Calculated Risk Score: {state.get('risk_score', 0):.2f}/5.0)
+- **Age:** {user_age_val} — Post-Retirement (Formerly Salaried)
+- **Existing Corpus:** ₹{corpus_total:,.0f}
+- **Monthly Income (Pension / Withdrawal):** ₹{state.get('monthly_surplus', 0):,.0f}
+- **Insurance Review:** {state.get('coverage_gap_notes') if state.get('coverage_gap_notes') else '✅ Life and Health coverage are aligned with prudent safety standards.'}
+
+> **Important:** At this stage, a senior citizen health insurance top-up (₹50 lakh+ cover) is strongly recommended. Medical inflation in India runs at 12-15% annually.
+
+## Target Feasibility & Corpus Status
+- **Total Future Target:** **₹{state.get('inflated_target', 0):,.0f}** (Inflation-adjusted)
+- **Available Corpus:** **₹{corpus_total:,.0f}**
+- **Plan Status:** **{'✅ Corpus appears sufficient for stated goals' if feasible else '⚠️ Corpus may be insufficient — review withdrawal rate'}**
+
+## Strategic Asset Allocation — Decumulation Focus
+
+| Asset Class | Target Weight | Purpose |
+|---|---|---|
+| **Debt (Stability)** | {dt}% | Capital preservation, monthly SWP |
+| **Equity (Growth)** | {eq}% | Beat inflation, long-term growth |
+| **Gold (Hedge)** | {gd}% | Inflation & currency hedge |
+| **REITs (Yield)** | {re}% | Regular rental yield income |
+
+## Recommended Action Steps for Post-Retirement
+1. **Stop all growth SIPs** — redirect any residual surplus to liquid/overnight funds.
+2. **Set up a Systematic Withdrawal Plan (SWP)** from your mutual fund corpus to cover monthly expenses.
+3. **Do NOT touch equity corpus** for at least 5 years — let it grow to beat inflation.
+4. **Maintain 2 years of expenses** in a liquid fund or sweep-in FD as an emergency buffer.
+5. **Review NPS withdrawal strategy** — consider annuity payout to ensure guaranteed monthly income.
+6. **Senior Citizen Savings Scheme (SCSS)** — invest up to ₹30 lakh for guaranteed 8.2% returns.
+7. Rebalance annually; increase debt allocation by 2% each year as you age.
+
+---
+> **Disclaimer:** This report is generated by GoalWiser educational planning software. Consult a SEBI-registered financial advisor before executing investment transactions.
+"""
+    else:
+        # Standard accumulation-mode report
+        report = f"""# GoalWiser Financial Strategy Report
 
 ## Executive Summary
-You have embarked on a comprehensive financial roadmap tailored to your specific financial goals and risk capacity.
+You have embarked on a comprehensive financial roadmap tailored to your specific financial goals, risk temperament, and cashflow capacity.
 
 ## Client Profile & Risk Assessment
 - **Risk Category:** {state.get('risk_profile', 'Moderate')} (Calculated Risk Score: {state.get('risk_score', 0):.2f}/5.0)
@@ -688,10 +905,10 @@ You have embarked on a comprehensive financial roadmap tailored to your specific
 | **REITs (Yield)** | {re}% | ₹{gcm * re / 100:,.0f} |
 | **Total Portfolio** | **100%** | **₹{gcm:,.0f} / month** |
 
-## Next Steps
+## Recommended Action Steps
 1. Automate monthly SIP investments according to the asset class weights above.
 2. Maintain your designated emergency fund reserve in liquid, high-safety instruments.
-3. Review your portfolio annually or whenever a major life event occurs.
+3. Rebalance annually or when life circumstances change.
 
 ---
 > **Disclaimer:** This report is generated by GoalWiser educational planning software. Consult a SEBI-registered financial advisor before executing investment transactions.
@@ -705,23 +922,31 @@ def build_pipeline():
     """Build and return the compiled LangGraph pipeline."""
     graph = StateGraph(PlanState)
 
-    # Add all nodes in pipeline sequence
     graph.add_node("risk_profiling", risk_node)
     graph.add_node("affordability", affordability_node)
     graph.add_node("retirement_aggregation", retirement_node)
     graph.add_node("insurance_adequacy", insurance_node)
     graph.add_node("goal_planning", goal_planning_node)
+    graph.add_node("goal_negotiation", goal_negotiation_node)
     graph.add_node("asset_allocation", asset_allocation_node)
     graph.add_node("instrument_recommendation", instrument_recommendation_node)
     graph.add_node("explanation", explanation_node)
 
-    # Sequence
-    graph.set_entry_point("risk_profiling")
-    graph.add_edge("risk_profiling", "affordability")
-    graph.add_edge("affordability", "retirement_aggregation")
-    graph.add_edge("retirement_aggregation", "insurance_adequacy")
-    graph.add_edge("insurance_adequacy", "goal_planning")
-    graph.add_edge("goal_planning", "asset_allocation")
+    # Parallel tier: the four independent nodes fan out from START (each writes
+    # a disjoint set of state keys) and join before goal planning.
+    parallel_tier = ["risk_profiling", "affordability", "retirement_aggregation", "insurance_adequacy"]
+    for node in parallel_tier:
+        graph.add_edge(START, node)
+    graph.add_edge(parallel_tier, "goal_planning")
+
+    # Infeasible plans detour through the Goal Negotiator; feasible ones skip it.
+    graph.add_conditional_edges(
+        "goal_planning",
+        route_after_goal_planning,
+        {"goal_negotiation": "goal_negotiation", "asset_allocation": "asset_allocation"},
+    )
+    graph.add_edge("goal_negotiation", "asset_allocation")
+
     graph.add_edge("asset_allocation", "instrument_recommendation")
     graph.add_edge("instrument_recommendation", "explanation")
     graph.add_edge("explanation", END)

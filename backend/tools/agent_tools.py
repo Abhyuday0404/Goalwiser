@@ -351,7 +351,7 @@ def build_yearly_cashflow_schedule(
     import datetime
     from typing import Any
     current_year = datetime.date.today().year
-    retire_year = current_year + max(0, retirement_age - user_age)
+    retire_year = current_year if user_age >= 60 else current_year + max(0, retirement_age - user_age)
     horizon_age = max(user_age + 1, life_expectancy_age)
     end_year = current_year + max(0, horizon_age - user_age)
 
@@ -658,7 +658,7 @@ def build_yearly_cashflow_schedule(
         if yr_outflow > 0:
             if yr_outflow > compounded_val:
                 print(
-                    f"[pipeline audit] Milestone outflow (₹{yr_outflow:,.0f}) exceeds projected portfolio (₹{compounded_val:,.0f}) in year {c_yr}"
+                    f"[pipeline audit] Milestone outflow (Rs. {yr_outflow:,.0f}) exceeds projected portfolio (Rs. {compounded_val:,.0f}) in year {c_yr}"
                 )
             compounded_val = max(0.0, compounded_val - yr_outflow)
 
@@ -708,9 +708,6 @@ def build_yearly_cashflow_schedule(
             "inflows": yr_inflows,
             "annual_action": action,
         })
-
-    for item in schedule:
-        item["full_15yr_ledger"] = full_15yr_ledger
 
     return schedule
 

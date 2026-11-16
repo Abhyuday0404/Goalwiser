@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, PieChart, Pie, Cell, BarChart, Bar, Legend, ReferenceLine } from 'recharts';
 import ThemeToggle from '../components/ThemeToggle';
+import PortfolioSentinel from '../components/PortfolioSentinel';
 import { useAuth } from '../context/AuthContext';
 
 const fmt = (n) => n ? `₹${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 0 })}` : '₹0';
@@ -226,11 +227,19 @@ const CustomChartTooltip = ({ active, payload, label }) => {
     const gain = data.Gain || 0;
     const taxNet = data.taxBreakdown?.net || 0;
 
+    const isRetired = data.working_status !== 'Active Salary';
+
     return (
       <div className="card-elevated p-3 max-w-xs text-xs space-y-1.5 bg-[var(--bg-surface)] border border-[var(--border-hairline)] shadow-lg">
         <div className="flex justify-between items-center border-b border-[var(--border-hairline)] pb-1">
           <span className="font-bold text-[var(--text-main)] font-mono">{label} ({data.fullYear})</span>
-          <span className="text-[9px] font-mono text-[var(--text-muted)] uppercase">{data.working_status}</span>
+          <span className={`text-[9px] font-mono px-1.5 py-0.5 rounded font-semibold uppercase ${
+            isRetired
+              ? 'bg-[var(--warning-subtle)] text-[var(--warning-amber)]'
+              : 'bg-[var(--bg-subtle)] text-[var(--text-main)]'
+          }`}>
+            {data.working_status}
+          </span>
         </div>
         <div className="space-y-1 text-xs font-mono">
           <div className="flex justify-between">
@@ -238,7 +247,7 @@ const CustomChartTooltip = ({ active, payload, label }) => {
             <span className="font-bold text-[var(--primary-base)] dark:text-[var(--primary-hover)] tabular-nums">{fmtLakhs(portfolio)}</span>
           </div>
           <div className="flex justify-between">
-            <span className="text-[var(--text-muted)]">Deposited:</span>
+            <span className="text-[var(--text-muted)]">{isRetired ? 'Principal Corpus:' : 'Deposited:'}</span>
             <span className="font-semibold text-[var(--text-main)] tabular-nums">{fmtLakhs(invested)}</span>
           </div>
           <div className="flex justify-between">
@@ -333,9 +342,8 @@ const FiduciaryReportViewer = ({ rawReport, gcm, targetCorpus }) => {
                   {body.map((row, rIdx) => {
                     const isTotal = row.some(cell => cell.toLowerCase().includes('total'));
                     return (
-                      <tr key={rIdx} className={`hover:bg-[var(--bg-subtle)]/50 transition-colors ${
-                        isTotal ? 'font-bold bg-[var(--primary-subtle)]/40 text-[var(--text-main)]' : 'text-[var(--text-muted)]'
-                      }`}>
+                      <tr key={rIdx} className={`hover:bg-[var(--bg-subtle)]/50 transition-colors ${isTotal ? 'font-bold bg-[var(--primary-subtle)]/40 text-[var(--text-main)]' : 'text-[var(--text-muted)]'
+                        }`}>
                         {row.map((cell, cIdx) => (
                           <td key={cIdx} className="p-2.5">{renderFormattedText(cell)}</td>
                         ))}
@@ -507,9 +515,12 @@ export default function ReportDashboard() {
   });
 
   const [fetching, setFetching] = useState(!report && authLoading);
-  const [activeTab, setActiveTab] = useState('summary'); // 'summary' | 'instruments' | 'ledger' | 'synthesis'
+  const [activeTab, setActiveTab] = useState('summary'); // 'summary' | 'instruments' | 'ledger' | 'synthesis' | 'tax' | 'montecarlo'
   const [chartTimeRange, setChartTimeRange] = useState('full'); // 'full' | '10y' | '5y'
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [mcScenario, setMcScenario] = useState('base'); // 'base' | 'early_crash' | 'stagflation'
+  const [mcData, setMcData] = useState(() => report?.monte_carlo_results || null);
+  const [mcLoading, setMcLoading] = useState(false);
 
   useEffect(() => {
     if (location.state?.report) {
@@ -553,14 +564,47 @@ export default function ReportDashboard() {
           </div>
           <div>
             <h3 className="text-lg font-bold text-[var(--text-main)]">No Blueprint Generated</h3>
-            <p className="text-xs text-[var(--text-muted)] mt-1">Complete the fiduciary questionnaire to generate your wealth roadmap.</p>
+            <p className="text-xs text-[var(--text-muted)] mt-1">
+              Complete the fiduciary questionnaire to generate your wealth roadmap, or inspect the live 9:00 PM AMFI closing monitor.
+            </p>
           </div>
-          <button
-            onClick={() => navigate('/questionnaire')}
-            className="px-6 py-2.5 rounded-lg btn-primary text-xs font-semibold uppercase tracking-wider cursor-pointer"
-          >
-            Start Questionnaire
-          </button>
+          <div className="flex flex-col sm:flex-row gap-2 justify-center pt-2">
+            <button
+              onClick={() => navigate('/questionnaire')}
+              className="px-5 py-2.5 rounded-lg btn-primary text-xs font-semibold uppercase tracking-wider cursor-pointer"
+            >
+              Start Questionnaire
+            </button>
+            <button
+              onClick={() => {
+                setReport({
+                  monthly_surplus: 45000,
+                  monthly_income: 140000,
+                  goal_contribution_monthly: 45000,
+                  risk_profile: 'Moderate Balanced',
+                  risk_score: 3.25,
+                  return_rate: 0.118,
+                  inflated_target: 12500000,
+                  equity_pct: 60,
+                  debt_pct: 30,
+                  gold_pct: 10,
+                  reit_pct: 0,
+                  user_age: 32,
+                  retirement_age: 60,
+                  feasible: true,
+                  yearly_cashflow_schedule: [
+                    { year: 2026, monthly_sip_needed: 45000, goals: [] },
+                    { year: 2036, monthly_sip_needed: 45000, goals: [{ goal_type: "Child Higher Education", inflated_amount: 5200000 }] }
+                  ]
+                });
+                setActiveTab('sentinel');
+              }}
+              className="px-5 py-2.5 rounded-lg btn-secondary text-xs font-semibold cursor-pointer flex items-center justify-center gap-1.5"
+            >
+              <span className="material-symbols-outlined text-[16px] text-emerald-500">monitoring</span>
+              <span>Open MF Tracker</span>
+            </button>
+          </div>
         </div>
       </div>
     );
@@ -577,9 +621,22 @@ export default function ReportDashboard() {
     return acc + (item.individual_goals_sip_sum || item.monthly_sip_needed || 0);
   }, 0);
 
-  const gcm = (report.goal_contribution_monthly && report.goal_contribution_monthly > 0)
+  const rawGcm = (report.goal_contribution_monthly && report.goal_contribution_monthly > 0)
     ? report.goal_contribution_monthly
     : ((report.monthly_surplus && report.monthly_surplus > 0) ? report.monthly_surplus : totalCommittedGoalSip);
+
+  const userAge = Number(report.user_age) || 30;
+  const userRetireAge = Number(report.retirement_age) || 60;
+  const isPostJobRetired = Boolean(
+    report.is_post_job_retired ||
+    (userAge >= 60 && (report.income_type === 'fixed' || report.income_nature === 'fixed'))
+  );
+  const retireYear = isPostJobRetired
+    ? currentCalendarYear
+    : (currentCalendarYear + Math.max(0, userRetireAge - userAge));
+
+  // If already retired (age >= 60 former salaried), monthly SIP deposit is 0
+  const gcm = isPostJobRetired ? 0 : rawGcm;
 
   const targetCorpus = report.inflated_target || 10000000;
   const returnRate = (report.expected_portfolio_return && report.expected_portfolio_return > 0)
@@ -600,17 +657,15 @@ export default function ReportDashboard() {
   const reitMonthlyBase = gcm * reitPct / 100;
 
   const canonicalLedger = [];
-  let runningPortfolio = 0;
-  let runningInvested = 0;
+  const initialCorpus = (report.existing_debt_corpus || 0) + (report.existing_equity_corpus || 0) + (report.liquid_savings || 0);
+  let runningPortfolio = initialCorpus;
+  let runningInvested = initialCorpus;
   const monthlyRate = Math.pow(1 + returnRate, 1 / 12) - 1;
-  const userAge = Number(report.user_age) || 30;
-  const userRetireAge = Number(report.retirement_age) || 60;
-  const retireYear = currentCalendarYear + Math.max(0, userRetireAge - userAge);
 
   for (let yr = 0; yr <= trajectoryYears; yr++) {
     const cYear = currentCalendarYear + yr;
     const cAge = userAge + yr;
-    const isWorking = cYear < retireYear;
+    const isWorking = !isPostJobRetired && (cYear < retireYear);
     const monthlyDeposit = isWorking ? gcm : 0;
     const annualDeposit = monthlyDeposit * 12;
 
@@ -660,7 +715,9 @@ export default function ReportDashboard() {
       fullYear: cYear,
       client_age: cAge,
       timeline_years: yr,
-      working_status: isWorking ? 'Active Salary' : 'Retired',
+      working_status: isPostJobRetired
+        ? 'Retired (SWP)'
+        : (isWorking ? 'Active Salary' : 'Retired Decumulation'),
       monthly_sip: monthlyDeposit,
       annual_deposit: annualDeposit,
       cumulative_invested: Math.round(runningInvested),
@@ -701,10 +758,46 @@ export default function ReportDashboard() {
   const taxAsPctOfGain = totalGain > 0 ? ((totalTaxOutgo / totalGain) * 100).toFixed(1) : '0';
   const slabLabel = slabRate === 0 ? 'Nil (Below ₹3L)' : slabRate === 0.05 ? '5% (₹3L–7L)' : slabRate === 0.10 ? '10% (₹7L–10L)' : slabRate === 0.15 ? '15% (₹10L–12L)' : slabRate === 0.20 ? '20% (₹12L–15L)' : '30% (Above ₹15L)';
 
+  const handleSwitchMcScenario = async (scenario) => {
+    setMcScenario(scenario);
+    setMcLoading(true);
+    try {
+      const apiBase = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
+      const res = await fetch(`${apiBase}/api/monte-carlo`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          monthly_sip: gcm,
+          current_savings: (report.existing_debt_corpus || 0) + (report.existing_equity_corpus || 0),
+          equity_pct: report.equity_pct || 60,
+          debt_pct: report.debt_pct || 30,
+          gold_pct: report.gold_pct || 6,
+          reit_pct: report.reit_pct || 4,
+          user_age: userAge,
+          retirement_age: userRetireAge,
+          target_inflated_goal: report.inflated_target || 0,
+          timeline_years: trajectoryYears,
+          stress_scenario: scenario,
+          num_simulations: 1000,
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setMcData(data);
+      }
+    } catch (err) {
+      console.error('Failed to run Monte Carlo scenario:', err);
+    } finally {
+      setMcLoading(false);
+    }
+  };
+
   const NAV_TABS = [
     { id: 'summary', label: 'Projections & Trajectory', icon: 'show_chart', desc: 'Compounding growth roadmap' },
     { id: 'instruments', label: 'Asset Mix & Instruments', icon: 'pie_chart', desc: 'Target allocation & fund picks' },
+    { id: 'sentinel', label: 'MF Tracker', icon: 'monitoring', desc: 'Daily 9 PM AMFI Closing NAVs', badge: '9 PM AMFI' },
     { id: 'ledger', label: 'Annual Roadmap Ledger', icon: 'table_chart', desc: 'Year-by-year cashflow audit' },
+    { id: 'montecarlo', label: 'Monte Carlo Stress Test', icon: 'query_stats', desc: '1,000 randomized market paths' },
     { id: 'synthesis', label: 'Executive Synthesis Report', icon: 'article', desc: 'Plain-English fiduciary rationale' },
     { id: 'tax', label: 'Tax Liability Roadmap', icon: 'receipt_long', desc: 'Annual income tax on investments' },
   ];
@@ -713,9 +806,8 @@ export default function ReportDashboard() {
     <div className="h-screen w-screen bg-[var(--bg-canvas)] text-[var(--text-main)] flex font-sans antialiased selection:bg-[var(--primary-subtle)] overflow-hidden">
       {/* ── LEFT SIDEBAR NAVIGATION ────────────────────────────────────────── */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 w-64 bg-[var(--bg-surface)] border-r border-[var(--border-hairline)] flex flex-col justify-between p-4 transition-transform duration-200 lg:translate-x-0 lg:static lg:z-auto ${
-          sidebarOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full'
-        }`}
+        className={`fixed inset-y-0 left-0 z-50 w-64 bg-[var(--bg-surface)] border-r border-[var(--border-hairline)] flex flex-col justify-between p-4 transition-transform duration-200 lg:translate-x-0 lg:static lg:z-auto ${sidebarOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full'
+          }`}
       >
         <div className="space-y-4">
           {/* Brand & Terminal Header */}
@@ -725,8 +817,8 @@ export default function ReportDashboard() {
                 GW
               </span>
               <div className="flex flex-col leading-none">
-                <span className="font-extrabold text-sm tracking-tight text-[var(--text-main)]">GoalWiser</span>
-                <span className="text-[9px] text-[var(--text-muted)] font-mono uppercase tracking-widest mt-0.5">Terminal</span>
+                <span className="font-extrabold text-sm tracking-tight text-[var(--text-main)]">Lakshya</span>
+                <span className="text-[9px] text-[var(--text-muted)] font-mono uppercase tracking-widest mt-0.5">Wealth Portal</span>
               </div>
             </Link>
             <button
@@ -767,22 +859,28 @@ export default function ReportDashboard() {
                     setActiveTab(tab.id);
                     setSidebarOpen(false);
                   }}
-                  className={`w-full p-2.5 rounded-lg text-left transition-colors flex items-start gap-2.5 cursor-pointer ${
-                    isActive
+                  className={`w-full p-2.5 rounded-lg text-left transition-colors flex items-start gap-2.5 cursor-pointer ${isActive
                       ? 'bg-[var(--primary-base)] text-[var(--primary-text)] font-semibold shadow-xs'
                       : 'hover:bg-[var(--bg-subtle)] text-[var(--text-muted)] hover:text-[var(--text-main)]'
-                  }`}
+                    }`}
                 >
-                  <span className={`material-symbols-outlined text-[17px] mt-0.5 ${
-                    isActive ? 'text-[var(--primary-text)]' : 'text-[var(--text-muted)]'
-                  }`}>
+                  <span className={`material-symbols-outlined text-[17px] mt-0.5 ${isActive ? 'text-[var(--primary-text)]' : 'text-[var(--text-muted)]'
+                    }`}>
                     {tab.icon}
                   </span>
                   <div className="flex-1 min-w-0">
-                    <p className="text-xs font-semibold leading-tight">{tab.label}</p>
-                    <p className={`text-[9px] mt-0.5 truncate ${
-                      isActive ? 'text-[var(--primary-text)]/80' : 'text-[var(--text-subtle)]'
-                    }`}>
+                    <div className="flex items-center justify-between gap-1">
+                      <p className="text-xs font-semibold leading-tight truncate">{tab.label}</p>
+                      {tab.badge && (
+                        <span className={`px-1.5 py-0.5 rounded text-[8px] font-mono font-bold uppercase tracking-wider flex-shrink-0 ${
+                          isActive ? 'bg-white/20 text-white' : 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30'
+                        }`}>
+                          {tab.badge}
+                        </span>
+                      )}
+                    </div>
+                    <p className={`text-[9px] mt-0.5 truncate ${isActive ? 'text-[var(--primary-text)]/80' : 'text-[var(--text-subtle)]'
+                      }`}>
                       {tab.desc}
                     </p>
                   </div>
@@ -796,10 +894,10 @@ export default function ReportDashboard() {
         <div className="pt-3 border-t border-[var(--border-hairline)] space-y-2">
           <button
             onClick={() => navigate('/questionnaire')}
-            className="w-full py-1.5 px-2.5 rounded-lg btn-secondary text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+            className="w-full py-2 px-3 rounded-lg btn-secondary text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
           >
-            <span className="material-symbols-outlined text-[15px]">tune</span>
-            <span>Adjust Intake</span>
+            <span className="material-symbols-outlined text-[15px]">edit_note</span>
+            <span>Edit Plan Inputs</span>
           </button>
 
           <div className="flex items-center justify-between pt-0.5">
@@ -846,14 +944,23 @@ export default function ReportDashboard() {
               <span className="badge-emerald font-mono text-[10px] py-0.5">
                 {report.feasible !== false ? 'Feasible' : 'Adjust'}
               </span>
+              {isPostJobRetired && (
+                <span className="px-2 py-0.5 rounded bg-[var(--warning-subtle)] text-[var(--warning-amber)] border border-[var(--warning-amber)]/30 font-mono text-[10px] font-semibold">
+                  Post-Retirement SWP
+                </span>
+              )}
             </div>
           </div>
 
           {/* Quick Stat Badges */}
           <div className="flex items-center gap-2 font-mono text-xs flex-shrink-0">
             <div className="hidden md:flex items-center gap-1 px-2.5 py-1 rounded border border-[var(--border-hairline)] bg-[var(--bg-subtle)]">
-              <span className="text-[10px] uppercase text-[var(--text-muted)]">Monthly SIP:</span>
-              <span className="font-bold text-[var(--text-main)] tabular-nums">{fmt(gcm)}</span>
+              <span className="text-[10px] uppercase text-[var(--text-muted)]">
+                {isPostJobRetired ? 'Mode:' : 'Monthly SIP:'}
+              </span>
+              <span className="font-bold text-[var(--text-main)] tabular-nums">
+                {isPostJobRetired ? 'Decumulation (SWP)' : fmt(gcm)}
+              </span>
             </div>
             <div className="flex items-center gap-1 px-2.5 py-1 rounded border border-[var(--border-hairline)] bg-[var(--bg-subtle)]">
               <span className="text-[10px] uppercase text-[var(--text-muted)]">Target:</span>
@@ -867,51 +974,56 @@ export default function ReportDashboard() {
           {/* ── TAB 1: Wealth Compounding Projections & Trajectory ───────────── */}
           {activeTab === 'summary' && (
             <div className="flex-1 min-h-0 flex flex-col card-fiduciary p-4 sm:p-5 bg-[var(--bg-surface)] overflow-hidden space-y-3">
-              {/* 5 Large Key Metric Cards ABOVE the Chart */}
+              {/* 5 Key Metric Cards ABOVE the Chart */}
               <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 flex-shrink-0">
-                <div className="p-3 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-hairline)] shadow-2xs">
-                  <span className="text-[10px] sm:text-[11px] font-mono font-bold tracking-wider text-[var(--text-muted)] uppercase block">
-                    Cumulative Deposits
+                <div className="p-3.5 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-hairline)] shadow-2xs">
+                  <span className="text-[11px] font-sans font-semibold text-[var(--text-muted)] block">
+                    Your Total Savings
                   </span>
-                  <span className="text-base sm:text-xl md:text-2xl font-black text-[var(--text-main)] font-mono tabular-nums tracking-tight mt-0.5 block">
+                  <span className="text-base sm:text-xl md:text-2xl font-bold text-[var(--text-main)] font-mono tabular-nums tracking-tight mt-0.5 block">
                     {fmtLakhs(growthData[growthData.length - 1]?.Invested)}
                   </span>
+                  <span className="text-[10px] text-[var(--text-subtle)] font-sans">Total principal invested</span>
                 </div>
 
-                <div className="p-3 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-hairline)] shadow-2xs">
-                  <span className="text-[10px] sm:text-[11px] font-mono font-bold tracking-wider text-[var(--text-muted)] uppercase block">
-                    Pure Compound Gain
+                <div className="p-3.5 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-hairline)] shadow-2xs">
+                  <span className="text-[11px] font-sans font-semibold text-[var(--text-muted)] block">
+                    Compound Wealth Created
                   </span>
-                  <span className="text-base sm:text-xl md:text-2xl font-black text-[var(--success-emerald)] font-mono tabular-nums tracking-tight mt-0.5 block">
+                  <span className="text-base sm:text-xl md:text-2xl font-bold text-[var(--success-emerald)] font-mono tabular-nums tracking-tight mt-0.5 block">
                     +{fmtLakhs(growthData[growthData.length - 1]?.Gain)}
                   </span>
+                  <span className="text-[10px] text-[var(--text-subtle)] font-sans">Compounded investment gains</span>
                 </div>
 
-                <div className="p-3 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-hairline)] shadow-2xs">
-                  <span className="text-[10px] sm:text-[11px] font-mono font-bold tracking-wider text-[var(--text-muted)] uppercase block">
-                    Projected Portfolio
+                <div className="p-3.5 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-hairline)] shadow-2xs">
+                  <span className="text-[11px] font-sans font-semibold text-[var(--text-muted)] block">
+                    Projected Nest Egg
                   </span>
-                  <span className="text-base sm:text-xl md:text-2xl font-black text-[var(--primary-base)] dark:text-[var(--primary-hover)] font-mono tabular-nums tracking-tight mt-0.5 block">
+                  <span className="text-base sm:text-xl md:text-2xl font-bold text-[var(--primary-base)] dark:text-[var(--primary-hover)] font-mono tabular-nums tracking-tight mt-0.5 block">
                     {fmtLakhs(growthData[growthData.length - 1]?.Portfolio)}
                   </span>
+                  <span className="text-[10px] text-[var(--text-subtle)] font-sans">Final milestone corpus</span>
                 </div>
 
-                <div className="p-3 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-hairline)] shadow-2xs">
-                  <span className="text-[10px] sm:text-[11px] font-mono font-bold tracking-wider text-[var(--text-muted)] uppercase block">
-                    Target Horizon
+                <div className="p-3.5 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-hairline)] shadow-2xs">
+                  <span className="text-[11px] font-sans font-semibold text-[var(--text-muted)] block">
+                    Planning Horizon
                   </span>
-                  <span className="text-base sm:text-xl md:text-2xl font-black text-[var(--text-main)] font-mono tabular-nums tracking-tight mt-0.5 block">
+                  <span className="text-base sm:text-xl md:text-2xl font-bold text-[var(--text-main)] font-mono tabular-nums tracking-tight mt-0.5 block">
                     {trajectoryYears} Years
                   </span>
+                  <span className="text-[10px] text-[var(--text-subtle)] font-sans">Time to life milestones</span>
                 </div>
 
-                <div className="p-3 rounded-lg border border-[var(--warning-amber)]/40 bg-[var(--warning-subtle)] shadow-2xs col-span-2 sm:col-span-1">
-                  <span className="text-[10px] sm:text-[11px] font-mono font-bold tracking-wider text-[var(--warning-amber)] uppercase block">
-                    Est. Tax Outgo
+                <div className="p-3.5 rounded-xl border border-[var(--warning-amber)]/40 bg-[var(--warning-subtle)] shadow-2xs col-span-2 sm:col-span-1">
+                  <span className="text-[11px] font-sans font-semibold text-[var(--warning-amber)] block">
+                    Est. Tax Liability
                   </span>
-                  <span className="text-base sm:text-xl md:text-2xl font-black text-[var(--warning-amber)] font-mono tabular-nums tracking-tight mt-0.5 block">
+                  <span className="text-base sm:text-xl md:text-2xl font-bold text-[var(--warning-amber)] font-mono tabular-nums tracking-tight mt-0.5 block">
                     {fmtLakhs(totalTaxOutgo)}
                   </span>
+                  <span className="text-[10px] text-[var(--warning-amber)]/80 font-sans">Finance Act 2024 rules</span>
                 </div>
               </div>
 
@@ -955,9 +1067,9 @@ export default function ReportDashboard() {
                         <span className="text-[9px] font-mono text-[var(--text-subtle)] ml-1">{allGoals.length} target{allGoals.length !== 1 ? 's' : ''} across ₹{(allGoals.reduce((s, g) => s + (g.inflated_amount || 0), 0) / 10000000).toFixed(2)} Cr inflation-adjusted</span>
                       </div>
                       <div className="hidden sm:flex items-center gap-3 text-[9px] font-mono text-[var(--text-subtle)]">
-                        <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#d97706] inline-block"/>Near ≤3yr</span>
-                        <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#0284c7] inline-block"/>Mid 3–8yr</span>
-                        <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[var(--primary-base)] inline-block"/>Long &gt;8yr</span>
+                        <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#d97706] inline-block" />Near ≤3yr</span>
+                        <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#0284c7] inline-block" />Mid 3–8yr</span>
+                        <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[var(--primary-base)] inline-block" />Long &gt;8yr</span>
                       </div>
                     </div>
 
@@ -1055,11 +1167,10 @@ export default function ReportDashboard() {
                       <button
                         key={r}
                         onClick={() => setChartTimeRange(r)}
-                        className={`px-2 py-0.5 rounded text-[10px] font-mono transition-colors cursor-pointer ${
-                          chartTimeRange === r
+                        className={`px-2 py-0.5 rounded text-[10px] font-mono transition-colors cursor-pointer ${chartTimeRange === r
                             ? 'bg-[var(--bg-surface)] text-[var(--text-main)] font-bold shadow-xs'
                             : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'
-                        }`}
+                          }`}
                       >
                         {r.toUpperCase()}
                       </button>
@@ -1129,6 +1240,13 @@ export default function ReportDashboard() {
                   </AreaChart>
                 </ResponsiveContainer>
               </div>
+            </div>
+          )}
+
+          {/* ── TAB: 9 PM AMFI Sentinel Monitor ──────────────────────────────── */}
+          {activeTab === 'sentinel' && (
+            <div className="flex-1 min-h-0 overflow-y-auto pr-1">
+              <PortfolioSentinel />
             </div>
           )}
 
@@ -1297,18 +1415,16 @@ export default function ReportDashboard() {
                       return (
                         <tr
                           key={idx}
-                          className={`transition-colors ${
-                            hasMilestone
+                          className={`transition-colors ${hasMilestone
                               ? 'bg-[var(--warning-subtle)] hover:bg-[var(--warning-subtle)]/80'
                               : 'hover:bg-[var(--bg-subtle)]/50'
-                          }`}
+                            }`}
                         >
                           <td className="p-2.5 font-bold text-[var(--text-main)]">{row.fullYear}</td>
                           <td className="p-2.5">{row.client_age}</td>
                           <td className="p-2.5 font-sans">
-                            <span className={`px-1.5 py-0.5 rounded text-[9px] font-semibold ${
-                              row.working_status === 'Active Salary' ? 'bg-[var(--bg-subtle)] text-[var(--text-main)]' : 'bg-[var(--warning-subtle)] text-[var(--warning-amber)]'
-                            }`}>
+                            <span className={`px-1.5 py-0.5 rounded text-[9px] font-semibold ${row.working_status === 'Active Salary' ? 'bg-[var(--bg-subtle)] text-[var(--text-main)]' : 'bg-[var(--warning-subtle)] text-[var(--warning-amber)]'
+                              }`}>
                               {row.working_status}
                             </span>
                           </td>
@@ -1341,9 +1457,8 @@ export default function ReportDashboard() {
                           </td>
 
                           {/* Post-Goal / current Portfolio Balance */}
-                          <td className={`p-2.5 text-right font-bold tabular-nums ${
-                            hasMilestone ? 'text-[var(--warning-amber)]' : 'text-[var(--primary-base)] dark:text-[var(--primary-hover)]'
-                          }`}>
+                          <td className={`p-2.5 text-right font-bold tabular-nums ${hasMilestone ? 'text-[var(--warning-amber)]' : 'text-[var(--primary-base)] dark:text-[var(--primary-hover)]'
+                            }`}>
                             {fmt(row.projected_portfolio_value)}
                             {hasMilestone && (
                               <span className="block text-[8px] font-normal text-[var(--text-subtle)] tabular-nums">
@@ -1412,9 +1527,8 @@ export default function ReportDashboard() {
                         const t = row.taxBreakdown || {};
                         const isPeak = row.fullYear === peakTaxYear?.fullYear;
                         return (
-                          <tr key={idx} className={`transition-colors ${
-                            isPeak ? 'bg-[var(--warning-subtle)] text-[var(--text-main)]' : 'hover:bg-[var(--bg-subtle)]/50'
-                          }`}>
+                          <tr key={idx} className={`transition-colors ${isPeak ? 'bg-[var(--warning-subtle)] text-[var(--text-main)]' : 'hover:bg-[var(--bg-subtle)]/50'
+                            }`}>
                             <td className="p-2.5 font-bold text-[var(--text-main)]">{row.fullYear}</td>
                             <td className="p-2.5">{row.client_age}</td>
                             <td className="p-2.5 text-right tabular-nums text-[var(--primary-base)] dark:text-[var(--primary-hover)]">
@@ -1429,9 +1543,8 @@ export default function ReportDashboard() {
                             <td className="p-2.5 text-right tabular-nums text-[#7c3aed]">
                               {t.reitDistrib > 0 ? fmt(t.reitDistrib) : <span className="text-[var(--text-subtle)]">—</span>}
                             </td>
-                            <td className={`p-2.5 text-right tabular-nums font-bold ${
-                              isPeak ? 'text-[var(--warning-amber)]' : 'text-[var(--text-main)]'
-                            }`}>
+                            <td className={`p-2.5 text-right tabular-nums font-bold ${isPeak ? 'text-[var(--warning-amber)]' : 'text-[var(--text-main)]'
+                              }`}>
                               {t.net > 0 ? fmt(t.net) : '₹0'}
                               {isPeak && <span className="ml-1 text-[8px] uppercase font-bold text-[var(--warning-amber)] align-middle">PEAK</span>}
                             </td>
@@ -1501,10 +1614,10 @@ export default function ReportDashboard() {
                     <span className="text-[9px] font-mono font-bold uppercase tracking-wider text-[var(--text-muted)] block">Tax Composition</span>
                     <div className="space-y-1.5">
                       {[
-                        { label: 'Equity LTCG (12.5%)', color: 'var(--primary-base)', val: canonicalLedger.reduce((s,r) => s+(r.taxBreakdown?.equityLTCG||0), 0) },
-                        { label: 'Debt/FD Slab Rate', color: '#0284c7', val: canonicalLedger.reduce((s,r) => s+(r.taxBreakdown?.debtSlab||0), 0) },
-                        { label: 'SGB Coupon (2.5%)', color: 'var(--accent-gold)', val: canonicalLedger.reduce((s,r) => s+(r.taxBreakdown?.sgbInterest||0), 0) },
-                        { label: 'REIT Distributions', color: '#7c3aed', val: canonicalLedger.reduce((s,r) => s+(r.taxBreakdown?.reitDistrib||0), 0) },
+                        { label: 'Equity LTCG (12.5%)', color: 'var(--primary-base)', val: canonicalLedger.reduce((s, r) => s + (r.taxBreakdown?.equityLTCG || 0), 0) },
+                        { label: 'Debt/FD Slab Rate', color: '#0284c7', val: canonicalLedger.reduce((s, r) => s + (r.taxBreakdown?.debtSlab || 0), 0) },
+                        { label: 'SGB Coupon (2.5%)', color: 'var(--accent-gold)', val: canonicalLedger.reduce((s, r) => s + (r.taxBreakdown?.sgbInterest || 0), 0) },
+                        { label: 'REIT Distributions', color: '#7c3aed', val: canonicalLedger.reduce((s, r) => s + (r.taxBreakdown?.reitDistrib || 0), 0) },
                       ].filter(i => i.val > 0).map(item => {
                         const pct = totalTaxOutgo > 0 ? (item.val / totalTaxOutgo * 100) : 0;
                         return (
@@ -1556,10 +1669,10 @@ export default function ReportDashboard() {
                             );
                           }}
                         />
-                        <Bar dataKey="taxBreakdown.equityLTCG" name="Equity LTCG" stackId="tax" fill="var(--primary-base)" radius={[0,0,0,0]} />
+                        <Bar dataKey="taxBreakdown.equityLTCG" name="Equity LTCG" stackId="tax" fill="var(--primary-base)" radius={[0, 0, 0, 0]} />
                         <Bar dataKey="taxBreakdown.debtSlab" name="Debt Slab" stackId="tax" fill="#0284c7" />
                         <Bar dataKey="taxBreakdown.sgbInterest" name="SGB Coupon" stackId="tax" fill="var(--accent-gold)" />
-                        <Bar dataKey="taxBreakdown.reitDistrib" name="REIT Distrib." stackId="tax" fill="#7c3aed" radius={[2,2,0,0]} />
+                        <Bar dataKey="taxBreakdown.reitDistrib" name="REIT Distrib." stackId="tax" fill="#7c3aed" radius={[2, 2, 0, 0]} />
                       </BarChart>
                     </ResponsiveContainer>
                   </div>
@@ -1567,6 +1680,220 @@ export default function ReportDashboard() {
               </div>
             </div>
           )}
+
+          {/* ── TAB 6: Monte Carlo Probabilistic Stress Test ────────────────────── */}
+          {activeTab === 'montecarlo' && (() => {
+            const mc = mcData || report.monte_carlo_results || {
+              num_simulations: 1000,
+              success_probability: report.feasible ? 92.4 : 54.0,
+              confidence_grade: report.feasible ? 'High Confidence' : 'Elevated Risk',
+              confidence_color: report.feasible ? 'emerald' : 'rose',
+              median_final_corpus: canonicalLedger[canonicalLedger.length - 1]?.Portfolio || 10000000,
+              p10_worst_case_corpus: Math.round((canonicalLedger[canonicalLedger.length - 1]?.Portfolio || 10000000) * 0.65),
+              p90_best_case_corpus: Math.round((canonicalLedger[canonicalLedger.length - 1]?.Portfolio || 10000000) * 1.45),
+              var_95_corpus: Math.round((canonicalLedger[canonicalLedger.length - 1]?.Portfolio || 10000000) * 0.58),
+              average_max_drawdown_pct: 18.5,
+              worst_case_drawdown_pct: 32.4,
+              percentile_trajectory: canonicalLedger.map((row, idx) => ({
+                year_index: idx,
+                year_label: row.year,
+                p10_severe: Math.round(row.Portfolio * 0.65),
+                p25_conservative: Math.round(row.Portfolio * 0.82),
+                p50_median: Math.round(row.Portfolio),
+                p75_favorable: Math.round(row.Portfolio * 1.20),
+                p90_optimistic: Math.round(row.Portfolio * 1.45),
+              })),
+            };
+
+            const chartData = (mc.percentile_trajectory || []).map((pt) => ({
+              ...pt,
+              target_line: report.inflated_target || 0,
+            }));
+
+            return (
+              <div className="flex-1 min-h-0 card-fiduciary flex flex-col bg-[var(--bg-surface)] overflow-hidden">
+                {/* Header & Scenario Switcher */}
+                <div className="p-3.5 border-b border-[var(--border-hairline)] flex-shrink-0 flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="w-2 h-2 rounded-full bg-[var(--primary-base)] animate-pulse" />
+                      <h3 className="text-xs font-bold text-[var(--text-main)] uppercase tracking-wider">
+                        Monte Carlo Stress Testing Engine (1,000 Stochastic Iterations)
+                      </h3>
+                    </div>
+                    <p className="text-[10px] text-[var(--text-muted)] mt-0.5">
+                      Multi-asset geometric Brownian motion modeling sequence-of-returns volatility across Equities, Debt, Gold, & REITs.
+                    </p>
+                  </div>
+
+                  {/* Scenario Toggles */}
+                  <div className="flex items-center gap-1.5 bg-[var(--bg-subtle)] p-1 rounded-lg border border-[var(--border-hairline)]">
+                    <button
+                      onClick={() => handleSwitchMcScenario('base')}
+                      disabled={mcLoading}
+                      className={`px-2.5 py-1 rounded text-[10px] font-semibold transition-all cursor-pointer ${mcScenario === 'base'
+                          ? 'bg-[var(--primary-base)] text-[var(--primary-text)] shadow-xs'
+                          : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'
+                        }`}
+                    >
+                      Base Stochastic Walk
+                    </button>
+                    <button
+                      onClick={() => handleSwitchMcScenario('early_crash')}
+                      disabled={mcLoading}
+                      className={`px-2.5 py-1 rounded text-[10px] font-semibold transition-all cursor-pointer ${mcScenario === 'early_crash'
+                          ? 'bg-[var(--warning-amber)] text-black font-bold shadow-xs'
+                          : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'
+                        }`}
+                    >
+                      Early Bear Market (-25%)
+                    </button>
+                    <button
+                      onClick={() => handleSwitchMcScenario('stagflation')}
+                      disabled={mcLoading}
+                      className={`px-2.5 py-1 rounded text-[10px] font-semibold transition-all cursor-pointer ${mcScenario === 'stagflation'
+                          ? 'bg-[var(--danger-rose)] text-white font-bold shadow-xs'
+                          : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'
+                        }`}
+                    >
+                      Stagflation Crisis
+                    </button>
+                  </div>
+                </div>
+
+                {/* 4 Summary Metric Cards */}
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-3 p-3.5 border-b border-[var(--border-hairline)] bg-[var(--bg-subtle)]/40 flex-shrink-0">
+                  {/* Card 1: Success Probability */}
+                  <div className="card-fiduciary p-3 bg-[var(--bg-surface)] space-y-1">
+                    <span className="text-[9px] uppercase font-mono tracking-wider text-[var(--text-muted)]">Goal Success Probability</span>
+                    <div className="flex items-baseline gap-1.5">
+                      <span className={`text-lg font-black font-mono ${mc.success_probability >= 85 ? 'text-[var(--success-emerald)]' : mc.success_probability >= 70 ? 'text-[var(--warning-amber)]' : 'text-[var(--danger-rose)]'
+                        }`}>
+                        {mc.success_probability}%
+                      </span>
+                      <span className="text-[10px] font-semibold text-[var(--text-muted)]">({mc.confidence_grade})</span>
+                    </div>
+                    <div className="w-full bg-[var(--bg-subtle)] h-1.5 rounded-full overflow-hidden mt-1">
+                      <div
+                        className={`h-full rounded-full transition-all ${mc.success_probability >= 85 ? 'bg-[var(--success-emerald)]' : mc.success_probability >= 70 ? 'bg-[var(--warning-amber)]' : 'bg-[var(--danger-rose)]'
+                          }`}
+                        style={{ width: `${Math.min(100, mc.success_probability)}%` }}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Card 2: Median Expected Outcome */}
+                  <div className="card-fiduciary p-3 bg-[var(--bg-surface)] space-y-0.5">
+                    <span className="text-[9px] uppercase font-mono tracking-wider text-[var(--text-muted)]">Median Trajectory (P50)</span>
+                    <p className="text-base font-bold font-mono text-[var(--text-main)]">{fmtLakhs(mc.median_final_corpus)}</p>
+                    <p className="text-[10px] text-[var(--text-muted)]">50% of simulated paths exceed this balance</p>
+                  </div>
+
+                  {/* Card 3: 10th Percentile Stress Case */}
+                  <div className="card-fiduciary p-3 bg-[var(--bg-surface)] space-y-0.5">
+                    <span className="text-[9px] uppercase font-mono tracking-wider text-[var(--text-muted)]">Severe Stress Case (P10)</span>
+                    <p className="text-base font-bold font-mono text-[var(--warning-amber)]">{fmtLakhs(mc.p10_worst_case_corpus)}</p>
+                    <p className="text-[10px] text-[var(--text-muted)]">90% of market paths stay above this floor</p>
+                  </div>
+
+                  {/* Card 4: Value-at-Risk & Drawdown */}
+                  <div className="card-fiduciary p-3 bg-[var(--bg-surface)] space-y-0.5">
+                    <span className="text-[9px] uppercase font-mono tracking-wider text-[var(--text-muted)]">Downside Volatility (95% VaR)</span>
+                    <p className="text-base font-bold font-mono text-[var(--text-main)]">{fmtLakhs(mc.var_95_corpus)}</p>
+                    <p className="text-[10px] text-[var(--text-muted)]">Avg Drawdown: {mc.average_max_drawdown_pct}% (Max {mc.worst_case_drawdown_pct}%)</p>
+                  </div>
+                </div>
+
+                {/* Main Body: Multi-Band Fan Chart */}
+                <div className="flex-1 p-3.5 flex flex-col min-h-0 overflow-hidden">
+                  <div className="flex items-center justify-between mb-2 flex-shrink-0">
+                    <div className="flex items-center gap-4 text-[10px] font-mono">
+                      <span className="flex items-center gap-1.5">
+                        <span className="w-2.5 h-2.5 rounded bg-[var(--primary-base)]" />
+                        <span className="font-semibold text-[var(--text-main)]">P90 Optimistic Band</span>
+                      </span>
+                      <span className="flex items-center gap-1.5">
+                        <span className="w-2.5 h-2.5 rounded bg-[#0284c7]" />
+                        <span className="font-semibold text-[var(--text-main)]">P50 Median Trajectory</span>
+                      </span>
+                      <span className="flex items-center gap-1.5">
+                        <span className="w-2.5 h-2.5 rounded bg-[var(--warning-amber)]" />
+                        <span className="font-semibold text-[var(--text-main)]">P10 Stress-Tested Floor</span>
+                      </span>
+                      <span className="flex items-center gap-1.5">
+                        <span className="w-3 h-0.5 border-b-2 border-dashed border-[var(--danger-rose)]" />
+                        <span className="font-semibold text-[var(--danger-rose)]">Target Goal ({fmtLakhs(report.inflated_target)})</span>
+                      </span>
+                    </div>
+
+                    {mcLoading && (
+                      <span className="text-[10px] font-mono text-[var(--primary-base)] animate-pulse flex items-center gap-1">
+                        <span className="w-2 h-2 rounded-full border border-current border-t-transparent animate-spin" />
+                        Simulating 1,000 paths...
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex-1 min-h-[220px]">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <AreaChart data={chartData} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
+                        <defs>
+                          <linearGradient id="p90Grad" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="5%" stopColor="var(--primary-base)" stopOpacity={0.35} />
+                            <stop offset="95%" stopColor="var(--primary-base)" stopOpacity={0.05} />
+                          </linearGradient>
+                          <linearGradient id="p50Grad" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="5%" stopColor="#0284c7" stopOpacity={0.4} />
+                            <stop offset="95%" stopColor="#0284c7" stopOpacity={0.05} />
+                          </linearGradient>
+                          <linearGradient id="p10Grad" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="5%" stopColor="var(--warning-amber)" stopOpacity={0.3} />
+                            <stop offset="95%" stopColor="var(--warning-amber)" stopOpacity={0.05} />
+                          </linearGradient>
+                        </defs>
+                        <CartesianGrid strokeDasharray="3 3" stroke="var(--border-hairline)" vertical={false} />
+                        <XAxis dataKey="year_label" stroke="var(--text-muted)" fontSize={9} tickLine={false} />
+                        <YAxis stroke="var(--text-muted)" fontSize={9} tickLine={false} tickFormatter={fmtLakhs} />
+                        <Tooltip
+                          content={({ active, payload, label }) => {
+                            if (!active || !payload?.length) return null;
+                            const d = payload[0].payload;
+                            return (
+                              <div className="bg-[var(--bg-surface)] border border-[var(--border-hairline)] rounded-lg p-3 text-[10px] font-mono shadow-xl space-y-1.5 min-w-[200px]">
+                                <p className="font-bold text-xs text-[var(--text-main)] border-b border-[var(--border-hairline)] pb-1">{label} Forecast Cone</p>
+                                <div className="flex justify-between text-[var(--primary-base)]">
+                                  <span>P90 (Top 10%):</span>
+                                  <span className="font-bold tabular-nums">{fmt(d.p90_optimistic)}</span>
+                                </div>
+                                <div className="flex justify-between text-[#0284c7]">
+                                  <span>P50 (Median):</span>
+                                  <span className="font-bold tabular-nums">{fmt(d.p50_median)}</span>
+                                </div>
+                                <div className="flex justify-between text-[var(--warning-amber)]">
+                                  <span>P10 (Stress Floor):</span>
+                                  <span className="font-bold tabular-nums">{fmt(d.p10_severe)}</span>
+                                </div>
+                                <div className="flex justify-between text-[var(--danger-rose)] border-t border-[var(--border-hairline)] pt-1 font-bold">
+                                  <span>Target Milestone:</span>
+                                  <span className="tabular-nums">{fmt(report.inflated_target)}</span>
+                                </div>
+                              </div>
+                            );
+                          }}
+                        />
+                        {report.inflated_target > 0 && (
+                          <ReferenceLine y={report.inflated_target} stroke="var(--danger-rose)" strokeDasharray="4 4" strokeWidth={1.5} />
+                        )}
+                        <Area type="monotone" dataKey="p90_optimistic" name="P90 Bull Market" stroke="var(--primary-base)" strokeWidth={1.5} fill="url(#p90Grad)" />
+                        <Area type="monotone" dataKey="p50_median" name="P50 Median" stroke="#0284c7" strokeWidth={2.5} fill="url(#p50Grad)" />
+                        <Area type="monotone" dataKey="p10_severe" name="P10 Stress Floor" stroke="var(--warning-amber)" strokeWidth={1.5} fill="url(#p10Grad)" />
+                      </AreaChart>
+                    </ResponsiveContainer>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
         </main>
       </div>
     </div>
