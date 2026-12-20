@@ -1,5 +1,7 @@
 import asyncio
 import sys
+import os
+os.environ.setdefault("JWT_SECRET_KEY", "test-only-key-" + "0" * 32)
 from pathlib import Path
 
 # Add project root to sys.path

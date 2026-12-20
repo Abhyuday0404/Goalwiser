@@ -7,10 +7,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File
 from pydantic import BaseModel, Field
 from sqlalchemy import select, delete
 from sqlalchemy.ext.asyncio import AsyncSession
-from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 
 from backend.database import get_db, User, UserHolding, SentinelAlert, PortfolioSnapshot
-from backend.auth import security, decode_access_token
+from backend.auth import get_current_user
 from backend.sentinel import (
     evaluate_portfolio_and_run_sentinel,
     search_amfi_schemes,
@@ -19,40 +18,6 @@ from backend.sentinel import (
 )
 
 router = APIRouter(prefix="/api/portfolio", tags=["Portfolio & Sentinel"])
-
-
-# ── Auth Helper: Resolves authenticated user or default demo user ───────────────
-async def get_or_create_user(
-    credentials: Optional[HTTPAuthorizationCredentials] = Depends(security),
-    db: AsyncSession = Depends(get_db)
-) -> User:
-    """Return authenticated user, or the primary active user for demo/guest mode."""
-    if credentials:
-        try:
-            payload = decode_access_token(credentials.credentials)
-            if payload and "sub" in payload:
-                user_id = int(payload["sub"])
-                res = await db.execute(select(User).where(User.id == user_id))
-                user = res.scalar_one_or_none()
-                if user:
-                    return user
-        except Exception:
-            pass
-
-    # Fallback to first existing user or create a default demo user
-    res = await db.execute(select(User).order_by(User.id.asc()).limit(1))
-    demo_user = res.scalar_one_or_none()
-    if not demo_user:
-        demo_user = User(
-            email="investor@goalwiser.in",
-            password_hash="demo_hash",
-            full_name="Lakshya Investor",
-            is_active=True
-        )
-        db.add(demo_user)
-        await db.commit()
-        await db.refresh(demo_user)
-    return demo_user
 
 
 # ── Schemas ───────────────────────────────────────────────────────────────────
@@ -74,7 +39,7 @@ class SimulateRequest(BaseModel):
 @router.get("/summary")
 async def get_portfolio_summary(
     simulate_pct: float = Query(0.0, description="Optional simulated move for testing"),
-    user: User = Depends(get_or_create_user),
+    user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
     """
@@ -102,7 +67,7 @@ async def search_schemes(
 @router.post("/holdings")
 async def add_or_update_holding(
     payload: AddHoldingRequest,
-    user: User = Depends(get_or_create_user),
+    user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
     """Add a new mutual fund holding to the user's portfolio."""
@@ -156,7 +121,7 @@ async def add_or_update_holding(
 @router.delete("/holdings/{holding_id}")
 async def delete_holding(
     holding_id: int,
-    user: User = Depends(get_or_create_user),
+    user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
     """Delete a holding by ID."""
@@ -178,7 +143,7 @@ async def delete_holding(
 
 @router.post("/sync-navs")
 async def sync_latest_navs(
-    user: User = Depends(get_or_create_user),
+    user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
     """
@@ -199,7 +164,7 @@ async def sync_latest_navs(
 @router.post("/upload-statement")
 async def upload_statement(
     file: UploadFile = File(...),
-    user: User = Depends(get_or_create_user),
+    user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
     """

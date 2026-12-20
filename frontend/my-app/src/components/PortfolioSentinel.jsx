@@ -44,6 +44,10 @@ export default function PortfolioSentinel() {
       const headers = token ? { Authorization: `Bearer ${token}` } : {};
 
       const res = await fetch(url, { headers });
+      if (res.status === 401) {
+        setError('Sign in to see your portfolio.');
+        return;
+      }
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const json = await res.json();
       setData(json);

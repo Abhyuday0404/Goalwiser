@@ -1,4 +1,5 @@
 import asyncio
+import os
 import sys
 from pathlib import Path
 
@@ -12,8 +13,10 @@ from sqlalchemy import select
 
 import json
 
-ADMIN_EMAIL = "adminuser@gmail.com"
-ADMIN_PASSWORD = "admin"
+ADMIN_EMAIL = os.getenv("ADMIN_EMAIL", "")
+ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "")
+if not ADMIN_EMAIL or len(ADMIN_PASSWORD) < 12:
+    raise SystemExit("Set ADMIN_EMAIL and ADMIN_PASSWORD (at least 12 characters) in .env first.")
 ADMIN_FULL_NAME = "GoalWiser Administrator"
 
 SAMPLE_ADMIN_REPORT = {
@@ -133,10 +136,9 @@ async def create_or_reset_admin():
         assert verify_password(ADMIN_PASSWORD, admin_user.hashed_password) is True
 
     print("\n" + "="*60)
-    print(" GOALWISER ADMIN ACCOUNT CREDENTIALS")
+    print(" GOALWISER ADMIN ACCOUNT")
     print("="*60)
     print(f" Email / ID : {ADMIN_EMAIL}")
-    print(f" Password   : {ADMIN_PASSWORD}")
     print(f" Role / Name: {ADMIN_FULL_NAME}")
     print("="*60 + "\n")
 

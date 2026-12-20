@@ -130,7 +130,6 @@ Goalwiser/
 ├── .env                        # Local secrets — never commit this
 ├── .env.example                # Template — copy to .env and fill in values
 ├── requirements.txt
-├── plan.md                     # Project build plan (14-week phased)
 ├── README.md
 ├── frontend/                   # React Vite application
 │   └── my-app/
@@ -142,17 +141,18 @@ Goalwiser/
 │       │   ├── components/
 │       │   │   ├── MarketTicker.jsx     # Real-time marquee index/gold ticker
 │       │   │   ├── ThemeToggle.jsx      # Dark/Light theme switch
-│       │   │   └── AuthModal.jsx        # Login/Register modal with JWT auth
+│       │   │   └── PortfolioSentinel.jsx # Portfolio view
 │       │   └── index.css                # Semantic CSS tokens (Obsidian/Emerald)
 └── backend/
     ├── main.py                 # FastAPI application entry point
     ├── pipeline.py             # LangGraph 8-agent compilation & execution
     ├── database.py             # SQLite async database models & connection
     ├── auth.py                 # JWT authentication & report persistence
-    ├── goalwiser.db            # SQLite database file
+    ├── goalwiser.db            # Created on first run, never committed
     ├── llm_config.py           # Ollama model configuration
     ├── smoke_test.py           # End-to-end smoke test against all agents
-    ├── test_integration_surplus_and_roadmap.py  # Regression test suite
+    ├── test_personas.py        # Pipeline tests on nine personas
+    ├── test_negotiator.py      # Goal Negotiator tests
     ├── summary.md              # Full project description & design rationale
     ├── agents/
     │   ├── risk_profiling_agent.py
@@ -189,7 +189,7 @@ Goalwiser/
 
 ```powershell
 # Enter the project directory
-cd C:\Sem-7\AgenticAI\Goalwiser
+cd Goalwiser
 
 # Create and activate Python virtual environment
 python -m venv .venv
@@ -224,6 +224,9 @@ OLLAMA_MODEL=qwen3.5:4b
 OLLAMA_TEMPERATURE=0.0
 OLLAMA_NUM_CTX=8192
 
+# Required: python -c "import secrets; print(secrets.token_hex(32))"
+JWT_SECRET_KEY=your_random_key_here
+
 # SQLite Database (automatically initialized in backend/goalwiser.db)
 DATABASE_URL=sqlite+aiosqlite:///backend/goalwiser.db
 
@@ -241,7 +244,7 @@ CORS_ORIGINS=http://localhost:3000,http://localhost:5173,http://localhost:5174
 SQLite is automatically initialized on backend startup in `backend/goalwiser.db`.
 
 ```powershell
-# Create or reset Admin credentials (adminuser@gmail.com / admin)
+# Optional: create a demo account with a sample report (set ADMIN_EMAIL and ADMIN_PASSWORD in .env first)
 python backend/create_admin.py
 ```
 
@@ -273,7 +276,7 @@ npm run dev
 Run the full suite (no Ollama needed - the LLM is stubbed, so results are deterministic):
 
 ```powershell
-python -m pytest backend/test_personas.py backend/test_negotiator.py
+python -m pytest backend/test_personas.py backend/test_negotiator.py backend/test_portfolio_auth.py
 ```
 
 **`test_personas.py`** runs the real LangGraph pipeline on nine hand-reasoned personas (comfortable saver,
