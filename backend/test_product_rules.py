@@ -1,13 +1,13 @@
 """
-Guarantees for the educational, mutual-funds-only product.
+Product rules for the mutual-funds-only planner.
 
-  * No fund house, security or non-mutual-fund product is named in any output.
-  * No REITs; gold is taxed as a gold fund, not as a Sovereign Gold Bond.
-  * A model that names a product is overruled.
+  * The only fund houses shown are the fixed list in tools/amc_data.py.
+  * No stock, REIT or Sovereign Gold Bond appears; gold is taxed as a gold fund.
+  * A language model that names a product itself is overruled.
   * The removed stock/portfolio routes stay removed.
   * CORS and the login secret are not wide open.
 
-Run:  python -m pytest backend/test_educational.py
+Run:  python -m pytest backend/test_product_rules.py
 """
 
 import json
@@ -19,6 +19,7 @@ from langchain_core.messages import AIMessage
 from backend import auth, pipeline
 from backend.main import app
 from backend.test_personas import goal, make_input, run_plan
+from backend.tools.amc_data import POPULAR_AMCS, amc_report_section
 
 
 def _no_llm():
@@ -41,8 +42,12 @@ PLANS = {
 
 
 @pytest.mark.parametrize("plan", PLANS)
-def test_no_output_names_a_product(plan):
+def test_only_listed_amcs_are_named(plan):
     st = run_plan(make_input(**PLANS[plan]))
+    assert st["popular_amcs"] == POPULAR_AMCS
+    assert st["final_report"].endswith(amc_report_section())
+    # Apart from the AMC section, nothing names a company, security or product.
+    st["final_report"] = st["final_report"].removesuffix(amc_report_section())
     text = json.dumps({k: st.get(k) for k in (
         "equity_instruments", "debt_instruments", "gold_instruments", "reit_instruments",
         "instrument_rationale", "tax_summary", "alternatives", "final_report",
@@ -72,8 +77,20 @@ class NamingLLM:
 def test_model_that_names_a_fund_is_overruled(monkeypatch):
     monkeypatch.setattr(pipeline, "get_llm", lambda: NamingLLM())
     st = run_plan(make_input(**PLANS["short_cautious"]))
-    assert "HDFC" not in st["final_report"]
-    assert "Educational" in st["final_report"]
+    assert "HDFC Flexi Cap" not in st["final_report"]
+    assert st["final_report"].endswith(amc_report_section())
+
+
+class PlainLLM(NamingLLM):
+    async def ainvoke(self, messages):
+        return AIMessage(content="# Plan\n" + "Invest a fixed amount every month. " * 10)
+
+
+def test_model_written_report_also_gets_the_amc_list(monkeypatch):
+    monkeypatch.setattr(pipeline, "get_llm", lambda: PlainLLM())
+    st = run_plan(make_input(**PLANS["short_cautious"]))
+    assert "Invest a fixed amount" in st["final_report"]
+    assert st["final_report"].endswith(amc_report_section())
 
 
 def test_name_check_ignores_ordinary_words():

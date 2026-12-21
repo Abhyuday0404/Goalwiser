@@ -562,7 +562,7 @@ export default function Questionnaire() {
         goal_planning: 'Goal Solver — Compounding 6% CPI inflation...',
         goal_negotiation: 'Goal Negotiator — Searching for a feasible plan...',
         asset_allocation: 'Asset Allocation — Optimizing glide path...',
-        instrument_recommendation: 'Fund categories — Working out tax...',
+        instrument_recommendation: 'Instrument Selector — Mapping direct funds & tax...',
         explanation: 'Synthesis Agent — Building explainable blueprint...',
       };
 

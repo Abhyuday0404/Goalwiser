@@ -75,7 +75,7 @@ export default function AuthPage({ defaultTab = 'signin' }) {
     }
 
     if (!agreeTerms) {
-      setErrorMessage('Please confirm you understand this is not investment advice.');
+      setErrorMessage('Please accept the risk assessment terms.');
       return;
     }
 
@@ -118,15 +118,15 @@ export default function AuthPage({ defaultTab = 'signin' }) {
 
       {/* Main Split Layout */}
       <main className="flex-1 flex flex-col lg:flex-row max-w-7xl w-full mx-auto p-6 md:p-12 gap-12 items-center justify-center">
-        {/* Left Side: Summary */}
+        {/* Left Side: Institutional Trust Summary */}
         <section className="hidden lg:flex flex-col justify-center max-w-lg space-y-8">
           <div>
-            <span className="text-xs font-mono uppercase tracking-widest text-[var(--text-muted)]">Goal planner</span>
+            <span className="text-xs font-mono uppercase tracking-widest text-[var(--text-muted)]">Wealth Terminal</span>
             <h1 className="text-3xl font-extrabold text-[var(--text-main)] mt-1.5 tracking-tight leading-tight">
-              Understand what your goals need.
+              Objective, unconflicted wealth planning for Indian investors.
             </h1>
             <p className="text-sm text-[var(--text-muted)] mt-3 leading-relaxed">
-              Create an account or sign in to save your goal plan and come back to it later.
+              Create an account or sign in to save your comprehensive multi-agent financial blueprint, track cash flow allocations, and adjust future milestones.
             </p>
           </div>
 
@@ -135,7 +135,7 @@ export default function AuthPage({ defaultTab = 'signin' }) {
               <span className="material-symbols-outlined text-[20px] text-[var(--success-emerald)] mt-0.5">verified_user</span>
               <div>
                 <h4 className="text-xs font-bold uppercase tracking-wide text-[var(--text-main)]">Zero Product Commissions</h4>
-                <p className="text-xs text-[var(--text-muted)] mt-0.5">Fund categories only. No product names and no buy or sell calls.</p>
+                <p className="text-xs text-[var(--text-muted)] mt-0.5">All calculations prioritize low-cost direct index funds and sovereign debt.</p>
               </div>
             </div>
 
@@ -347,7 +347,7 @@ export default function AuthPage({ defaultTab = 'signin' }) {
                     className="mt-0.5 rounded border-[var(--border-hairline)]"
                   />
                   <label htmlFor="agree" className="text-xs text-[var(--text-muted)] cursor-pointer">
-                    I understand GoalWiser is an educational tool and not investment advice.
+                    I understand GoalWiser is not SEBI registered and mutual funds carry market risk.
                   </label>
                 </div>
 

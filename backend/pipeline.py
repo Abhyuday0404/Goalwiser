@@ -29,6 +29,7 @@ from typing import TypedDict, Annotated, Any
 from langchain_core.messages import HumanMessage, SystemMessage
 from langgraph.graph import StateGraph, START, END
 
+from backend.tools.amc_data import POPULAR_AMCS, amc_report_section
 from backend.llm_config import get_llm, invoke_with_retry
 from backend.tools.agent_tools import (
     score_risk_questionnaire,
@@ -127,6 +128,7 @@ class PlanState(TypedDict, total=False):
     allocation_rationale: str
     # Instrument Recommendation outputs
     equity_instruments: list
+    popular_amcs: list
     debt_instruments: list
     gold_instruments: list
     reit_instruments: list
@@ -725,12 +727,14 @@ async def instrument_recommendation_node(state: PlanState) -> PlanState:
         "debt_instruments": debt_instruments,
         "gold_instruments": gold_instruments,
         "reit_instruments": [],   # always empty: mutual funds only
-        "instrument_rationale": "Example fund categories that match the time horizon and risk comfort. These are categories, not specific schemes.",
+        "popular_amcs": POPULAR_AMCS,
+        "instrument_rationale": "Fund categories matched to your time horizon and risk comfort.",
         "tax_summary": tax_summary,
     }
 
 
-# Fund houses, securities and non-mutual-fund products the app must never name.
+# Names the language model must not write. The only fund houses shown are the fixed
+# list in tools/amc_data.py, which code appends after the model's text.
 # Case-sensitive on purpose, so ordinary words ("axis", "reliance") don't match.
 _NAMED_PRODUCTS = re.compile(
     r"\b(HDFC|ICICI|SBI|Axis|Kotak|Nippon|Mirae|Parag Parikh|PPFAS|UTI|Aditya Birla|Franklin|DSP|"
@@ -740,7 +744,7 @@ _NAMED_PRODUCTS = re.compile(
 
 
 def _named_products(text: str) -> list[str]:
-    """Names in `text` that would turn an educational summary into a product pick."""
+    """Fund houses, securities or non-mutual-fund products named in `text`."""
     return sorted(set(_NAMED_PRODUCTS.findall(text or "")))
 
 
@@ -766,8 +770,8 @@ async def explanation_node(state: PlanState) -> PlanState:
         )
 
     prompt_context = f"""
-Please write a clear, plain-English educational summary of this goal plan from the following calculated figures.
-Do not name any fund house, scheme, company or security. Present the mix as an example, not a recommendation:
+Please write a clear, plain-English personalised plan from the following calculated figures.
+Do not name any fund house, scheme, company or security; the app adds its own list of fund houses after your text:
 {retirement_phase_note}
 
 ## 1. Profile & Risk Comfort
@@ -793,7 +797,7 @@ Do not name any fund house, scheme, company or security. Present the mix as an e
 - Feasibility Verdict: {'Feasible & On Track' if feasible else 'Shortfall / Adjustment Required'}
 - Alternatives: {json.dumps(state.get('alternatives', []))}
 
-## 5. Example Asset Mix & Fund Categories
+## 5. Asset Mix & Fund Categories
 - Equity: {eq}% (₹{gcm * eq / 100:,.0f}/mo)
 - Debt: {dt}% (₹{gcm * dt / 100:,.0f}/mo)
 - Gold: {gd}% (₹{gcm * gd / 100:,.0f}/mo)
@@ -801,7 +805,7 @@ Do not name any fund house, scheme, company or security. Present the mix as an e
 - Debt fund categories: {[i.get('name') for i in state.get('debt_instruments', [])]}
 - Gold fund category: {[i.get('name') for i in state.get('gold_instruments', [])]}
 
-Please format the response in clean, professional GitHub-flavored Markdown following the Explanation Agent specification, complete with executive summary, tables, and mandatory educational disclaimer.
+Please format the response in clean, professional GitHub-flavored Markdown following the Explanation Agent specification, complete with executive summary, tables, and the mandatory disclaimer.
 """
 
     # Try generating with local Ollama LLM
@@ -817,7 +821,7 @@ Please format the response in clean, professional GitHub-flavored Markdown follo
         if named:
             print(f"[ExplanationNode] Model named products {named}; using the structured template instead.")
         elif report_text and len(report_text) > 150:
-            return {"final_report": report_text}
+            return {"final_report": report_text + amc_report_section()}
     except Exception as exc:
         print(f"[ExplanationNode] LLM invocation fell back to structured blueprint: {exc}")
 
@@ -827,7 +831,7 @@ Please format the response in clean, professional GitHub-flavored Markdown follo
     if is_post_job_retired:
         # Decumulation-mode report for post-retirement salaried persons
         corpus_total = state.get('existing_debt_corpus', 0) + state.get('existing_equity_corpus', 0)
-        report = f"""# GoalWiser Post-Retirement Plan (Educational)
+        report = f"""# GoalWiser Post-Retirement Plan
 
 ## ⚠️ Post-Retirement Phase — Corpus Decumulation Mode
 
@@ -850,9 +854,9 @@ You are **{user_age_val} years old** and have completed your primary earning yea
 - **Available Corpus:** **₹{corpus_total:,.0f}**
 - **Plan Status:** **{'✅ Corpus appears sufficient for stated goals' if feasible else '⚠️ Corpus may be insufficient — review withdrawal rate'}**
 
-## Example Asset Mix for Drawing Down
+## Asset Mix for Drawing Down
 
-| Asset Class | Example Weight | What it is for |
+| Asset Class | Weight | What it is for |
 |---|---|---|
 | **Debt** | {dt}% | Stability and regular withdrawals |
 | **Equity** | {eq}% | Growth to keep up with rising prices |
@@ -864,15 +868,13 @@ You are **{user_age_val} years old** and have completed your primary earning yea
 3. Withdrawing too fast is the main risk, so review the amount every year.
 4. Senior citizen savings schemes exist; check the current rate and limits.
 
----
-> **Disclaimer:** GoalWiser is an educational tool, not investment advice. Speak to a SEBI-registered investment adviser before investing.
 """
     else:
         # Standard accumulation-mode report
-        report = f"""# Your GoalWiser Plan (Educational)
+        report = f"""# Your GoalWiser Plan
 
 ## Summary
-This shows what your goal may cost, what you could set aside each month, and an example way to split it.
+What your goal may cost, what to set aside each month, and how to split it.
 
 ## Your Profile
 - **Risk Category:** {state.get('risk_profile', 'Moderate')} (Calculated Risk Score: {state.get('risk_score', 0):.2f}/5.0)
@@ -884,9 +886,9 @@ This shows what your goal may cost, what you could set aside each month, and an 
 - **Target Rate of Return:** **{state.get('required_nominal_return', 0)*100:.1f}% per annum**
 - **Plan Status:** **{'✅ On Track & Feasible' if feasible else '⚠️ Needs a change: see the options'}**
 
-## Example Asset Mix
+## Your Asset Mix
 
-| Asset Class | Example Weight | Monthly Contribution |
+| Asset Class | Weight | Monthly Contribution |
 |---|---|---|
 | **Equity (Growth)** | {eq}% | ₹{gcm * eq / 100:,.0f} |
 | **Debt (Stability)** | {dt}% | ₹{gcm * dt / 100:,.0f} |
@@ -898,10 +900,8 @@ This shows what your goal may cost, what you could set aside each month, and an 
 2. Keep an emergency fund separate, somewhere you can reach quickly.
 3. Review the plan once a year, or when your life changes.
 
----
-> **Disclaimer:** GoalWiser is an educational tool, not investment advice. Speak to a SEBI-registered investment adviser before investing.
 """
-    return {"final_report": report}
+    return {"final_report": report + amc_report_section()}
 
 
 # ─── Build & Compile the Graph ────────────────────────────────────────────────

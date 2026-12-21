@@ -63,7 +63,7 @@ SAMPLE_ADMIN_REPORT = {
         {"year": 2034, "inflow": 927821, "portfolio_value": 11608000},
         {"year": 2035, "inflow": 992768, "portfolio_value": 14250000}
     ],
-    "final_report": """# Sample Goal Plan (Educational)
+    "final_report": """# Sample Goal Plan
 
 ## Summary
 This sample shows a goal of **₹1.25 Crore** with **₹45,000** set aside each month and a **Moderate** risk profile.
@@ -82,7 +82,7 @@ This sample shows a goal of **₹1.25 Crore** with **₹45,000** set aside each 
 3. Review the plan once a year.
 
 ---
-> **Disclaimer:** GoalWiser is an educational tool, not investment advice."""
+> **Disclaimer:** GoalWiser is not a SEBI-registered investment adviser. Mutual fund investments are subject to market risks."""
 }
 
 

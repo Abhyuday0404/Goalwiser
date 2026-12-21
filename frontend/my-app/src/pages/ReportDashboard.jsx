@@ -104,7 +104,7 @@ const TaxEfficiencyBadge = ({ rating }) => {
   );
 };
 
-const InstrumentCard = ({ instruments, label, color, gcm, pct }) => {
+const InstrumentCard = ({ instruments, label, color, gcm, pct, amcs }) => {
   const [expandedIdx, setExpandedIdx] = useState(null);
   if (!instruments || instruments.length === 0) return null;
   const count = instruments.length;
@@ -120,6 +120,13 @@ const InstrumentCard = ({ instruments, label, color, gcm, pct }) => {
           {fmt((gcm * (pct / 100)))}/mo
         </span>
       </div>
+
+      {amcs?.length > 0 && (
+        <p className="px-0.5 text-[10px] text-[var(--text-muted)] leading-relaxed">
+          <span className="font-bold text-[var(--text-main)]">Popular AMCs:</span>{' '}
+          {amcs.map(a => a.replace(' Mutual Fund', '')).join(' · ')}
+        </p>
+      )}
 
       <div className="space-y-1.5">
         {instruments.map((inst, i) => {
@@ -381,7 +388,7 @@ const FiduciaryReportViewer = ({ rawReport, gcm, targetCorpus }) => {
             <strong className="font-bold text-[var(--accent-gold)] uppercase tracking-wider block text-[10px] mb-0.5">
               Disclaimer
             </strong>
-            <span>{rest || 'GoalWiser is an educational tool, not investment advice. Speak to a SEBI-registered investment adviser before investing.'}</span>
+            <span>{rest || 'GoalWiser is not a SEBI-registered investment adviser. Mutual fund investments are subject to market risks.'}</span>
           </div>
         </div>
       );
@@ -429,7 +436,7 @@ const FiduciaryReportViewer = ({ rawReport, gcm, targetCorpus }) => {
         <div className="flex items-center gap-2">
           <span className="material-symbols-outlined text-[18px] text-[var(--primary-base)]">description</span>
           <div>
-            <h3 className="text-xs font-bold text-[var(--text-main)]">Your Plan Summary</h3>
+            <h3 className="text-xs font-bold text-[var(--text-main)]">Advisory Blueprint</h3>
             <span className="text-[9px] font-mono text-[var(--text-muted)]">Plain-English summary</span>
           </div>
         </div>
@@ -465,7 +472,7 @@ const FiduciaryReportViewer = ({ rawReport, gcm, targetCorpus }) => {
             <span className="text-[10px] font-mono font-semibold uppercase tracking-wider text-[var(--text-muted)]">
               Please note
             </span>
-            <p className="text-xs font-bold text-[var(--text-main)]">Educational report, not investment advice</p>
+            <p className="text-xs font-bold text-[var(--text-main)]">Personalised Plan Report</p>
           </div>
           <div className="flex gap-2 font-mono text-[10px]">
             <span className="px-2 py-0.5 rounded bg-[var(--bg-surface)] border border-[var(--border-hairline)]">
@@ -698,9 +705,12 @@ export default function ReportDashboard() {
     { name: 'Gold', value: report.gold_pct || 6, color: '#d97706', monthly: (gcm * (report.gold_pct || 6)) / 100 },
   ].filter(i => i.value > 0);
 
-  const equityInstruments = (report.instrument_recommendations || []).filter(i => i.type?.toLowerCase().includes('equity') || i.type?.toLowerCase().includes('index'));
-  const debtInstruments = (report.instrument_recommendations || []).filter(i => i.type?.toLowerCase().includes('debt') || i.type?.toLowerCase().includes('bond') || i.type?.toLowerCase().includes('fd') || i.type?.toLowerCase().includes('liquid'));
-  const goldInstruments = (report.instrument_recommendations || []).filter(i => i.type?.toLowerCase().includes('gold'));
+  // Reports saved before the AMC list may still name stocks or SGBs, so those use the fallbacks below.
+  const popularAmcs = report.popular_amcs || [];
+  const isCurrent = popularAmcs.length > 0;
+  const equityInstruments = (isCurrent && report.equity_instruments) || [];
+  const debtInstruments = (isCurrent && report.debt_instruments) || [];
+  const goldInstruments = (isCurrent && report.gold_instruments) || [];
 
   const totalTaxOutgo = canonicalLedger.reduce((sum, row) => sum + (row.taxBreakdown?.net || 0), 0);
   const peakTaxYear = canonicalLedger.reduce((best, row) => (row.taxBreakdown?.net || 0) > (best.taxBreakdown?.net || 0) ? row : best, canonicalLedger[0]);
@@ -744,7 +754,7 @@ export default function ReportDashboard() {
 
   const NAV_TABS = [
     { id: 'summary', label: 'Projections & Trajectory', icon: 'show_chart', desc: 'Compounding growth roadmap' },
-    { id: 'instruments', label: 'Example Mix & Categories', icon: 'pie_chart', desc: 'Example mix and fund types' },
+    { id: 'instruments', label: 'Asset Mix & AMCs', icon: 'pie_chart', desc: 'Allocation, fund types & AMCs' },
     { id: 'ledger', label: 'Annual Roadmap Ledger', icon: 'table_chart', desc: 'Year-by-year cashflow audit' },
     { id: 'montecarlo', label: 'Monte Carlo Stress Test', icon: 'query_stats', desc: '1,000 randomized market paths' },
     { id: 'synthesis', label: 'Executive Synthesis Report', icon: 'article', desc: 'Plain-English summary' },
@@ -767,7 +777,7 @@ export default function ReportDashboard() {
               </span>
               <div className="flex flex-col leading-none">
                 <span className="font-extrabold text-sm tracking-tight text-[var(--text-main)]">Lakshya</span>
-                <span className="text-[9px] text-[var(--text-muted)] font-mono uppercase tracking-widest mt-0.5">Goal Planner</span>
+                <span className="text-[9px] text-[var(--text-muted)] font-mono uppercase tracking-widest mt-0.5">Wealth Portal</span>
               </div>
             </Link>
             <button
@@ -1199,7 +1209,7 @@ export default function ReportDashboard() {
               <div className="lg:col-span-5 card-fiduciary p-4 flex flex-col justify-between bg-[var(--bg-surface)] overflow-hidden">
                 <div className="space-y-2">
                   <div className="border-b border-[var(--border-hairline)] pb-2">
-                    <h3 className="text-xs font-bold text-[var(--text-main)]">Example Mix</h3>
+                    <h3 className="text-xs font-bold text-[var(--text-main)]">Target Asset Allocation</h3>
                     <p className="text-[10px] text-[var(--text-muted)]">Based on your risk comfort and time horizon.</p>
                   </div>
 
@@ -1249,9 +1259,9 @@ export default function ReportDashboard() {
               {/* Right Side: Specific Instrument Cards */}
               <div className="lg:col-span-7 card-fiduciary p-4 flex flex-col bg-[var(--bg-surface)] overflow-hidden">
                 <div className="pb-2 mb-2 border-b border-[var(--border-hairline)] flex-shrink-0">
-                  <h3 className="text-xs font-bold text-[var(--text-main)]">Example Fund Categories</h3>
+                  <h3 className="text-xs font-bold text-[var(--text-main)]">Suggested Fund Categories & AMCs</h3>
                   <p className="text-[10px] text-[var(--text-muted)]">
-                    Types of mutual fund, not specific schemes or recommendations.
+                    Choose direct plans. AMCs are listed by size, not past returns.
                   </p>
                 </div>
 
@@ -1259,6 +1269,7 @@ export default function ReportDashboard() {
                   <InstrumentCard
                     instruments={equityInstruments.length > 0 ? equityInstruments : [{ name: 'Large Cap Index Fund', type: 'Equity Fund', monthly_amount: Math.round(gcm * ((report.equity_pct || 60) / 100)) }]}
                     label="Equity Funds"
+                    amcs={popularAmcs}
                     color="#059669"
                     gcm={gcm}
                     pct={report.equity_pct || 60}
@@ -1267,6 +1278,7 @@ export default function ReportDashboard() {
                   <InstrumentCard
                     instruments={debtInstruments.length > 0 ? debtInstruments : [{ name: 'Target Maturity or Liquid Fund', type: 'Debt Fund', monthly_amount: Math.round(gcm * ((report.debt_pct || 34) / 100)) }]}
                     label="Debt Funds"
+                    amcs={popularAmcs}
                     color="#0284c7"
                     gcm={gcm}
                     pct={report.debt_pct || 34}
@@ -1275,6 +1287,7 @@ export default function ReportDashboard() {
                   <InstrumentCard
                     instruments={goldInstruments.length > 0 ? goldInstruments : [{ name: 'Gold Savings Fund', type: 'Gold Fund', monthly_amount: Math.round(gcm * ((report.gold_pct || 6) / 100)) }]}
                     label="Gold Funds"
+                    amcs={popularAmcs}
                     color="#d97706"
                     gcm={gcm}
                     pct={report.gold_pct || 6}
@@ -1438,7 +1451,7 @@ export default function ReportDashboard() {
                   {/* Disclaimer banner */}
                   <div className="mt-2.5 p-2 rounded-md bg-[var(--bg-subtle)] border border-[var(--border-hairline)] flex items-center gap-2 text-[10px] text-[var(--text-muted)]">
                     <span className="material-symbols-outlined text-[14px] text-[var(--accent-gold)] flex-shrink-0">info</span>
-                    <span>Educational estimates only. LTCG computed as if gains are harvested annually. Actual liability depends on actual redemption timing. Consult your CA for filing.</span>
+                    <span>Estimates only. LTCG computed as if gains are harvested annually. Actual liability depends on actual redemption timing. Consult your CA for filing.</span>
                   </div>
                 </div>
 

@@ -1,6 +1,6 @@
 # GoalWiser (Lakshya) 🎯
 
-> **An educational goal-planning tool for India. Mutual fund categories only, not investment advice.**
+> **Goal-based financial planning for India: asset mix, mutual fund categories and popular AMCs.**
 
 GoalWiser helps individuals build grounded, explainable investment plans for specific financial goals — buying a house, funding a child's education, building a retirement corpus — by reasoning across their real affordability, existing savings, psychological risk tolerance, insurance coverage, and India-specific tax and inflation dynamics.
 
@@ -74,7 +74,7 @@ Human Review  ← system empowers users as a decision-support copilot
 | 4 | **Insurance Adequacy Agent** | Checks life and health coverage against adequacy thresholds; flags protection gaps before investment planning proceeds |
 | 5 | **Goal Planning Agent** | Applies inflation adjustment, subtracts existing savings/lumpsum inflows/loan-financed portions, determines goal feasibility |
 | 6 | **Asset Allocation Agent** | Works out an example debt/equity/gold mix using age-based heuristic, risk-profile adjustment, and timeline glide path |
-| 7 | **Fund Category Step** | Maps the example mix to mutual fund categories (never named schemes) with exact sum reconciliation |
+| 7 | **Fund Category Step** | Maps the mix to mutual fund categories and lists popular AMCs with exact sum reconciliation |
 | 8 | **Explanation Agent** | Synthesizes all upstream outputs into one coherent plain-English report; introduces zero ungrounded claims |
 
 > Agents 1–4 run **concurrently** (no interdependencies).
@@ -269,7 +269,7 @@ npm run dev
 Run the full suite (no Ollama needed - the LLM is stubbed, so results are deterministic):
 
 ```powershell
-python -m pytest backend/test_personas.py backend/test_negotiator.py backend/test_educational.py
+python -m pytest backend/test_personas.py backend/test_negotiator.py backend/test_product_rules.py
 ```
 
 **`test_personas.py`** runs the real LangGraph pipeline on nine hand-reasoned personas (comfortable saver,
@@ -309,18 +309,17 @@ search takes over when the LLM fails.
 
 ## Scope
 
-**In scope:** explaining what a goal may cost, what to set aside, an example mix of mutual fund
-categories, insurance gaps, existing retirement savings and tax estimates.
+**In scope:** what a goal may cost, what to set aside, a mix of mutual fund categories, the largest
+AMCs by size (`backend/tools/amc_data.py`), insurance gaps, retirement savings and tax estimates.
 
-**Out of scope:** stocks, REITs, named funds or fund houses, buy/sell/hold calls, live market prices,
-portfolio tracking and return predictions.
+**Out of scope:** stocks, REITs, named schemes, live market prices, portfolio tracking and return predictions.
 
 ---
 
-## Educational Use
+## Before a public launch
 
-GoalWiser is **not registered with SEBI** and does not give investment advice. Before any public launch,
-have a SEBI-registered investment adviser or securities lawyer review the screens.
+GoalWiser is **not registered with SEBI**. Suggesting AMCs for someone's own money can count as investment
+advice in India, so have a SEBI-registered investment adviser or securities lawyer review it first.
 
 ---
 

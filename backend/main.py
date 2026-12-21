@@ -24,8 +24,8 @@ app = FastAPI(
     title="GoalWiser (Lakshya) — Backend API",
     version="0.2.0",
     description=(
-        "Educational goal-planning tool for India: what a goal may cost, what to set aside, "
-        "and an example mix of mutual fund categories. Not investment advice."
+        "Goal-based planning for India: what a goal may cost, what to set aside, "
+        "an asset mix of mutual fund categories, and popular AMCs."
     ),
 )
 
@@ -224,6 +224,7 @@ class AnalyzeResponse(BaseModel):
     debt_instruments: List[Dict[str, Any]]
     gold_instruments: List[Dict[str, Any]]
     reit_instruments: List[Dict[str, Any]]
+    popular_amcs: List[str] = Field(default_factory=list)
     life_cover_adequate: bool
     health_cover_adequate: bool
     coverage_gap_notes: Optional[str]
@@ -354,6 +355,7 @@ async def analyze(payload: AnalyzeRequest):
                         debt_instruments=final_state.get("debt_instruments", []),
                         gold_instruments=final_state.get("gold_instruments", []),
                         reit_instruments=final_state.get("reit_instruments", []),
+                        popular_amcs=final_state.get("popular_amcs", []),
                         life_cover_adequate=final_state.get("life_cover_adequate", True),
                         health_cover_adequate=final_state.get("health_cover_adequate", True),
                         coverage_gap_notes=final_state.get("coverage_gap_notes"),
