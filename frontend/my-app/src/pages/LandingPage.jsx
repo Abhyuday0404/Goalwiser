@@ -1,10 +1,7 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import ThemeToggle from '../components/ThemeToggle';
 import { useAuth } from '../context/AuthContext';
-import { CountUp, CustomCursor, Intro, ParticleWord, ScrollProgress } from '../components/landing/Effects';
-import { useReveal, useSpotlight } from '../lib/motion';
-import './landing.css';
 
 const NAV_ITEMS = [
   { id: 'overview', label: 'Overview' },
@@ -13,10 +10,6 @@ const NAV_ITEMS = [
   { id: 'comparison', label: 'Comparison' },
   { id: 'faq', label: 'FAQ' },
 ];
-
-const GOALS = ['your dream home.', 'a relaxed retirement.', "your child's future.", 'the big trip.'];
-
-const MARQUEE = ['Goal-based SIPs', 'EPF · PPF · NPS', 'Inflation-adjusted targets', 'Direct mutual funds', 'Insurance check', 'Tax estimates'];
 
 const AGENT_PIPELINE = [
   {
@@ -134,11 +127,6 @@ export default function LandingPage() {
 
   const activeAgent = AGENT_PIPELINE[selectedAgentIdx];
 
-  const rootRef = useRef(null);
-  useReveal(rootRef);
-  useSpotlight(rootRef);
-  const [pastHero, setPastHero] = useState(false);
-
   const handleStartPlanning = () => {
     if (isAuthenticated) {
       if (user?.has_report || user?.latest_report) {
@@ -159,7 +147,6 @@ export default function LandingPage() {
     const handleScroll = () => {
       const sections = NAV_ITEMS.map(item => document.getElementById(item.id)).filter(Boolean);
       const scrollPosition = window.scrollY + 140;
-      setPastHero(window.scrollY > 600);
 
       for (let i = sections.length - 1; i >= 0; i--) {
         const section = sections[i];
@@ -184,10 +171,7 @@ export default function LandingPage() {
   };
 
   return (
-    <div ref={rootRef} className="landing min-h-screen bg-[var(--bg-canvas)] text-[var(--text-main)] flex flex-col font-sans antialiased selection:bg-[var(--primary-subtle)]">
-      <Intro />
-      <CustomCursor />
-
+    <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-main)] flex flex-col font-sans antialiased selection:bg-[var(--primary-subtle)]">
       {/* Top Navigation */}
       <header className="fixed top-0 left-0 right-0 z-50 bg-[var(--bg-canvas)]/90 backdrop-blur-md border-b border-[var(--border-hairline)] px-6 py-3.5">
         <div className="max-w-7xl mx-auto flex items-center justify-between">
@@ -244,22 +228,18 @@ export default function LandingPage() {
                 onClick={() => navigate('/login')}
                 className="px-4 py-1.5 rounded-lg btn-primary text-xs font-semibold tracking-wide flex items-center gap-1 shadow-xs cursor-pointer"
               >
-                <span className="hidden sm:inline">Access Terminal</span>
-                <span className="sm:hidden">Sign in</span>
+                <span>Access Terminal</span>
                 <span className="material-symbols-outlined text-[16px]">login</span>
               </button>
             )}
           </div>
         </div>
-        <ScrollProgress />
       </header>
 
       {/* Main Content */}
       <main className="flex-grow pt-16">
         {/* Hero Section */}
-        <section className="hero py-12 md:py-20 px-6 max-w-7xl mx-auto" id="overview">
-          <div className="aurora one" />
-          <div className="aurora two" />
+        <section className="py-16 md:py-24 px-6 max-w-7xl mx-auto" id="overview">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-center">
             {/* Left Column: Thesis & Call to Action */}
             <div className="lg:col-span-7 flex flex-col gap-6">
@@ -268,16 +248,8 @@ export default function LandingPage() {
                 <span>100% Commission-Free · Direct Mutual Funds</span>
               </div>
 
-              <ParticleWord text="LAKSHYA" />
-
               <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-[var(--text-main)] tracking-tight leading-[1.12]">
-                <span className="sr-only">Clear, commission-free wealth planning for what truly matters in life.</span>
-                <span aria-hidden="true">
-                  Commission-free wealth planning for
-                  <span className="swap">
-                    <span>{[...GOALS, GOALS[0]].map((goal, i) => <b key={i}>{goal}</b>)}</span>
-                  </span>
-                </span>
+                Clear, commission-free wealth planning for what truly matters in life.
               </h1>
 
               <p className="text-base sm:text-lg text-[var(--text-muted)] leading-relaxed max-w-2xl font-normal">
@@ -321,7 +293,7 @@ export default function LandingPage() {
 
             {/* Right Column: Real-World Plan Specimen */}
             <div className="lg:col-span-5">
-              <div className="card-fiduciary beam p-6 md:p-7 space-y-6" data-reveal data-tilt>
+              <div className="card-fiduciary p-6 md:p-7 space-y-6">
                 <div className="flex justify-between items-start pb-4 border-b border-[var(--border-hairline)]">
                   <div>
                     <span className="text-xs font-mono uppercase tracking-widest text-[var(--text-muted)]">Client Plan Specimen</span>
@@ -337,7 +309,7 @@ export default function LandingPage() {
                 <div className="p-4 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-hairline)] space-y-1">
                   <span className="text-[11px] font-semibold text-[var(--text-muted)] uppercase tracking-wider">Required Target Corpus</span>
                   <div className="text-2xl font-bold font-mono text-[var(--text-main)] tabular-nums">
-                    <CountUp to={14500000} />
+                    ₹ 1,45,00,000
                   </div>
                   <p className="text-xs text-[var(--text-muted)] flex items-center gap-1 mt-1">
                     <span className="material-symbols-outlined text-[14px] text-[var(--accent-gold)]">trending_up</span>
@@ -351,7 +323,7 @@ export default function LandingPage() {
                     <span className="text-[var(--text-main)]">Target Asset Allocation</span>
                     <span className="text-[var(--text-muted)] font-mono">Moderate Balanced</span>
                   </div>
-                  <div className="alloc-bar h-2 rounded-full overflow-hidden flex bg-[var(--bg-muted)]">
+                  <div className="h-2 rounded-full overflow-hidden flex bg-[var(--bg-muted)]">
                     <div className="bg-[#059669] w-[55%]" title="Equity 55%" />
                     <div className="bg-[#0284c7] w-[30%]" title="Debt 30%" />
                     <div className="bg-[#d97706] w-[15%]" title="Gold 15%" />
@@ -368,7 +340,7 @@ export default function LandingPage() {
                   <div>
                     <span className="text-[11px] font-semibold text-[var(--text-muted)] uppercase tracking-wider">Recommended Monthly SIP</span>
                     <div className="text-lg font-bold font-mono text-[var(--text-main)] tabular-nums">
-                      <CountUp to={32500} /> <span className="text-xs font-normal text-[var(--text-muted)] font-sans">/ month</span>
+                      ₹ 32,500 <span className="text-xs font-normal text-[var(--text-muted)] font-sans">/ month</span>
                     </div>
                   </div>
                   <button
@@ -383,21 +355,11 @@ export default function LandingPage() {
           </div>
         </section>
 
-        <div className="marquee" aria-hidden="true">
-          <div>
-            {[0, 1].map((copy) => (
-              <React.Fragment key={copy}>
-                {[...MARQUEE, ...MARQUEE].map((word, i) => <span key={i}>{word} ✦</span>)}
-              </React.Fragment>
-            ))}
-          </div>
-        </div>
-
         {/* ── 8-Agent Interactive Pipeline Orchestrator (REDESIGNED FORMAT) ── */}
         <section className="py-20 px-6 border-t border-[var(--border-hairline)] bg-[var(--bg-subtle)]" id="architecture">
           <div className="max-w-7xl mx-auto space-y-10">
             {/* Section Heading */}
-            <div className="max-w-3xl" data-reveal>
+            <div className="max-w-3xl">
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-muted)] text-xs font-medium mb-3">
                 <span className="material-symbols-outlined text-[16px] text-[var(--primary-base)]">verified</span>
                 <span>The Lakshya Advisory Method</span>
@@ -444,10 +406,8 @@ export default function LandingPage() {
                   return (
                     <div
                       key={agent.step}
-                      data-reveal
-                      style={{ '--d': `${idx * 60}ms` }}
                       onClick={() => setSelectedAgentIdx(idx)}
-                      className={`fill-row p-3.5 rounded-xl border transition-all cursor-pointer flex items-center justify-between ${isSelected
+                      className={`p-3.5 rounded-xl border transition-all cursor-pointer flex items-center justify-between ${isSelected
                           ? 'bg-[var(--bg-surface)] border-[var(--primary-base)] shadow-md'
                           : 'bg-[var(--bg-surface)]/60 border-[var(--border-hairline)] hover:bg-[var(--bg-surface)] hover:border-[var(--border-subtle)]'
                         }`}
@@ -481,11 +441,11 @@ export default function LandingPage() {
               </div>
 
               {/* Right Column: Active Stage Deep-Dive Inspector Terminal (7 Cols) */}
-              <div className="lg:col-span-7 card-fiduciary beam p-6 sm:p-8 bg-[var(--bg-surface)] border-2 border-[var(--border-subtle)] flex flex-col justify-between shadow-lg relative overflow-hidden">
+              <div className="lg:col-span-7 card-fiduciary p-6 sm:p-8 bg-[var(--bg-surface)] border-2 border-[var(--border-subtle)] flex flex-col justify-between shadow-lg relative overflow-hidden">
                 {/* Background Accent Subtle Glow */}
                 <div className="absolute top-0 right-0 w-48 h-48 bg-[var(--primary-subtle)]/20 rounded-full blur-3xl pointer-events-none" />
 
-                <div key={activeAgent.id} className="stage-pop space-y-6 relative z-10">
+                <div className="space-y-6 relative z-10">
                   {/* Inspector Header */}
                   <div className="flex justify-between items-start pb-4 border-b border-[var(--border-hairline)]">
                     <div className="flex items-center gap-3">
@@ -605,7 +565,7 @@ export default function LandingPage() {
         <section className="py-20 px-6 border-t border-[var(--border-hairline)]" id="fiduciary">
           <div className="max-w-7xl mx-auto">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
-              <div className="lg:col-span-6 space-y-6" data-reveal>
+              <div className="lg:col-span-6 space-y-6">
                 <div>
                   <span className="text-xs font-mono uppercase tracking-widest text-[var(--text-muted)]">Unbiased by design</span>
                   <h2 className="text-2xl sm:text-3xl font-extrabold text-[var(--text-main)] mt-1 tracking-tight">
@@ -646,7 +606,7 @@ export default function LandingPage() {
 
               {/* Pledge Box */}
               <div className="lg:col-span-6">
-                <div data-reveal data-tilt className="card-fiduciary p-8 space-y-6 bg-[var(--bg-surface)] border-2 border-[var(--primary-base)]/20 shadow-lg">
+                <div className="card-fiduciary p-8 space-y-6 bg-[var(--bg-surface)] border-2 border-[var(--primary-base)]/20 shadow-lg">
                   <div className="flex items-center gap-3 pb-4 border-b border-[var(--border-hairline)]">
                     <span className="w-10 h-10 rounded-xl bg-[var(--primary-base)] text-[var(--primary-text)] flex items-center justify-center font-bold text-lg">
                       §
@@ -680,14 +640,14 @@ export default function LandingPage() {
         {/* Objective Comparison Table */}
         <section className="py-20 px-6 border-t border-[var(--border-hairline)] bg-[var(--bg-subtle)]" id="comparison">
           <div className="max-w-7xl mx-auto space-y-8">
-            <div className="max-w-2xl" data-reveal>
+            <div className="max-w-2xl">
               <span className="text-xs font-mono uppercase tracking-widest text-[var(--text-muted)]">Objective Standard</span>
               <h2 className="text-2xl sm:text-3xl font-extrabold text-[var(--text-main)] mt-1 tracking-tight">
                 How GoalWiser compares to conventional financial advisory.
               </h2>
             </div>
 
-            <div data-reveal className="card-fiduciary overflow-hidden bg-[var(--bg-surface)]">
+            <div className="card-fiduciary overflow-hidden bg-[var(--bg-surface)]">
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs sm:text-sm">
                   <thead>
@@ -753,10 +713,9 @@ export default function LandingPage() {
                 { q: 'Why is 6% inflation used for goal compounding?', a: 'Historical consumer price index (CPI) inflation in India averages between 5.5% and 6.5%. Compounding future targets (like education and retirement) at 6% ensures you build purchasing power rather than just nominal paper wealth.' },
                 { q: 'How are capital gains taxes handled under Finance Act 2024?', a: 'Our Instrument & Tax Optimizer models the new capital gains regime: listed equity LTCG at 12.5% (with ₹1.25L yearly exemption) and STCG at 20%, ensuring post-tax portfolio returns are accurately projected.' },
               ].map((faq, idx) => (
-                <div key={idx} className="card-fiduciary overflow-hidden" data-reveal style={{ '--d': `${idx * 80}ms` }}>
+                <div key={idx} className="card-fiduciary overflow-hidden">
                   <button
                     onClick={() => toggleFaq(idx)}
-                    aria-expanded={openFaq === idx}
                     className="w-full p-4 text-left font-bold text-sm sm:text-base text-[var(--text-main)] flex justify-between items-center cursor-pointer hover:bg-[var(--bg-subtle)] transition-colors"
                   >
                     <span>{faq.q}</span>
@@ -765,13 +724,11 @@ export default function LandingPage() {
                       expand_more
                     </span>
                   </button>
-                  <div className={`faq-body ${openFaq === idx ? 'open' : ''}`} inert={openFaq !== idx}>
-                    <div>
-                      <p className="p-4 text-xs sm:text-sm text-[var(--text-muted)] leading-relaxed border-t border-[var(--border-hairline)] bg-[var(--bg-subtle)]">
-                        {faq.a}
-                      </p>
+                  {openFaq === idx && (
+                    <div className="p-4 pt-0 text-xs sm:text-sm text-[var(--text-muted)] leading-relaxed border-t border-[var(--border-hairline)] bg-[var(--bg-subtle)]">
+                      {faq.a}
                     </div>
-                  </div>
+                  )}
                 </div>
               ))}
             </div>
@@ -780,7 +737,7 @@ export default function LandingPage() {
 
         {/* CTA Banner */}
         <section className="py-20 px-6 border-t border-[var(--border-hairline)] bg-[var(--primary-base)] text-[var(--primary-text)]">
-          <div className="max-w-4xl mx-auto text-center space-y-6" data-reveal>
+          <div className="max-w-4xl mx-auto text-center space-y-6">
             <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight">
               Ready to build your wealth blueprint?
             </h2>
@@ -798,12 +755,6 @@ export default function LandingPage() {
           </div>
         </section>
       </main>
-
-      {pastHero && (
-        <button onClick={handleStartPlanning} className="fab px-5 py-3 btn-primary text-sm font-bold cursor-pointer">
-          Plan my goal →
-        </button>
-      )}
 
       {/* Footer */}
       <footer className="border-t border-[var(--border-hairline)] bg-[var(--bg-surface)] px-6 py-8 text-xs text-[var(--text-muted)]">
