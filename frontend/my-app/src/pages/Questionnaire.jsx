@@ -562,7 +562,7 @@ export default function Questionnaire() {
         goal_planning: 'Goal Solver — Compounding 6% CPI inflation...',
         goal_negotiation: 'Goal Negotiator — Searching for a feasible plan...',
         asset_allocation: 'Asset Allocation — Optimizing glide path...',
-        instrument_recommendation: 'Instrument Selector — Mapping direct funds & tax...',
+        instrument_recommendation: 'Fund categories — Working out tax...',
         explanation: 'Synthesis Agent — Building explainable blueprint...',
       };
 
@@ -1231,7 +1231,7 @@ export default function Questionnaire() {
                     <h4 className="text-xs font-bold uppercase tracking-wider text-[var(--text-main)] flex items-center">
                       Pure Term Life Insurance
                       <HelpTooltip
-                        content="Pure term life insurance covers the loss of family income in the event of an untimely death. Fiduciary standard recommends 10–15× annual income. Exclude traditional endowment/ULIP policies."
+                        content="Pure term life insurance covers the loss of family income in the event of an untimely death. A common rule of thumb is 10–15× annual income. Exclude traditional endowment/ULIP policies."
                         whereToFind="Check your term insurance policy document for 'Sum Assured'."
                       />
                     </h4>

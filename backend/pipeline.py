@@ -40,7 +40,6 @@ from backend.tools.agent_tools import (
     solve_required_return,
     compute_asset_allocation,
 )
-from backend.tools.lookup_instruments import lookup_instruments
 from backend.negotiator import build_base, negotiate_goal
 from backend.tools.tax_engine import annotate_instruments_with_tax, compute_post_tax_return
 from backend.tools.monte_carlo_engine import run_monte_carlo_simulation
@@ -595,7 +594,7 @@ async def asset_allocation_node(state: PlanState) -> PlanState:
         "cushion_adjustment_applied": result["cushion_adj_applied"],
         "allocation_rationale": (
             f"Target Allocation: {result['equity_pct']}% Equity, {result['debt_pct']}% Debt, "
-            f"{result['gold_pct']}% Gold, {result['reit_pct']}% REITs."
+            f"{result['gold_pct']}% Gold."
         ),
         "monte_carlo_results": mc_results,
     }
@@ -613,9 +612,9 @@ async def instrument_recommendation_node(state: PlanState) -> PlanState:
     timeline = _primary_goal_horizon(state)[0]
 
     eq_pct = float(state.get("equity_pct", 60.0))
-    debt_pct = float(state.get("debt_pct", 30.0))
+    debt_pct = float(state.get("debt_pct", 34.0))
     gold_pct = float(state.get("gold_pct", 6.0))
-    reit_pct = float(state.get("reit_pct", 4.0))
+    reit_pct = float(state.get("reit_pct", 0.0))
     expected_portfolio_return = float(state.get("expected_portfolio_return", 0.10))
 
     # Per-asset-class expected returns (used for post-tax estimate)
@@ -623,7 +622,6 @@ async def instrument_recommendation_node(state: PlanState) -> PlanState:
     eq_return_pct  = 12.0
     debt_return_pct = 7.0
     gold_return_pct = 8.0
-    reit_return_pct = 9.0
 
     eq_amt = round(gcm * eq_pct / 100.0, 2)
     debt_amt = round(gcm * debt_pct / 100.0, 2)
@@ -656,7 +654,7 @@ async def instrument_recommendation_node(state: PlanState) -> PlanState:
         equity_instruments_raw = [
             {"name": "Flexi Cap / Large & Mid Cap Fund", "type": "Growth Equity Fund", "monthly_amount": eq_1,
              "expected_return_pct": eq_return_pct},
-            {"name": "Mid Cap / Thematic Opportunity Fund", "type": "High Growth Equity Fund", "monthly_amount": eq_2,
+            {"name": "Mid Cap Equity Fund", "type": "High Growth Equity Fund", "monthly_amount": eq_2,
              "expected_return_pct": eq_return_pct},
         ]
 
@@ -665,30 +663,19 @@ async def instrument_recommendation_node(state: PlanState) -> PlanState:
     debt_instruments_raw = [
         {"name": "Corporate Bond / Banking & PSU Fund" if timeline >= 3 else "Low Duration / Liquid Fund",
          "type": "Debt Mutual Fund", "monthly_amount": debt_1, "expected_return_pct": debt_return_pct},
-        {"name": "High Yield Bank Fixed Deposit / Target Maturity Fund",
-         "type": "Fixed Income", "monthly_amount": debt_2, "expected_return_pct": debt_return_pct},
+        {"name": "Target Maturity Fund" if timeline >= 3 else "Short Duration Debt Fund",
+         "type": "Debt Mutual Fund", "monthly_amount": debt_2, "expected_return_pct": debt_return_pct},
     ]
 
-    gold_name = "Sovereign Gold Bonds (SGB)" if timeline >= 6 else "Gold ETF / Gold Savings Fund"
-    gold_class = "sgb" if timeline >= 6 else "gold_etf"
     gold_instruments_raw = [
-        {"name": gold_name, "type": "Precious Metals", "monthly_amount": gold_amt,
+        {"name": "Gold Savings Fund", "type": "Gold Mutual Fund", "monthly_amount": gold_amt,
          "expected_return_pct": gold_return_pct},
     ]
-
-    reit_instruments_raw = (
-        [{"name": "Public Indian REITs (Embassy / Nexus / Mindspace)",
-          "type": "Real Estate Investment Trust", "monthly_amount": reit_amt,
-          "expected_return_pct": reit_return_pct}]
-        if reit_amt > 0 else []
-    )
 
     # ── Annotate each instrument list with tax_info and post_tax_return_info ──
     equity_instruments = annotate_instruments_with_tax(equity_instruments_raw, asset_class_override="equity")
     debt_instruments   = annotate_instruments_with_tax(debt_instruments_raw,   asset_class_override="debt")
-    # Gold: SGB vs Gold ETF have different tax classes — annotate without override (name-based resolution)
-    gold_instruments   = annotate_instruments_with_tax(gold_instruments_raw)
-    reit_instruments   = annotate_instruments_with_tax(reit_instruments_raw,   asset_class_override="reit")
+    gold_instruments   = annotate_instruments_with_tax(gold_instruments_raw,   asset_class_override="gold_etf")
 
     # Attach post-tax return estimate to each annotated instrument
     def _with_post_tax(instruments: list[dict], asset_class: str) -> list[dict]:
@@ -706,8 +693,7 @@ async def instrument_recommendation_node(state: PlanState) -> PlanState:
 
     equity_instruments = _with_post_tax(equity_instruments, "equity")
     debt_instruments   = _with_post_tax(debt_instruments,   "debt")
-    gold_instruments   = _with_post_tax(gold_instruments,   gold_class)
-    reit_instruments   = _with_post_tax(reit_instruments,   "reit")
+    gold_instruments   = _with_post_tax(gold_instruments,   "gold_etf")
 
     # ── High-level tax summary for the state (used by explanation_node / frontend) ──
     tax_summary = {
@@ -722,23 +708,15 @@ async def instrument_recommendation_node(state: PlanState) -> PlanState:
             "efficiency": "Low — same as FD; prefer PPF/NPS for long-term debt",
         },
         "gold": {
-            "sgb_maturity": "100% Tax-Free (original subscriber, 8-yr RBI maturity, Sec 47(viic))",
-            "gold_etf_ltcg": "12.5% after 24 months (no indexation)",
-            "gold_etf_stcg": "Slab rate within 24 months",
-            "efficiency": "Very High (SGB) / Medium (ETF)",
-        },
-        "reit": {
-            "stcg": "20% (within 12 months, Budget 2024 reduced from 36 months)",
-            "ltcg": "12.5% after 12 months",
-            "distributions": "Interest & Rental at slab; Dividends conditionally exempt; Return of Capital reduces cost basis",
-            "tds": "10% TDS under Sec 194LBA on taxable distributions — claim credit in ITR",
+            "stcg": "Slab rate within 24 months",
+            "ltcg": "12.5% after 24 months (no indexation)",
             "efficiency": "Medium",
         },
         "regime": "Finance Act 2024 & 2026 — Rationalized Capital Gains Regime (effective July 23, 2024)",
         "disclaimer": (
             "Tax calculations are estimates based on the 30% marginal slab. "
             "Actual liability depends on the investor's total income, applicable deductions, and ITR filing. "
-            "Consult a SEBI-registered tax advisor before executing investments."
+            "Check with a tax professional before investing."
         ),
     }
 
@@ -746,10 +724,24 @@ async def instrument_recommendation_node(state: PlanState) -> PlanState:
         "equity_instruments": equity_instruments,
         "debt_instruments": debt_instruments,
         "gold_instruments": gold_instruments,
-        "reit_instruments": reit_instruments,
-        "instrument_rationale": "Instruments chosen based on liquidity requirements, risk tolerance, and time horizon.",
+        "reit_instruments": [],   # always empty: mutual funds only
+        "instrument_rationale": "Example fund categories that match the time horizon and risk comfort. These are categories, not specific schemes.",
         "tax_summary": tax_summary,
     }
+
+
+# Fund houses, securities and non-mutual-fund products the app must never name.
+# Case-sensitive on purpose, so ordinary words ("axis", "reliance") don't match.
+_NAMED_PRODUCTS = re.compile(
+    r"\b(HDFC|ICICI|SBI|Axis|Kotak|Nippon|Mirae|Parag Parikh|PPFAS|UTI|Aditya Birla|Franklin|DSP|"
+    r"Motilal|Tata|Quant Mutual|Embassy|Mindspace|Brookfield|Nexus|Reliance|TCS|Infosys|INFY|"
+    r"REITs?|SGBs?|Sovereign Gold|Gold BeES)\b"
+)
+
+
+def _named_products(text: str) -> list[str]:
+    """Names in `text` that would turn an educational summary into a product pick."""
+    return sorted(set(_NAMED_PRODUCTS.findall(text or "")))
 
 
 async def explanation_node(state: PlanState) -> PlanState:
@@ -763,7 +755,6 @@ async def explanation_node(state: PlanState) -> PlanState:
     eq = state.get("equity_pct", 60)
     dt = state.get("debt_pct", 30)
     gd = state.get("gold_pct", 6)
-    re = state.get("reit_pct", 4)
     feasible = state.get("feasible", True)
 
     retirement_phase_note = ""
@@ -775,10 +766,11 @@ async def explanation_node(state: PlanState) -> PlanState:
         )
 
     prompt_context = f"""
-Please generate a comprehensive, highly personalized Fiduciary Wealth Blueprint based on the following verified client data:
+Please write a clear, plain-English educational summary of this goal plan from the following calculated figures.
+Do not name any fund house, scheme, company or security. Present the mix as an example, not a recommendation:
 {retirement_phase_note}
 
-## 1. Client & Risk Temperament
+## 1. Profile & Risk Comfort
 - Age: {sb.get('age', 30)} {'(POST-RETIREMENT — formerly salaried)' if is_post_job_retired else f'(Target Retirement Age: {sb.get("retirement_age", 60)})'}
 - Behavioral Risk Profile: {state.get('risk_profile', 'Moderate')} (Calculated Score: {state.get('risk_score', 3.0):.2f}/5.0)
 - Inconsistencies Flagged: {state.get('inconsistencies_found', False)} ({state.get('inconsistency_notes') or 'None'})
@@ -801,15 +793,13 @@ Please generate a comprehensive, highly personalized Fiduciary Wealth Blueprint 
 - Feasibility Verdict: {'Feasible & On Track' if feasible else 'Shortfall / Adjustment Required'}
 - Alternatives: {json.dumps(state.get('alternatives', []))}
 
-## 5. Strategic Asset Mix & Instruments
+## 5. Example Asset Mix & Fund Categories
 - Equity: {eq}% (₹{gcm * eq / 100:,.0f}/mo)
 - Debt: {dt}% (₹{gcm * dt / 100:,.0f}/mo)
 - Gold: {gd}% (₹{gcm * gd / 100:,.0f}/mo)
-- REITs: {re}% (₹{gcm * re / 100:,.0f}/mo)
-- Equity Funds: {[i.get('name') for i in state.get('equity_instruments', [])]}
-- Debt Funds: {[i.get('name') for i in state.get('debt_instruments', [])]}
-- Gold/Commodity: {[i.get('name') for i in state.get('gold_instruments', [])]}
-- REITs: {[i.get('name') for i in state.get('reit_instruments', [])]}
+- Equity fund categories: {[i.get('name') for i in state.get('equity_instruments', [])]}
+- Debt fund categories: {[i.get('name') for i in state.get('debt_instruments', [])]}
+- Gold fund category: {[i.get('name') for i in state.get('gold_instruments', [])]}
 
 Please format the response in clean, professional GitHub-flavored Markdown following the Explanation Agent specification, complete with executive summary, tables, and mandatory educational disclaimer.
 """
@@ -823,7 +813,10 @@ Please format the response in clean, professional GitHub-flavored Markdown follo
         ]
         response = await asyncio.wait_for(llm.ainvoke(messages), timeout=120.0)
         report_text = response.content.strip()
-        if report_text and len(report_text) > 150:
+        named = _named_products(report_text)
+        if named:
+            print(f"[ExplanationNode] Model named products {named}; using the structured template instead.")
+        elif report_text and len(report_text) > 150:
             return {"final_report": report_text}
     except Exception as exc:
         print(f"[ExplanationNode] LLM invocation fell back to structured blueprint: {exc}")
@@ -834,7 +827,7 @@ Please format the response in clean, professional GitHub-flavored Markdown follo
     if is_post_job_retired:
         # Decumulation-mode report for post-retirement salaried persons
         corpus_total = state.get('existing_debt_corpus', 0) + state.get('existing_equity_corpus', 0)
-        report = f"""# GoalWiser Post-Retirement Wealth Management Report
+        report = f"""# GoalWiser Post-Retirement Plan (Educational)
 
 ## ⚠️ Post-Retirement Phase — Corpus Decumulation Mode
 
@@ -843,75 +836,70 @@ You are **{user_age_val} years old** and have completed your primary earning yea
 - Generating a steady, inflation-protected income through Systematic Withdrawal Plans (SWP)
 - Managing longevity risk (outliving your money) up to Age 85+
 
-## Client Profile & Risk Assessment
+## Your Profile
 - **Risk Category:** {state.get('risk_profile', 'Moderate')} (Calculated Risk Score: {state.get('risk_score', 0):.2f}/5.0)
 - **Age:** {user_age_val} — Post-Retirement (Formerly Salaried)
 - **Existing Corpus:** ₹{corpus_total:,.0f}
 - **Monthly Income (Pension / Withdrawal):** ₹{state.get('monthly_surplus', 0):,.0f}
 - **Insurance Review:** {state.get('coverage_gap_notes') if state.get('coverage_gap_notes') else '✅ Life and Health coverage are aligned with prudent safety standards.'}
 
-> **Important:** At this stage, a senior citizen health insurance top-up (₹50 lakh+ cover) is strongly recommended. Medical inflation in India runs at 12-15% annually.
+> **Worth checking:** whether your health cover is enough, because medical costs tend to rise faster than general prices.
 
 ## Target Feasibility & Corpus Status
 - **Total Future Target:** **₹{state.get('inflated_target', 0):,.0f}** (Inflation-adjusted)
 - **Available Corpus:** **₹{corpus_total:,.0f}**
 - **Plan Status:** **{'✅ Corpus appears sufficient for stated goals' if feasible else '⚠️ Corpus may be insufficient — review withdrawal rate'}**
 
-## Strategic Asset Allocation — Decumulation Focus
+## Example Asset Mix for Drawing Down
 
-| Asset Class | Target Weight | Purpose |
+| Asset Class | Example Weight | What it is for |
 |---|---|---|
-| **Debt (Stability)** | {dt}% | Capital preservation, monthly SWP |
-| **Equity (Growth)** | {eq}% | Beat inflation, long-term growth |
-| **Gold (Hedge)** | {gd}% | Inflation & currency hedge |
-| **REITs (Yield)** | {re}% | Regular rental yield income |
+| **Debt** | {dt}% | Stability and regular withdrawals |
+| **Equity** | {eq}% | Growth to keep up with rising prices |
+| **Gold** | {gd}% | A hedge when other assets fall |
 
-## Recommended Action Steps for Post-Retirement
-1. **Stop all growth SIPs** — redirect any residual surplus to liquid/overnight funds.
-2. **Set up a Systematic Withdrawal Plan (SWP)** from your mutual fund corpus to cover monthly expenses.
-3. **Do NOT touch equity corpus** for at least 5 years — let it grow to beat inflation.
-4. **Maintain 2 years of expenses** in a liquid fund or sweep-in FD as an emergency buffer.
-5. **Review NPS withdrawal strategy** — consider annuity payout to ensure guaranteed monthly income.
-6. **Senior Citizen Savings Scheme (SCSS)** — invest up to ₹30 lakh for guaranteed 8.2% returns.
-7. Rebalance annually; increase debt allocation by 2% each year as you age.
+## Things to Understand
+1. Money needed in the next few years is usually kept in low-risk funds.
+2. A systematic withdrawal plan (SWP) pays a set amount from a mutual fund at regular intervals.
+3. Withdrawing too fast is the main risk, so review the amount every year.
+4. Senior citizen savings schemes exist; check the current rate and limits.
 
 ---
-> **Disclaimer:** This report is generated by GoalWiser educational planning software. Consult a SEBI-registered financial advisor before executing investment transactions.
+> **Disclaimer:** GoalWiser is an educational tool, not investment advice. Speak to a SEBI-registered investment adviser before investing.
 """
     else:
         # Standard accumulation-mode report
-        report = f"""# GoalWiser Financial Strategy Report
+        report = f"""# Your GoalWiser Plan (Educational)
 
-## Executive Summary
-You have embarked on a comprehensive financial roadmap tailored to your specific financial goals, risk temperament, and cashflow capacity.
+## Summary
+This shows what your goal may cost, what you could set aside each month, and an example way to split it.
 
-## Client Profile & Risk Assessment
+## Your Profile
 - **Risk Category:** {state.get('risk_profile', 'Moderate')} (Calculated Risk Score: {state.get('risk_score', 0):.2f}/5.0)
 - **Time Horizon & Cashflow:** Monthly investable capacity of **₹{gcm:,.0f}**.
 - **Insurance Review:** {state.get('coverage_gap_notes') if state.get('coverage_gap_notes') else '✅ Life and Health coverage are aligned with prudent safety standards.'}
 
-## Target Feasibility & Strategy
+## Can You Reach It?
 - **Total Future Target:** **₹{state.get('inflated_target', 0):,.0f}** (Inflation-adjusted)
 - **Target Rate of Return:** **{state.get('required_nominal_return', 0)*100:.1f}% per annum**
-- **Plan Status:** **{'✅ On Track & Feasible' if feasible else '⚠️ Plan Adjustments Recommended'}**
+- **Plan Status:** **{'✅ On Track & Feasible' if feasible else '⚠️ Needs a change: see the options'}**
 
-## Strategic Asset Allocation
+## Example Asset Mix
 
-| Asset Class | Target Weight | Monthly Contribution |
+| Asset Class | Example Weight | Monthly Contribution |
 |---|---|---|
 | **Equity (Growth)** | {eq}% | ₹{gcm * eq / 100:,.0f} |
 | **Debt (Stability)** | {dt}% | ₹{gcm * dt / 100:,.0f} |
 | **Gold (Hedge)** | {gd}% | ₹{gcm * gd / 100:,.0f} |
-| **REITs (Yield)** | {re}% | ₹{gcm * re / 100:,.0f} |
 | **Total Portfolio** | **100%** | **₹{gcm:,.0f} / month** |
 
-## Recommended Action Steps
-1. Automate monthly SIP investments according to the asset class weights above.
-2. Maintain your designated emergency fund reserve in liquid, high-safety instruments.
-3. Rebalance annually or when life circumstances change.
+## Good Habits
+1. A SIP invests a fixed amount every month automatically.
+2. Keep an emergency fund separate, somewhere you can reach quickly.
+3. Review the plan once a year, or when your life changes.
 
 ---
-> **Disclaimer:** This report is generated by GoalWiser educational planning software. Consult a SEBI-registered financial advisor before executing investment transactions.
+> **Disclaimer:** GoalWiser is an educational tool, not investment advice. Speak to a SEBI-registered investment adviser before investing.
 """
     return {"final_report": report}
 

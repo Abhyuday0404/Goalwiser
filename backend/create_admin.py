@@ -13,10 +13,8 @@ from sqlalchemy import select
 
 import json
 
-ADMIN_EMAIL = os.getenv("ADMIN_EMAIL", "")
+ADMIN_EMAIL = os.getenv("ADMIN_EMAIL", "").strip()
 ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "")
-if not ADMIN_EMAIL or len(ADMIN_PASSWORD) < 12:
-    raise SystemExit("Set ADMIN_EMAIL and ADMIN_PASSWORD (at least 12 characters) in .env first.")
 ADMIN_FULL_NAME = "GoalWiser Administrator"
 
 SAMPLE_ADMIN_REPORT = {
@@ -28,24 +26,22 @@ SAMPLE_ADMIN_REPORT = {
     "required_nominal_return": 0.115,
     "expected_portfolio_return": 0.122,
     "equity_pct": 60.0,
-    "debt_pct": 30.0,
+    "debt_pct": 34.0,
     "gold_pct": 6.0,
-    "reit_pct": 4.0,
+    "reit_pct": 0.0,
     "equity_instruments": [
-        {"name": "Nifty 50 Index Fund (Direct Growth)", "type": "Large Cap Index", "monthly_amount": 16000.0},
-        {"name": "Parag Parikh Flexi Cap Fund", "type": "Flexi Cap Equity", "monthly_amount": 7000.0},
-        {"name": "Mirae Asset Midcap Fund", "type": "Mid Cap Equity", "monthly_amount": 4000.0}
+        {"name": "Large Cap Index Fund", "type": "Equity Fund", "monthly_amount": 16000.0},
+        {"name": "Flexi Cap Equity Fund", "type": "Equity Fund", "monthly_amount": 7000.0},
+        {"name": "Mid Cap Equity Fund", "type": "Equity Fund", "monthly_amount": 4000.0}
     ],
     "debt_instruments": [
-        {"name": "HDFC Corporate Bond Fund (Direct)", "type": "Short-Medium Duration Debt", "monthly_amount": 9000.0},
-        {"name": "Voluntary Provident Fund / Banking & PSU Debt", "type": "Sovereign/AAA Debt", "monthly_amount": 4500.0}
+        {"name": "Corporate Bond Fund", "type": "Debt Fund", "monthly_amount": 10800.0},
+        {"name": "Target Maturity Fund", "type": "Debt Fund", "monthly_amount": 4500.0}
     ],
     "gold_instruments": [
-        {"name": "Sovereign Gold Bonds (SGB) / Nippon India Gold ETF", "type": "Digital Gold / SGB", "monthly_amount": 2700.0}
+        {"name": "Gold Savings Fund", "type": "Gold Fund", "monthly_amount": 2700.0}
     ],
-    "reit_instruments": [
-        {"name": "Embassy Office Parks REIT", "type": "Commercial Real Estate Yield", "monthly_amount": 1800.0}
-    ],
+    "reit_instruments": [],
     "life_cover_adequate": True,
     "health_cover_adequate": True,
     "coverage_gap_notes": "Existing term life insurance (₹1.50 Cr) and health floater (₹15 Lakhs) fully protect your family against catastrophic liability.",
@@ -67,40 +63,32 @@ SAMPLE_ADMIN_REPORT = {
         {"year": 2034, "inflow": 927821, "portfolio_value": 11608000},
         {"year": 2035, "inflow": 992768, "portfolio_value": 14250000}
     ],
-    "final_report": """# Strategic Wealth & Goal Achievement Blueprint
+    "final_report": """# Sample Goal Plan (Educational)
 
-## Executive Summary
-Based on your multi-factor financial profile, your long-term goal of **₹1.25 Crore** is fully **FEASIBLE** within the specified horizon. With a **Moderate Risk Profile (Score: 3.25/5.0)** and disciplined monthly execution of **₹45,000**, your portfolio is designed to deliver an expected nominal return of **12.2% CAGR**.
+## Summary
+This sample shows a goal of **₹1.25 Crore** with **₹45,000** set aside each month and a **Moderate** risk profile.
 
----
-
-## 1. Optimized Asset Allocation
-| Asset Class | Allocation % | Monthly Investment | Vehicle Recommendation |
+## Example Asset Mix
+| Asset Class | Example Weight | Monthly | Fund Category |
 | :--- | :--- | :--- | :--- |
-| **Large & Midcap Equity** | 60.0% | ₹27,000 | Low-cost Nifty 50 Index & Flexi Cap Funds |
-| **Fixed Income & Debt** | 30.0% | ₹13,500 | Corporate Bond Direct Funds & VPF |
-| **Sovereign Gold / ETFs** | 6.0% | ₹2,700 | Gold BeES / Sovereign Gold Bonds |
-| **Real Estate Yield (REITs)**| 4.0% | ₹1,800 | Embassy & Brookfield Commercial REITs |
-| **Total Monthly Plan** | **100.0%** | **₹45,000** | **Automated Monthly SIP via BSE/NSE** |
+| **Equity** | 60% | ₹27,000 | Large cap index, flexi cap, mid cap |
+| **Debt** | 34% | ₹15,300 | Corporate bond, target maturity |
+| **Gold** | 6% | ₹2,700 | Gold savings fund |
+| **Total** | **100%** | **₹45,000** | |
+
+## Good Habits
+1. Keep an emergency fund before investing for long-term goals.
+2. Check that life and health cover are in place.
+3. Review the plan once a year.
 
 ---
-
-## 2. Risk Mitigation & Protection
-> **Safety Verdict:** Your contingency reserves and insurance coverage meet SEBI & RBI institutional fiduciary standards.
-- **Emergency Reserve:** 6 Months of mandatory expenses safely held in liquid funds.
-- **Life Protection:** Adequate (₹1.50 Cr Pure Term Cover).
-- **Health Protection:** Adequate (₹15.00 Lakhs Family Super-Topup Floater).
-
----
-
-## 3. Milestones & Action Items
-1. **Activate Automated SIPs:** Schedule auto-debit on the 5th of each month for the core equity and debt funds.
-2. **Annual Step-up:** Step up your monthly SIP by 7% per annum in sync with salary appraisals.
-3. **Rebalancing Cadence:** Rebalance asset allocation weights semi-annually if equity diverges by more than 5%."""
+> **Disclaimer:** GoalWiser is an educational tool, not investment advice."""
 }
 
 
 async def create_or_reset_admin():
+    if not ADMIN_EMAIL or len(ADMIN_PASSWORD) < 12:
+        raise SystemExit("Set ADMIN_EMAIL and ADMIN_PASSWORD (at least 12 characters) in .env first.")
     print("1. Initializing database schema...")
     await db.init_db()
     print("[OK] Database tables ready.")

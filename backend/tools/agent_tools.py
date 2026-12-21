@@ -783,7 +783,7 @@ def compute_asset_allocation(
     feasible: bool,
 ) -> dict:
     """
-    Computes debt/equity/gold/REIT allocation using age heuristic,
+    Computes debt/equity/gold allocation using age heuristic,
     risk adjustment, timeline glide path, and automatic diversification.
     All percentages sum to exactly 100.
     """
@@ -815,16 +815,11 @@ def compute_asset_allocation(
     gold_rates = {"Conservative": 8.0, "Moderate": 6.0, "Aggressive": 4.0}
     gold_pct = 0.0 if goal_type.lower() == "house" else gold_rates.get(risk_profile, 6.0)
 
-    # Step 6: REIT carve-out (only Moderate/Aggressive, timeline > 5yr, not house)
+    # Step 6: no REIT carve-out. The product covers mutual funds only and REITs are
+    # listed units. The key stays (always 0) because the API schema and UI carry it.
     reit_pct = 0.0
-    if (
-        timeline_years > 5 and
-        risk_profile in ("Moderate", "Aggressive") and
-        goal_type.lower() not in ("house",)
-    ):
-        reit_pct = 5.0
 
-    # Step 7: Debt = remainder; equity absorbs gold (40%) and REIT (100%) carve-outs
+    # Step 7: Debt = remainder; equity absorbs 40% of the gold carve-out
     gold_from_equity = gold_pct * 0.40
     gold_from_debt = gold_pct * 0.60
     final_equity = max(5.0, equity_with_cushion - gold_from_equity - reit_pct)

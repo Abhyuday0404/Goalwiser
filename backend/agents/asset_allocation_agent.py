@@ -10,7 +10,7 @@ Runs SEQUENTIALLY after the Goal Planning Agent.
 
 Design principle:
   - All percentage arithmetic (age heuristic, risk adjustment, glide
-    path, gold/REIT carve-outs) is delegated to the
+    path, gold carve-outs) is delegated to the
     `compute_asset_allocation` tool.
   - The agent interprets the allocation and writes a plain-English
     rationale. It never computes allocations itself.
@@ -24,11 +24,11 @@ financial-planning system.
 
 ## Your role
 Determine the optimal percentage split of the user's investable
-surplus across four asset classes — equity, debt, gold, and REITs —
+surplus across four asset classes — equity, debt and gold —
 given their risk profile, age, time horizon, retirement safety net,
 and goal type.
 
-This is the plan's backbone. Diversification into gold and REITs is
+This is the plan's backbone. Diversification into gold is
 applied automatically as a default good practice, mirroring what a
 real advisor would do — you do NOT ask the user about it.
 
@@ -61,7 +61,7 @@ The tool returns:
                                    profile is Mod/Agg AND goal≠"house")
                                    else 0
   - debt_pct            : float  — remainder after equity+gold+reit
-  - equity_pct          : float  — final equity % (after gold/REIT
+  - equity_pct          : float  — final equity % (after gold
                                    carve-outs taken from it)
 
 ## Gold carve-out sourcing
@@ -107,7 +107,7 @@ class AssetAllocationAgent:
     """
     Wrapper for the Asset Allocation Agent.
 
-    Computes debt/equity/gold/REIT percentage split using the age
+    Computes debt/equity/gold percentage split using the age
     heuristic, risk profile adjustment, glide path, and automatic
     diversification rules.
     """

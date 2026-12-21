@@ -24,19 +24,20 @@ app = FastAPI(
     title="GoalWiser (Lakshya) — Backend API",
     version="0.2.0",
     description=(
-        "Multi-agent AI financial planning system for the Indian market. "
-        "Provides goal feasibility analysis, asset allocation, and "
-        "instrument recommendations grounded in live NSE/BSE/IndianAPI data."
+        "Educational goal-planning tool for India: what a goal may cost, what to set aside, "
+        "and an example mix of mutual fund categories. Not investment advice."
     ),
 )
 
 # ── CORS ────────────────────────────────────────────────────────────────────
-_raw_origins = os.getenv("CORS_ORIGINS", "http://localhost:3000,http://localhost:5173")
+_raw_origins = os.getenv("CORS_ORIGINS", "http://localhost:3000,http://localhost:5173,http://localhost:5174")
 CORS_ORIGINS: list[str] = [o.strip() for o in _raw_origins.split(",") if o.strip()]
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=CORS_ORIGINS,
+    # In development also accept any local port (Vite moves when 5173 is taken).
+    allow_origin_regex=r"http://(localhost|127\.0\.0\.1):\d+" if APP_ENV == "development" else None,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -44,59 +45,13 @@ app.add_middleware(
 
 from backend.database import init_db
 from backend.auth import router as auth_router
-from backend.portfolio_routes import router as portfolio_router
-try:
-    from apscheduler.schedulers.asyncio import AsyncIOScheduler
-    from apscheduler.triggers.cron import CronTrigger
-    HAS_APSCHEDULER = True
-    scheduler = AsyncIOScheduler()
-except ImportError:
-    HAS_APSCHEDULER = False
-    scheduler = None
-
 app.include_router(auth_router)
-app.include_router(portfolio_router)
-
-async def scheduled_9pm_amfi_sync():
-    """Daily 9:00 PM IST background job: Sync AMFI closing NAVs & run Sentinel Agent."""
-    from backend.database import AsyncSessionLocal, User
-    from backend.sentinel import evaluate_portfolio_and_run_sentinel
-    from sqlalchemy import select
-    
-    print("[SENTINEL 9:00 PM IST] Running daily AMFI closing NAV sync and portfolio evaluation...")
-    async with AsyncSessionLocal() as db:
-        users = (await db.execute(select(User))).scalars().all()
-        for u in users:
-            try:
-                await evaluate_portfolio_and_run_sentinel(user_id=u.id, db=db, force_sync_amfi=True)
-            except Exception as e:
-                print(f"[SENTINEL] Sync error for user {u.id}: {e}")
-    print("[SENTINEL 9:00 PM IST] All portfolios synchronized successfully.")
 
 
 @app.on_event("startup")
 async def on_startup():
     await init_db()
-    if HAS_APSCHEDULER and scheduler:
-        try:
-            scheduler.add_job(
-                scheduled_9pm_amfi_sync,
-                CronTrigger(hour=21, minute=0, timezone="Asia/Kolkata"),
-                id="daily_9pm_amfi_sync",
-                replace_existing=True
-            )
-            scheduler.start()
-            print("[SENTINEL] Background APScheduler active: Daily 9:00 PM IST AMFI sync registered.")
-        except Exception as e:
-            print(f"[SENTINEL] APScheduler start notice: {e}")
-    else:
-        print("[SENTINEL] APScheduler not detected; background cron will use API sync endpoints.")
 
-
-@app.on_event("shutdown")
-async def on_shutdown():
-    if HAS_APSCHEDULER and scheduler and scheduler.running:
-        scheduler.shutdown(wait=False)
 
 @app.exception_handler(RequestValidationError)
 async def validation_exception_handler(request: Request, exc: RequestValidationError):
@@ -247,7 +202,6 @@ class ChatResponse(BaseModel):
 class HealthResponse(BaseModel):
     status: str
     app_env: str
-    indian_api_key_set: bool
     ollama_reachable: bool
     ollama_model: str
     details: dict
@@ -293,9 +247,9 @@ class MonteCarloRequest(BaseModel):
     monthly_sip: float = Field(..., ge=0)
     current_savings: float = Field(0.0, ge=0)
     equity_pct: float = Field(60.0, ge=0, le=100)
-    debt_pct: float = Field(30.0, ge=0, le=100)
+    debt_pct: float = Field(34.0, ge=0, le=100)
     gold_pct: float = Field(6.0, ge=0, le=100)
-    reit_pct: float = Field(4.0, ge=0, le=100)
+    reit_pct: float = Field(0.0, ge=0, le=100)
     user_age: int = Field(30, ge=18, le=90)
     retirement_age: int = Field(60, ge=40, le=85)
     target_inflated_goal: float = Field(0.0, ge=0)
@@ -327,39 +281,15 @@ def read_root():
 def health_check():
     from backend.llm_config import OLLAMA_BASE_URL, OLLAMA_MODEL, check_ollama_connection
 
-    indian_api_key = os.getenv("INDIAN_API_KEY", "")
-    indian_api_base = os.getenv("INDIAN_API_BASE", "https://api.indianapi.in")
-    key_set = bool(indian_api_key and indian_api_key != "your_indianapi_key_here")
-
-    indian_api_ok = False
-    indian_api_detail = ""
-    if key_set:
-        try:
-            import requests
-            resp = requests.get(
-                f"{indian_api_base}/",
-                headers={"X-Api-Key": indian_api_key},
-                timeout=5,
-            )
-            indian_api_ok = resp.status_code < 500
-            indian_api_detail = f"HTTP {resp.status_code}"
-        except Exception as exc:
-            indian_api_detail = str(exc)
-    else:
-        indian_api_detail = "INDIAN_API_KEY not set in .env"
-
     ollama_ok = check_ollama_connection()
-    overall = "ok" if (key_set and indian_api_ok and ollama_ok) else "degraded"
+    overall = "ok" if ollama_ok else "degraded"
 
     return HealthResponse(
         status=overall,
         app_env=APP_ENV,
-        indian_api_key_set=key_set,
         ollama_reachable=ollama_ok,
         ollama_model=OLLAMA_MODEL,
         details={
-            "indian_api_base": indian_api_base,
-            "indian_api_reachability": indian_api_detail,
             "ollama_base_url": OLLAMA_BASE_URL,
             "cors_origins": CORS_ORIGINS,
         },
@@ -417,9 +347,9 @@ async def analyze(payload: AnalyzeRequest):
                         required_nominal_return=final_state.get("required_nominal_return", 0.0),
                         expected_portfolio_return=final_state.get("expected_portfolio_return", 0.10),
                         equity_pct=final_state.get("equity_pct", 60.0),
-                        debt_pct=final_state.get("debt_pct", 30.0),
+                        debt_pct=final_state.get("debt_pct", 34.0),
                         gold_pct=final_state.get("gold_pct", 6.0),
-                        reit_pct=final_state.get("reit_pct", 4.0),
+                        reit_pct=final_state.get("reit_pct", 0.0),
                         equity_instruments=final_state.get("equity_instruments", []),
                         debt_instruments=final_state.get("debt_instruments", []),
                         gold_instruments=final_state.get("gold_instruments", []),
@@ -495,51 +425,3 @@ def post_chat(payload: ChatMessage):
     )
     chat_history.append(ChatMessage(message=bot_reply, sender="bot"))
     return ChatResponse(response=bot_reply, status="success")
-
-
-@app.get("/api/market-rates", tags=["market"])
-def get_market_rates():
-    """
-    Returns live market rates for Indian indices, Gold, Silver, REITs, and key stocks.
-    Uses free live endpoints where available with instant fallback cache.
-    """
-    import urllib.request
-    import json
-
-    rates = [
-        {"symbol": "NIFTY 50", "name": "Nifty 50 Index", "price": 24365.80, "change_pct": 0.52, "type": "index", "formatted": "24,365.80"},
-        {"symbol": "SENSEX", "name": "BSE Sensex", "price": 79940.10, "change_pct": 0.48, "type": "index", "formatted": "79,940.10"},
-        {"symbol": "GOLD 24K", "name": "Gold 24K (10g)", "price": 69850.00, "change_pct": 0.65, "type": "gold", "formatted": "₹69,850/10g"},
-        {"symbol": "NIFTY BANK", "name": "Nifty Bank Index", "price": 51820.40, "change_pct": -0.15, "type": "index", "formatted": "51,820.40"},
-        {"symbol": "NIFTY IT", "name": "Nifty IT Index", "price": 38950.00, "change_pct": 1.10, "type": "index", "formatted": "38,950.00"},
-        {"symbol": "BSE MIDCAP", "name": "BSE MidCap Index", "price": 46250.00, "change_pct": 0.65, "type": "index", "formatted": "46,250.00"},
-        {"symbol": "RELIANCE", "name": "Reliance Industries", "price": 2980.00, "change_pct": 0.60, "type": "stock", "formatted": "₹2,980.00"},
-        {"symbol": "TCS", "name": "Tata Consultancy Svcs", "price": 4180.00, "change_pct": 0.85, "type": "stock", "formatted": "₹4,180.00"},
-        {"symbol": "HDFC BANK", "name": "HDFC Bank Ltd", "price": 1640.50, "change_pct": 0.35, "type": "stock", "formatted": "₹1,640.50"},
-        {"symbol": "ICICI BANK", "name": "ICICI Bank Ltd", "price": 1215.50, "change_pct": 0.90, "type": "stock", "formatted": "₹1,215.50"},
-        {"symbol": "SBIN", "name": "State Bank of India", "price": 845.20, "change_pct": 0.75, "type": "stock", "formatted": "₹845.20"},
-        {"symbol": "TATA MOTORS", "name": "Tata Motors Ltd", "price": 1085.00, "change_pct": 1.35, "type": "stock", "formatted": "₹1,085.00"},
-        {"symbol": "INFY", "name": "Infosys Ltd", "price": 1820.00, "change_pct": 1.20, "type": "stock", "formatted": "₹1,820.00"},
-        {"symbol": "BAJFINANCE", "name": "Bajaj Finance Ltd", "price": 6890.00, "change_pct": 0.80, "type": "stock", "formatted": "₹6,890.00"},
-        {"symbol": "L&T", "name": "Larsen & Toubro", "price": 3620.00, "change_pct": 0.45, "type": "stock", "formatted": "₹3,620.00"},
-    ]
-
-    try:
-        req = urllib.request.Request(
-            "https://query1.finance.yahoo.com/v8/finance/chart/%5ECNSEI?interval=1d",
-            headers={"User-Agent": "Mozilla/5.0"}
-        )
-        with urllib.request.urlopen(req, timeout=2) as resp:
-            data = json.loads(resp.read().decode())
-            meta = data["chart"]["result"][0]["meta"]
-            price = meta.get("regularMarketPrice")
-            prev_close = meta.get("previousClose")
-            if price and prev_close:
-                chg = ((price - prev_close) / prev_close) * 100
-                rates[0]["price"] = round(price, 2)
-                rates[0]["change_pct"] = round(chg, 2)
-                rates[0]["formatted"] = f"{price:,.2f}"
-    except Exception:
-        pass
-
-    return rates

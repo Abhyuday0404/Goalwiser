@@ -1,3 +1,5 @@
+> **Historical document.** Describes an earlier version that included stock and product suggestions, a market ticker and a portfolio tracker. These were removed. See README.md.
+
 # GoalWiser (Lakshya) — Comprehensive System Engineering & Architecture Report
 
 > **Project Title:** GoalWiser (Lakshya) — An Agentic AI System for Goal-Based Financial Planning in the Indian Market  

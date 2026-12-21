@@ -1,6 +1,6 @@
 # GoalWiser (Lakshya) 🎯
 
-> **A multi-agent AI system for goal-based financial planning in the Indian market.**
+> **An educational goal-planning tool for India. Mutual fund categories only, not investment advice.**
 
 GoalWiser helps individuals build grounded, explainable investment plans for specific financial goals — buying a house, funding a child's education, building a retirement corpus — by reasoning across their real affordability, existing savings, psychological risk tolerance, insurance coverage, and India-specific tax and inflation dynamics.
 
@@ -53,9 +53,9 @@ User Questionnaire (risk, income, retirement, goals, insurance, inflows)
 Goal Planning Agent  (feasibility · 6% CPI inflation · lumpsum inflows · loan financing)
         │ infeasible?  ──yes──►  Goal Negotiator (LLM explores delay / reduce / save-more via a solver tool;
         │                        code enforces limits; deterministic fallback)
-Asset Allocation Agent  (debt / equity / gold / REIT split + glide path)
+Asset Allocation Agent  (debt / equity / gold split + glide path)
         │
-Instrument Recommendation Agent  (FD · mutual fund · gold · REIT picks + exact sum reconciliation)
+Instrument Recommendation Agent  (example mutual fund categories + exact sum reconciliation)
         │
 Explanation Agent  (plain-English synthesis, no new claims introduced)
         │
@@ -73,8 +73,8 @@ Human Review  ← system empowers users as a decision-support copilot
 | 3 | **Retirement Asset Aggregation Agent** | Aggregates EPF, PPF, NPS into existing corpus/contributions; applies a three-way NPS treatment rule (`grow_untouched` / `avoid_unless_shortfall` / `not_applicable`) based on real PFRDA withdrawal regulations |
 | 4 | **Insurance Adequacy Agent** | Checks life and health coverage against adequacy thresholds; flags protection gaps before investment planning proceeds |
 | 5 | **Goal Planning Agent** | Applies inflation adjustment, subtracts existing savings/lumpsum inflows/loan-financed portions, determines goal feasibility |
-| 6 | **Asset Allocation Agent** | Determines debt/equity/gold/REIT allocation using age-based heuristic, risk-profile adjustment, and timeline glide path |
-| 7 | **Instrument Recommendation Agent** | Maps allocation percentages to real financial instruments with exact sum reconciliation matching investable surplus |
+| 6 | **Asset Allocation Agent** | Works out an example debt/equity/gold mix using age-based heuristic, risk-profile adjustment, and timeline glide path |
+| 7 | **Fund Category Step** | Maps the example mix to mutual fund categories (never named schemes) with exact sum reconciliation |
 | 8 | **Explanation Agent** | Synthesizes all upstream outputs into one coherent plain-English report; introduces zero ungrounded claims |
 
 > Agents 1–4 run **concurrently** (no interdependencies).
@@ -104,7 +104,7 @@ To eliminate data discrepancies across UI surfaces:
 - **Monthly Investable Capacity (`gcm`)** is derived exclusively from the Affordability calculation (`goal_contribution_monthly`), which serves as the single source of truth for the Dashboard Header, Advisory Text Report, Milestone SIP sums, and Instrument tables.
 - **Instrument Sum Reconciliation**:
   $$\sum \text{Instrument Monthly Contribution} = \text{Total Monthly Cash Surplus (gcm)}$$
-  Every rupee of monthly surplus is allocated across equity, debt, gold, and REIT instruments with penny-rounding reconciliation.
+  Every rupee of monthly surplus is allocated across equity, debt and gold fund categories with penny-rounding reconciliation.
 - **Safe UI Fallbacks**: When instruments have not yet been assigned specific allocations, the UI displays `"Not yet allocated"` instead of ambiguous `"₹0/mo"` labels.
 
 ---
@@ -119,7 +119,6 @@ To eliminate data discrepancies across UI surfaces:
 | Database | SQLite via async SQLAlchemy & aiosqlite (user profiles, plans, FD rates in `backend/goalwiser.db`) |
 | Frontend | React (Vite, Tailwind CSS, Shadcn Recharts, Lucide / Material Symbols) |
 | Theming | Obsidian Charcoal dark mode & clean light mode with global persistence |
-| Instrument data | IndianAPI (NSE/BSE index constituents, mutual fund categories, gold price) |
 
 ---
 
@@ -139,9 +138,7 @@ Goalwiser/
 │       │   │   ├── Questionnaire.jsx    # 8-step intake flow with real-time SSE progress
 │       │   │   └── ReportDashboard.jsx  # Interactive blueprint, charts, ledger & mix
 │       │   ├── components/
-│       │   │   ├── MarketTicker.jsx     # Real-time marquee index/gold ticker
-│       │   │   ├── ThemeToggle.jsx      # Dark/Light theme switch
-│       │   │   └── PortfolioSentinel.jsx # Portfolio view
+│       │   │   └── ThemeToggle.jsx      # Dark/Light theme switch
 │       │   └── index.css                # Semantic CSS tokens (Obsidian/Emerald)
 └── backend/
     ├── main.py                 # FastAPI application entry point
@@ -166,9 +163,8 @@ Goalwiser/
     └── tools/
         ├── __init__.py            # Public tool API
         ├── agent_tools.py         # Deterministic mathematical calculation functions
-        ├── lookup_instruments.py  # IndianAPI data fetchers + instrument categories
         ├── fd_rates.py            # SQLite-backed FD rate store (upsert + query)
-        ├── static_data.py         # PPF, EPF, SGB static government tables
+        ├── static_data.py         # PPF and EPF static government tables
         └── cache.py               # Local JSON cache (demo-day protection)
 ```
 
@@ -183,7 +179,6 @@ Goalwiser/
 | Python 3.11+ | Tested on Python 3.12 |
 | Node.js 18+ | For React frontend |
 | [Ollama](https://ollama.com) | Local LLM runtime |
-| IndianAPI key | Free tier at [indianapi.in](https://indianapi.in/dashboard) |
 
 ### Installation
 
@@ -213,9 +208,6 @@ Copy-Item .env.example .env
 Open `.env` and fill in your values:
 
 ```env
-# IndianAPI — free key at https://indianapi.in/dashboard
-INDIAN_API_KEY=your_key_here
-INDIAN_API_BASE=https://api.indianapi.in
 
 # Ollama — start with: ollama serve
 # Pull the model with: ollama pull qwen3.5:4b
@@ -244,7 +236,8 @@ CORS_ORIGINS=http://localhost:3000,http://localhost:5173,http://localhost:5174
 SQLite is automatically initialized on backend startup in `backend/goalwiser.db`.
 
 ```powershell
-# Optional: create a demo account with a sample report (set ADMIN_EMAIL and ADMIN_PASSWORD in .env first)
+# Optional sample account. Set your own values first (12+ character password).
+$env:ADMIN_EMAIL="you@example.com"; $env:ADMIN_PASSWORD="<long password>"
 python backend/create_admin.py
 ```
 
@@ -276,7 +269,7 @@ npm run dev
 Run the full suite (no Ollama needed - the LLM is stubbed, so results are deterministic):
 
 ```powershell
-python -m pytest backend/test_personas.py backend/test_negotiator.py backend/test_portfolio_auth.py
+python -m pytest backend/test_personas.py backend/test_negotiator.py backend/test_educational.py
 ```
 
 **`test_personas.py`** runs the real LangGraph pipeline on nine hand-reasoned personas (comfortable saver,
@@ -293,13 +286,9 @@ search takes over when the LLM fails.
 
 | Data need | Source |
 |---|---|
-| Equity index constituents | IndianAPI — Nifty 50, Nifty 100, Nifty 500 |
-| Mutual fund categories | IndianAPI — AMFI-standard categories (category-level only) |
-| Live gold price | IndianAPI — 24K per 10g, INR; cached 1 hour |
 | **FD rates** | **SQLite `fd_rates` table** — one row per `(bank_name, tenure_months)`, upserted weekly |
 | PPF rate | RBI Small Savings Scheme notification — updated quarterly in `static_data.py` |
 | EPF rate | EPFO circular — updated annually in `static_data.py` |
-| SGB details | RBI SGB issue schedule — updated per tranche in `static_data.py` |
 
 ---
 
@@ -308,9 +297,7 @@ search takes over when the LLM fails.
 | Method | Endpoint | Description |
 |---|---|---|
 | `GET` | `/` | Root — service information |
-| `GET` | `/health` | Dependency health check (Ollama, DB, IndianAPI) |
 | `POST` | `/api/analyze` | Full 8-agent LangGraph execution via Server-Sent Events (SSE) |
-| `GET` | `/api/market-rates` | Live Indian indices, Gold, and benchmark equities |
 | `POST` | `/api/auth/register` | User registration |
 | `POST` | `/api/auth/login` | JWT login authentication |
 | `GET` | `/api/auth/me` | Current authenticated user profile |
@@ -320,31 +307,21 @@ search takes over when the LLM fails.
 
 ---
 
-## Scope Boundaries
+## Scope
 
-**In scope:**
-- Single-goal & multi-milestone planning with full feasibility, allocation, and instrument recommendations
-- Insurance adequacy gating before investment planning proceeds
-- Loan-financed goal portions and known lumpsum future inflows
-- India-specific tax and instrument reasoning (EPF, PPF, NPS, SGB, Sec 80C/80CCD)
-- Categorical fund and instrument picks with timeline-based guardrails
+**In scope:** explaining what a goal may cost, what to set aside, an example mix of mutual fund
+categories, insurance gaps, existing retirement savings and tax estimates.
 
-**Out of scope (future work):**
-- Direct brokerage/bank execution and trade routing
-- Full insurance policy underwriting (adequacy check only)
-- Automatic continuous live portfolio rebalancing
+**Out of scope:** stocks, REITs, named funds or fund houses, buy/sell/hold calls, live market prices,
+portfolio tracking and return predictions.
 
 ---
 
-## Ethical & Regulatory Note
+## Educational Use
 
-Investment advice is a regulated activity in India (SEBI). GoalWiser is scoped as an **educational and decision-support tool only**, not a licensed advisory product:
-
-- Mutual fund recommendations remain at **category level** — no specific fund soliciting
-- Stock recommendations for Conservative/Moderate profiles are **capped** as a fraction of equity allocation
-- Every generated report includes an explicit **disclaimer** recommending consultation with a SEBI-registered advisor
-- **No recommendation is ever acted upon autonomously** — human review is always the final step
+GoalWiser is **not registered with SEBI** and does not give investment advice. Before any public launch,
+have a SEBI-registered investment adviser or securities lawyer review the screens.
 
 ---
 
-*GoalWiser (Lakshya) — Multi-Agent Financial Planning System*
+*GoalWiser (Lakshya)*

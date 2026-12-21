@@ -120,8 +120,7 @@ _TAX_RULES: dict[AssetClass, dict] = {
         "80c_eligible": False,
         "tax_efficiency_rating": "Medium",
         "tax_efficiency_note": (
-            "More tax-efficient than debt funds for holdings beyond 24 months (12.5% flat vs slab rate). "
-            "Less tax-efficient than SGB at maturity (which is fully exempt for original subscribers)."
+            "More tax-efficient than debt funds for holdings beyond 24 months (12.5% flat vs slab rate)."
         ),
         "effective_from": "2024-07-23",
         "budget_reference": "Finance Act 2024 — Union Budget July 2024",
@@ -356,19 +355,16 @@ _INSTRUMENT_NAME_TO_CLASS: dict[str, AssetClass] = {
     "nifty 50 index fund": "equity",
     "flexi cap equity fund": "equity",
     "flexi cap / large & mid cap fund": "equity",
-    "mid cap / thematic opportunity fund": "equity",
+    "mid cap equity fund": "equity",
     "large & mid cap fund": "equity",
     # Debt
     "corporate bond / banking & psu fund": "debt",
     "low duration / liquid fund": "debt",
     "banking & psu fund": "debt",
-    "high yield bank fixed deposit / target maturity fund": "fd",
+    "short duration debt fund": "debt",
     "target maturity fund": "debt",
     # Gold
-    "sovereign gold bonds (sgb)": "sgb",
-    "gold etf / gold savings fund": "gold_etf",
-    # REIT
-    "public indian reits (embassy / nexus / mindspace)": "reit",
+    "gold savings fund": "gold_etf",
 }
 
 
