@@ -7,6 +7,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import backend.database as db
+from backend.tools.amc_data import POPULAR_AMCS, amc_report_section
 from backend.database import User
 from backend.auth import hash_password, verify_password
 from sqlalchemy import select
@@ -29,6 +30,7 @@ SAMPLE_ADMIN_REPORT = {
     "debt_pct": 34.0,
     "gold_pct": 6.0,
     "reit_pct": 0.0,
+    "popular_amcs": POPULAR_AMCS,
     "equity_instruments": [
         {"name": "Large Cap Index Fund", "type": "Equity Fund", "monthly_amount": 16000.0},
         {"name": "Flexi Cap Equity Fund", "type": "Equity Fund", "monthly_amount": 7000.0},
@@ -82,7 +84,7 @@ This sample shows a goal of **₹1.25 Crore** with **₹45,000** set aside each 
 3. Review the plan once a year.
 
 ---
-> **Disclaimer:** GoalWiser is not a SEBI-registered investment adviser. Mutual fund investments are subject to market risks."""
+> **Disclaimer:** GoalWiser is not a SEBI-registered investment adviser. Mutual fund investments are subject to market risks.""" + amc_report_section()
 }
 
 

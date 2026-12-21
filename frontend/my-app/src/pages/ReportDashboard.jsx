@@ -297,7 +297,7 @@ const FiduciaryReportViewer = ({ rawReport, gcm, targetCorpus }) => {
     .replace(/(Target Feasibility & Strategy)/gi, '\n\n## Target Feasibility & Strategy\n')
     .replace(/(Strategic Asset Allocation)/gi, '\n\n## Strategic Asset Allocation\n')
     .replace(/(Next Steps|Actionable Next Steps)/gi, '\n\n## Actionable Next Steps\n')
-    .replace(/(--- > Disclaimer:|> Disclaimer:|Disclaimer:)/gi, '\n\n> Disclaimer:\n')
+    .replace(/(?:---\s*)?(?:>\s*)?\**Disclaimer:\**\s*/gi, '\n\n> Disclaimer: ')
     .replace(/(\d+)\.\s+/g, '\n$1. '); // Ensure numbered items break into lines
 
   const lines = normalized.split('\n').map(l => l.trim()).filter(Boolean);
@@ -377,8 +377,8 @@ const FiduciaryReportViewer = ({ rawReport, gcm, targetCorpus }) => {
           {renderFormattedText(line.slice(4))}
         </h4>
       );
-    } else if (line.startsWith('> Disclaimer:') || line.startsWith('Disclaimer:')) {
-      const rest = line.replace(/^[>\s]*Disclaimer:\s*/i, '');
+    } else if (/^[>\s*]*Disclaimer:/i.test(line)) {
+      const rest = line.replace(/^[>\s*]*Disclaimer:[\s*]*/i, '');
       renderedBlocks.push(
         <div key={i} className="my-4 p-3 rounded-lg border border-[var(--accent-gold)]/30 bg-[var(--accent-gold-subtle)] text-[11px] text-[var(--text-main)] flex items-start gap-2.5 leading-relaxed">
           <span className="material-symbols-outlined text-[18px] text-[var(--accent-gold)] flex-shrink-0 mt-0.5">

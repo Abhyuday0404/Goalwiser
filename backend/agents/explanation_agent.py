@@ -104,15 +104,8 @@ List fund categories by asset class. For each:
 
 Follow with the `instrument_rationale` verbatim or lightly paraphrased.
 
-### 9. Disclaimer (MANDATORY — never omit or shorten)
-End every report with:
-
----
-> **Disclaimer:** GoalWiser is not a SEBI-registered investment
-> adviser. Mutual fund investments are subject to market risks.
-> Projections assume 6% inflation and constant contributions, which
-> will not hold in practice. Past performance does not guarantee
-> future results. All amounts are in Indian Rupees (₹).
+### 9. No disclaimer
+Do not write a disclaimer. The app adds one after its list of fund houses.
 
 ## Tone and writing rules
 - Calm, clear, and constructive — even when the news is not great.
