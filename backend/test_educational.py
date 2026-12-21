@@ -112,3 +112,8 @@ def test_login_secret_is_never_a_built_in_string(monkeypatch):
     monkeypatch.setenv("JWT_SECRET_KEY", "too-short")
     with pytest.raises(RuntimeError):
         auth._load_jwt_secret()
+
+    # .env.example ships the variable blank, which must count as missing.
+    monkeypatch.setenv("JWT_SECRET_KEY", "   ")
+    with pytest.raises(RuntimeError):
+        auth._load_jwt_secret()
