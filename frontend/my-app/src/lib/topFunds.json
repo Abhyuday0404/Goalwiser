@@ -1,0 +1,55 @@
+{
+  "asOf": "2026-12-24",
+  "funds": [
+    {
+      "name": "Parag Parikh Flexi Cap",
+      "one": 1,
+      "five": 12.5
+    },
+    {
+      "name": "HDFC Flexi Cap",
+      "one": 7,
+      "five": 18.9
+    },
+    {
+      "name": "HDFC Balanced Advantage",
+      "one": 0.7,
+      "five": 15.3
+    },
+    {
+      "name": "HDFC Mid Cap",
+      "one": 3.3,
+      "five": 19.3
+    },
+    {
+      "name": "SBI Aggressive Hybrid",
+      "one": 3.3,
+      "five": 10.6
+    },
+    {
+      "name": "ICICI Prudential Multi Asset Allocation",
+      "one": -2,
+      "five": 15.4
+    },
+    {
+      "name": "Nippon India Small Cap",
+      "one": 9.6,
+      "five": 17.5
+    },
+    {
+      "name": "ICICI Prudential Large Cap",
+      "one": -2.5,
+      "five": 12.5
+    },
+    {
+      "name": "Kotak Arbitrage",
+      "one": 6.8,
+      "five": 7.1
+    },
+    {
+      "name": "ICICI Prudential Balanced Advantage",
+      "one": 4.7,
+      "five": 11.4
+    }
+  ]
+}

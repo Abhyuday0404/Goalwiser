@@ -1,0 +1,228 @@
+/* Home page only. Everything is scoped under .landing. */
+
+.landing {
+  --line: #1c6b54;
+  --brass: #c9a55c;
+  --soft-band: #eef2ed;
+  overflow-x: clip;
+}
+html.dark .landing { --line: #4fb892; --soft-band: #131917; }
+
+.landing h1, .landing h2, .landing h3 { font-family: 'Sora', system-ui, sans-serif; font-weight: 600; letter-spacing: -.035em; }
+.landing h3 { letter-spacing: -.02em; }
+.landing .btn-primary { font-family: inherit; }
+.landing p { text-wrap: pretty; }
+
+/* ── Moving bar of fund returns ────────────────────────── */
+.landing .fund-bar { display: flex; align-items: center; height: 42px; background: #0c1f1a; color: #94aea4; font-size: 13px; white-space: nowrap; overflow: hidden; }
+.landing .fund-title { display: flex; align-items: center; gap: 10px; height: 100%; padding: 0 20px; border-right: 1px solid #2b423a; }
+.landing .fund-title b { color: #f3f6f4; font-weight: 600; }
+.landing .fund-window { flex: 1; min-width: 0; overflow: hidden; }
+.landing .fund-window:focus-visible { outline: 2px solid #5fd3a6; outline-offset: -2px; }
+.landing .fund-track { display: flex; width: max-content; animation: gw-slide 80s linear infinite, gw-fade .5s ease-out; }
+.landing .fund-window:hover .fund-track, .landing .fund-window:focus .fund-track { animation-play-state: paused; }
+.landing .fund-track ul { display: flex; }
+.landing .fund-track li { padding: 0 22px; font-variant-numeric: tabular-nums; }
+.landing .fund-name { color: #f3f6f4; font-weight: 500; margin-right: 10px; }
+.landing .fund-five { margin-left: 12px; }
+.landing .fund-track b { font-weight: 600; }
+.landing .fund-track .up { color: #5fd3a6; }
+.landing .fund-track .down { color: #f0917f; }
+@keyframes gw-slide { to { transform: translateX(-50%); } }
+
+/* ── Tabs along the top, always in view ────────────────── */
+.landing .site-head { position: sticky; top: 0; z-index: 30; background: var(--bg-canvas); border-bottom: 1px solid var(--border-hairline); }
+.landing .site-head > div { min-height: 72px; }
+.landing .tabs { position: relative; display: flex; gap: clamp(18px, 2.2vw, 32px); }
+.landing .tabs a {
+  display: flex; align-items: center; height: 72px; white-space: nowrap; font-size: 15px; font-weight: 500; color: var(--text-muted);
+  position: relative; transition: color .15s;
+}
+.landing .tabs a:hover { color: var(--text-main); }
+.landing .tabs a[aria-current] { color: var(--text-main); }
+.landing .tabs a[aria-current]::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--line); }
+.landing main > section { scroll-margin-top: 72px; }
+@media (max-width: 960px) {
+  /* The tabs take their own row and slide sideways if they don't fit */
+  .landing .site-head > div { min-height: 0; padding-top: 14px; }
+  .landing .tabs { order: 3; width: calc(100% + 40px); margin: 6px -20px 0; padding: 0 20px; gap: 24px; overflow-x: auto; scrollbar-width: none; }
+  .landing .tabs a { height: 44px; font-size: 14px; }
+  .landing main > section { scroll-margin-top: 98px; }
+}
+@media (prefers-reduced-motion: no-preference) { html:has(.landing) { scroll-behavior: smooth; } }
+
+/* ── Back to top ───────────────────────────────────────── */
+.landing .to-top {
+  position: fixed; right: clamp(16px, 2vw, 28px); bottom: clamp(16px, 2vw, 28px); z-index: 20;
+  display: grid; place-items: center; width: 48px; height: 48px; border-radius: 12px; cursor: pointer;
+  background: var(--bg-surface); color: var(--text-main); border: 1px solid var(--border-subtle); box-shadow: 0 4px 16px rgb(12 31 26 / .16);
+  opacity: 0; visibility: hidden; translate: 0 8px; transition: opacity .2s, translate .2s, visibility .2s, background .15s, color .15s;
+}
+.landing .to-top.shown { opacity: 1; visibility: visible; translate: none; }
+.landing .to-top:hover { background: #5fd3a6; color: #0c1f1a; }
+
+/* ── Wide sections: header, hero and how it works ── */
+.landing .page { width: 100%; max-width: 1760px; margin-inline: auto; padding-inline: clamp(20px, 4vw, 72px); }
+
+/* ── Hero chart ────────────────────────────────────────── */
+.landing .life { background: #0c1f1a; color: #f3f6f4; border-radius: 16px; padding: clamp(20px, 3vw, 32px); }
+html.dark .landing .life { background: #10201b; }
+.landing .life-soft { color: #94aea4; }
+.landing .life-total { font-size: clamp(2rem, 4vw, 2.75rem); line-height: 1.25; font-weight: 600; letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
+.landing .life-plot { position: relative; height: clamp(250px, 40vh, 340px); margin-top: 12px; border-bottom: 1px solid #2b423a; }
+.landing .life-plot svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.landing .life-grid { position: absolute; left: 0; right: 0; border-top: 1px solid #1b322b; }
+.landing .life-grid i { position: absolute; bottom: 5px; left: 0; font-style: normal; font-size: 12px; line-height: 1; color: #7d978d; }
+.landing .life-goal, .landing .life-dot {
+  position: absolute; width: 12px; height: 12px; margin: -6px; border-radius: 50%; background: #0c1f1a; border: 3px solid #5fd3a6;
+}
+/* Labels sit on the open side of the curve, so the line never crosses them */
+.landing .life-goal > span { position: absolute; right: -4px; bottom: 15px; text-align: right; white-space: nowrap; font-size: 13px; line-height: 1.4; color: #94aea4; }
+.landing .life-goal b { display: block; font-size: 14px; font-weight: 600; color: #f3f6f4; }
+.landing .life-dot { background: #f3f6f4; }
+.landing .life-guide { position: absolute; top: 0; bottom: 0; border-left: 1px solid #56766a; }
+.landing .life-plot input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: crosshair; touch-action: pan-y; }
+.landing .life-plot:has(input:focus-visible) { outline: 2px solid #5fd3a6; outline-offset: 6px; border-radius: 4px; }
+.landing .life-ages { display: flex; justify-content: space-between; margin-top: 10px; font-size: 13px; color: #94aea4; font-variant-numeric: tabular-nums; }
+
+.landing .mark {
+  position: absolute; width: 11px; height: 11px; margin: -5.5px; border-radius: 50%;
+  background: var(--bg-canvas); border: 2.5px solid var(--line);
+}
+.landing .mark-label {
+  position: absolute; bottom: 18px; left: 50%; translate: -50% 0; text-align: center; white-space: nowrap;
+  font-size: 13px; line-height: 1.45; color: var(--text-muted);
+}
+.landing .mark-label b { display: block; font-size: 14px; font-weight: 600; color: var(--text-main); }
+.landing .mark-end { background: var(--line); }
+.landing .mark-end .mark-label { left: auto; right: -2px; translate: none; text-align: right; }
+
+/* ── How it works: steps on the left, graph on the right ── */
+.landing .steps { position: relative; margin-top: 44px; }
+.landing .steps li { border-top: 1px solid var(--border-subtle); }
+.landing .steps li:last-child { border-bottom: 1px solid var(--border-subtle); }
+.landing .steps button { scroll-margin: 110px 0 20px; display: flex; gap: 18px; width: 100%; padding: 18px 0; text-align: left; font-size: 19px; line-height: 1.35; font-weight: 600; letter-spacing: inherit; color: var(--text-muted); cursor: pointer; transition: color .15s; }
+.landing .steps button span { width: 16px; font-weight: 500; }
+.landing .steps button:hover, .landing .steps .open button { color: var(--text-main); }
+.landing .steps .open button span { color: var(--line); }
+.landing .step-text { padding: 0 0 22px 34px; line-height: 1.65; color: var(--text-muted); }
+.landing .step-panel { margin: 0 0 24px; background: #0c1f1a; color: #f3f6f4; border-radius: 16px; padding: clamp(20px, 3vw, 36px); display: flex; flex-direction: column; }
+html.dark .landing .step-panel { background: #10201b; }
+.landing .step-panel figcaption span { display: block; font-size: 14px; color: #94aea4; }
+.landing .step-panel figcaption b { display: block; font-size: clamp(1.6rem, 3vw, 2.3rem); line-height: 1.3; font-weight: 600; letter-spacing: -.035em; }
+@media (min-width: 900px) {
+  .landing .steps { min-height: 500px; }
+  .landing .steps li { width: 40%; }
+  .landing .step-panel { position: absolute; top: 0; right: 0; width: 54%; height: 500px; margin: 0; }
+}
+.landing .step-panel .plot { position: relative; flex: 1; min-height: 190px; margin-top: 26px; border-bottom: 1px solid #2b423a; }
+.landing .step-panel .plot svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.landing .step-panel .tag { position: absolute; width: 12px; height: 12px; margin: -6px; border-radius: 50%; background: #0c1f1a; border: 3px solid #f3f6f4; }
+.landing .step-panel .tag b { position: absolute; bottom: 13px; left: 50%; translate: -50% 0; white-space: nowrap; font-size: 15px; font-weight: 600; }
+.landing .step-panel .tag-end b { left: auto; right: -4px; translate: none; }
+.landing .step-panel .answers { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+.landing .step-panel .answers span { padding: 8px 14px; border: 1px solid #35524a; border-radius: 8px; font-size: 14px; color: #b9cbc4; }
+.landing .step-panel .answers .on { border-color: #5fd3a6; color: #5fd3a6; }
+.landing .step-panel .ends { display: flex; justify-content: space-between; margin-top: 10px; font-size: 13px; color: #94aea4; }
+.landing .step-panel .legend { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-top: 16px; font-size: 13px; color: #b9cbc4; }
+.landing .step-panel .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 8px; }
+.landing .step-panel .bars { flex: 1; display: flex; flex-direction: column; justify-content: space-evenly; gap: 18px; margin-top: 22px; }
+.landing .step-panel .bars li { width: auto; border: 0; }
+.landing .step-panel .bars p { display: flex; justify-content: space-between; gap: 16px; font-size: 15px; color: #b9cbc4; }
+.landing .step-panel .bars p b { font-weight: 600; color: #f3f6f4; font-variant-numeric: tabular-nums; }
+.landing .step-panel .bars div { margin: 9px 0; border-radius: 4px; background: #1a332b; overflow: hidden; }
+.landing .step-panel .bars i { display: block; height: 12px; border-radius: 4px; animation: gw-draw .9s cubic-bezier(.3, 0, .2, 1) backwards; }
+.landing .step-panel .money { flex: 1; display: flex; flex-direction: column; justify-content: space-between; gap: 24px; margin-top: 28px; }
+.landing .step-panel .split { display: flex; gap: 3px; height: 76px; border-radius: 8px; overflow: hidden; animation: gw-draw 1.1s cubic-bezier(.4, 0, .2, 1) backwards; }
+.landing .step-panel .split i { flex-basis: 0; display: grid; place-items: center; font-style: normal; font-size: clamp(14px, 1.2vw, 17px); font-weight: 600; color: #0c1f1a; }
+.landing .step-panel .mixes { flex: 1; display: flex; flex-direction: column; justify-content: space-evenly; gap: 16px; margin-top: 20px; }
+.landing .step-panel .mixes li { width: auto; border: 0; }
+.landing .step-panel .mixes p { margin-bottom: 8px; font-size: 15px; color: #b9cbc4; }
+.landing .step-panel .mixes .split { height: 44px; }
+.landing .step-panel .sum > div { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 9px 0; font-size: 16px; }
+.landing .step-panel .sum dt { color: #b9cbc4; }
+.landing .step-panel .sum dt i { display: inline-block; width: 11px; height: 11px; border-radius: 2px; margin-right: 10px; }
+.landing .step-panel .sum dd { font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.landing .step-panel .sum .total { margin-top: 8px; padding: 16px 0 0; border-top: 1px solid #35524a; font-size: 19px; }
+.landing .step-panel .sum .total dt { color: #f3f6f4; font-weight: 600; }
+.landing .step-panel .sum .total dd { color: #5fd3a6; }
+.landing .step-panel .cover i { height: 20px; }
+.landing .step-panel .draw { animation: gw-draw 1.1s cubic-bezier(.4, 0, .2, 1) backwards; }
+
+/* ── Closing panel: start now or wait ──────────────────── */
+.landing .wait { background: #0c1f1a; color: #f3f6f4; border-radius: 16px; padding: clamp(28px, 5vw, 64px) clamp(20px, 4.5vw, 56px); }
+html.dark .landing .wait { background: #10201b; }
+.landing .wait h2 { color: inherit; }
+.landing .wait-soft, .landing .wait-goal, .landing .wait-axis, .landing .wait-plot p { color: #94aea4; }
+.landing .wait-btn { background: #5fd3a6; color: #0c1f1a; transition: opacity .15s; }
+.landing .wait-btn:hover { opacity: .88; }
+.landing .wait-goal { text-align: right; font-size: 13px; line-height: 1.4; margin-bottom: 10px; }
+.landing .wait-goal b { display: block; font-size: 17px; font-weight: 600; color: #f3f6f4; }
+.landing .wait-plot { position: relative; height: clamp(230px, 36vh, 300px); border-bottom: 1px solid #2b423a; }
+.landing .wait-plot svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.landing .wait-end { position: absolute; left: 100%; width: 12px; height: 12px; margin: -6px; border-radius: 50%; background: #0c1f1a; border: 3px solid #f3f6f4; }
+.landing .wait-plot p { position: absolute; font-size: 13px; line-height: 1.45; }
+.landing .wait-plot p span { display: block; }
+.landing .wait-plot p b { font-size: 20px; font-weight: 600; letter-spacing: -.02em; margin-right: 6px; font-variant-numeric: tabular-nums; }
+.landing .wait-now { left: 0; bottom: 44%; }
+.landing .wait-now b { color: #5fd3a6; }
+.landing .wait-late { right: 0; bottom: 8%; text-align: right; }
+.landing .wait-late b { color: #d9b56a; }
+.landing .wait-axis { position: relative; display: flex; justify-content: space-between; margin-top: 10px; font-size: 13px; }
+
+/* ── Graphs ────────────────────────────────────────────── */
+.landing .growth-plot { position: relative; height: clamp(240px, 38vw, 340px); border-bottom: 1px solid var(--border-subtle); }
+.landing .growth-plot svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.landing .growth-grid {
+  position: absolute; left: 0; right: 0; border-top: 1px solid var(--border-hairline);
+  font-size: 12px; line-height: 1; padding-top: 7px; color: var(--text-muted);
+}
+.landing .growth-axis { display: flex; justify-content: space-between; margin-top: 12px; font-size: 13px; color: var(--text-muted); }
+.landing .key { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 8px; background: var(--line); }
+.landing .donut { position: relative; width: min(260px, 70vw); aspect-ratio: 1; margin: 0 auto; }
+.landing .donut svg { width: 100%; height: 100%; rotate: -90deg; }
+.landing .donut circle { fill: none; stroke-width: 9; stroke-dasharray: var(--p) 100; }
+.landing .donut-label { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; font-size: 14px; color: var(--text-muted); }
+.landing .donut-label b { font-size: 28px; line-height: 1.3; font-weight: 600; letter-spacing: -.03em; color: var(--text-main); }
+
+.landing summary { list-style: none; }
+.landing summary::-webkit-details-marker { display: none; }
+.landing details[open] summary .chev { rotate: 45deg; }
+
+@media (max-width: 640px) {
+  .landing .life-grid i { display: none; }
+  .landing .fund-title { padding: 0 14px 0 20px; }
+  .landing .fund-title span { display: none; }
+  .landing .wait-plot p { font-size: 12px; }
+  .landing .wait-plot p b { display: block; margin: 0; font-size: 17px; }
+  .landing .wait-late { bottom: 5%; }
+  .landing .life-goal > span { font-size: 12px; }
+  .landing .life-goal b { font-size: 12px; }
+  .landing .mark-label { font-size: 12px; }
+  .landing .mark-label b { font-size: 13px; line-height: 1.25; }
+}
+
+/* ── Motion: lines draw once, sections fade in once ────── */
+.landing .life-plot svg { animation: gw-draw 1.6s cubic-bezier(.4, 0, .2, 1) .2s backwards; }
+.landing .life-goal { animation: gw-fade .5s ease-out var(--at) backwards; }
+.landing .reveal { opacity: 0; transform: translateY(14px); transition: opacity .6s ease, transform .6s ease; }
+.landing .reveal.in { opacity: 1; transform: none; }
+.landing .grow { transform: scaleX(0); transform-origin: 0 50%; transition: transform .9s cubic-bezier(.2, .8, .2, 1) .15s; }
+.landing .in .grow { transform: none; }
+.landing .reveal .draw { clip-path: inset(-5% 100% 0 0); transition: clip-path 1.4s cubic-bezier(.4, 0, .2, 1) .2s; }
+.landing .reveal.in .draw { clip-path: inset(-5% -2% 0 0); }
+.landing .reveal .mark { opacity: 0; transition: opacity .4s 1.4s; }
+.landing .reveal.in .mark { opacity: 1; }
+.landing .donut circle { transition: stroke-dasharray .8s ease-out var(--d); }
+.landing .reveal:not(.in) .donut circle { stroke-dasharray: 0 100; }
+
+@keyframes gw-draw { from { clip-path: inset(-5% 100% 0 0); } to { clip-path: inset(-5% -2% 0 0); } }
+@keyframes gw-fade { from { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .landing * { animation: none !important; transition: none !important; }
+  .landing .fund-window { overflow-x: auto; }
+  .landing .fund-track ul[aria-hidden] { display: none; }
+  .landing .reveal, .landing .grow, .landing .reveal .mark { opacity: 1; transform: none; }
+  .landing .reveal .draw { clip-path: none; }
+}
